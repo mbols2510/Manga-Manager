@@ -96,7 +96,7 @@ class Checker:
             def check(s):
                 try:
                     nums = find_missing(k.series_chapters(s.id))
-                except KavitaError as exc:
+                except Exception as exc:  # noqa: BLE001 - one bad series (even a cut-off JSON body) must not stop the run
                     log.warning("chapters of %s failed: %s", s.id, exc)
                     return None
                 return {"id": s.id, "name": s.name, "library_id": s.library_id,

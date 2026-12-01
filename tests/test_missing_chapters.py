@@ -52,6 +52,7 @@ class FakeKavita:
     chapters = {1: [ch(1), ch(4)], 2: [ch(1), ch(2)], 3: [ch(1), ch(3)], 4: [ch(1), ch(6)]}
     libs = [{"id": 1, "type": 0}, {"id": 2, "type": 2}, {"id": 3, "type": 0}]
     broken = ()
+    error = KavitaError
 
     def libraries(self):
         return self.libs
@@ -61,7 +62,7 @@ class FakeKavita:
 
     def series_chapters(self, sid):
         if sid in self.broken:
-            raise KavitaError("boom")
+            raise self.error("boom")
         return self.chapters[sid]
 
 
@@ -89,6 +90,14 @@ def test_failing_series_is_skipped(checker):
         assert [s["name"] for s in checker.run()["series"]] == ["Alpha"]
     finally:
         FakeKavita.broken = ()
+
+
+def test_malformed_chapter_response_is_skipped_too(checker):
+    FakeKavita.broken, FakeKavita.error = (1,), ValueError  # e.g. response.json() on a cut-off body
+    try:
+        assert [s["name"] for s in checker.run()["series"]] == ["Alpha"]
+    finally:
+        FakeKavita.broken, FakeKavita.error = (), KavitaError
 
 
 def test_kavita_error_keeps_previous_result(checker, ctx, monkeypatch):
