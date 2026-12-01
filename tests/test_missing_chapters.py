@@ -148,3 +148,34 @@ def test_dashboard_links_open_missing_count(ctx):
     assert "1 series missing chapters" in html and 'href="/missing"' in html
     ctx.db.kv_set("miss", "ignored", [1, 2])
     assert "series missing chapters" not in c.get("/").data.decode()
+
+
+def test_check_now_runs_even_when_schedule_is_off(api, ctx):
+    import time
+    ctx.settings.set_many({"miss.enabled": False})
+    ctx.db.kv_delete("miss", "result")
+    assert api.post("/api/missing/check").get_json()["started"] is True
+    for _ in range(50):
+        if ctx.db.kv_get("miss", "result"):
+            break
+        time.sleep(0.1)
+    assert len(ctx.db.kv_get("miss", "result")["series"]) == 2
+
+
+def test_all_lookups_failing_keeps_previous_result(checker):
+    checker.run()
+    FakeKavita.broken = (1, 2, 3, 4)
+    try:
+        result = checker.run()
+    finally:
+        FakeKavita.broken = ()
+    assert result["error"] and len(result["series"]) == 2
+
+
+def test_failed_lookup_keeps_that_series_previous_entry(checker):
+    checker.run()
+    FakeKavita.broken = (1,)
+    try:
+        assert [s["name"] for s in checker.run()["series"]] == ["Alpha", "Beta"]
+    finally:
+        FakeKavita.broken = ()

@@ -93,17 +93,23 @@ class Checker:
                 {int(l["id"]) for l in k.libraries() if l.get("type") == MANGA_LIBRARY_TYPE}
             todo = [s for s in k.all_series() if s.library_id in wanted]
 
+            previous = {s["id"]: s for s in self.result()["series"]}
+            failed: list[int] = []
+
             def check(s):
                 try:
                     nums = find_missing(k.series_chapters(s.id))
                 except Exception as exc:  # noqa: BLE001 - one bad series (even a cut-off JSON body) must not stop the run
                     log.warning("chapters of %s failed: %s", s.id, exc)
-                    return None
+                    failed.append(s.id)
+                    return previous.get(s.id)  # a hiccup must not make a series flicker out of the list
                 return {"id": s.id, "name": s.name, "library_id": s.library_id,
                         "missing": to_ranges(nums), "count": len(nums)} if nums else None
 
             with ThreadPoolExecutor(max_workers=6) as pool:
                 found = [r for r in pool.map(check, todo) if r]
+            if todo and len(failed) == len(todo):
+                raise KavitaError("Kavita returned no chapters for any series")
             found.sort(key=lambda r: (-r["count"], r["name"].casefold()))
             result = {"checked": datetime.now(timezone.utc).isoformat(), "error": None, "series": found}
             self.ctx.db.log_activity("missing", "run", f"{len(found)} series with missing chapters")
@@ -144,7 +150,11 @@ def init(ctx) -> Blueprint:
 
     @bp.post("/api/missing/check")
     def check():
-        return jsonify({"started": ctx.jobs.trigger("missing")})
+        # Not the job runner: it would skip the run when "Run on schedule" is off.
+        if checker.state["running"]:
+            return jsonify({"started": False})
+        threading.Thread(target=checker.run, name="missing-check", daemon=True).start()
+        return jsonify({"started": True})
 
     @bp.post("/api/missing/ignore/<int:sid>")
     def ignore(sid):
