@@ -33,14 +33,17 @@ def to_ranges(nums: list[int]) -> list[list[int]]:
 
 
 # ----------------------------------------------------------------------------- tool
+import hashlib
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from pathlib import Path
 
-from flask import Blueprint, jsonify, render_template, session
+from flask import Blueprint, Response, jsonify, render_template, request, session
 
 from .. import __version__
+from ..image_cache import ImageBusy, ImageCache
 from ..kavita import KavitaClient, KavitaError
 from ..settings import Setting, register
 from .collections import parse_ids
@@ -64,12 +67,18 @@ class Checker:
         self.lock = threading.Lock()
         self.ignore_lock = threading.Lock()
         self.state = {"running": False}
+        self.covers = ImageCache(Path(ctx.cfg.data_dir) / "missing" / "covers")
+        self._client: KavitaClient | None = None
+        self._client_key: tuple | None = None
 
     def client(self) -> KavitaClient:
         cfg = self.ctx.cfg
         if not (cfg.kavita_url and cfg.kavita_api_key):
             raise KavitaError("Kavita URL / API key are not set (Settings → Kavita)")
-        return KavitaClient(cfg.kavita_url, cfg.kavita_api_key, "MangaManagerMissing")
+        key = (cfg.kavita_url, cfg.kavita_api_key)
+        if self._client is None or key != self._client_key:  # one client = one login for all covers
+            self._client, self._client_key = KavitaClient(*key, "MangaManagerMissing"), key
+        return self._client
 
     def result(self) -> dict:
         return self.ctx.db.kv_get(NS, "result") or {"checked": None, "error": None, "series": []}
@@ -161,6 +170,19 @@ def init(ctx) -> Blueprint:
         return jsonify({"running": checker.state["running"], "checked": res["checked"], "error": res["error"],
                         "interval_hours": ctx.settings.get("miss.interval_hours"), "series": series,
                         "ignored_count": sum(s["ignored"] for s in series)})
+
+    @bp.get("/api/missing/cover/<int:sid>")
+    def cover(sid):
+        try:
+            key = f"{ctx.cfg.kavita_url}:{ctx.cfg.kavita_api_key}:{sid}"
+            data, mime = checker.covers.get(key, lambda: checker.client().series_cover(sid))
+        except ImageBusy as exc:
+            return jsonify({"error": str(exc)}), 503, {"Retry-After": "2", "Cache-Control": "no-store"}
+        except (KavitaError, ValueError) as exc:
+            return jsonify({"error": str(exc)}), 502
+        response = Response(data, mimetype=mime, headers={"Cache-Control": "private, max-age=3600"})
+        response.set_etag(hashlib.sha256(data).hexdigest())
+        return response.make_conditional(request)
 
     @bp.post("/api/missing/check")
     def check():

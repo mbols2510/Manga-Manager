@@ -161,6 +161,13 @@ class KavitaClient(ScanStateMixin):
         )
         return [KavitaSeries.from_dto(dto) for dto in resp.json()]
 
+    def series_cover(self, series_id: int) -> tuple[bytes, str]:
+        resp = self._check(
+            self._request("GET", "/api/image/series-cover",
+                          params={"seriesId": series_id, "apiKey": self.api_key}, timeout=(5, 15)),
+            f"fetching cover of series {series_id}")
+        return resp.content, resp.headers.get("content-type", "image/png")
+
     def libraries(self) -> list[dict]:
         return self._check(self._request("GET", "/api/Library/libraries"), "listing libraries").json()
 

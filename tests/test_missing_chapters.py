@@ -61,6 +61,12 @@ class FakeKavita:
     def all_series(self):
         return [series(1, "Beta", 1), series(2, "Complete", 1), series(3, "Novel", 2), series(4, "Alpha", 3)]
 
+    covers = 0
+
+    def series_cover(self, sid):
+        FakeKavita.covers += 1
+        return b"\x89PNG-" + str(sid).encode(), "image/png"
+
     def series_chapters(self, sid):
         if sid in self.broken:
             raise self.error("boom")
@@ -196,3 +202,15 @@ def test_concurrent_ignores_lose_nothing(checker):
     with ThreadPoolExecutor(16) as pool:
         list(pool.map(checker.unignore, range(100, 140)))
     assert checker.ignored() == set()
+
+
+def test_cover_is_proxied_and_cached(api):
+    FakeKavita.covers = 0
+    r = api.get("/api/missing/cover/4")
+    assert r.status_code == 200 and r.mimetype == "image/png" and r.data == b"\x89PNG-4"
+    assert api.get("/api/missing/cover/4").data == b"\x89PNG-4" and FakeKavita.covers == 1
+
+
+def test_page_uses_script_root_for_api(api):
+    html = api.get("/missing", environ_overrides={"SCRIPT_NAME": "/manga"}).data.decode()
+    assert 'window.MISS_API = "/manga/api/missing"' in html
