@@ -161,6 +161,9 @@ class KavitaClient(ScanStateMixin):
         )
         return [KavitaSeries.from_dto(dto) for dto in resp.json()]
 
+    def libraries(self) -> list[dict]:
+        return self._check(self._request("GET", "/api/Library/libraries"), "listing libraries").json()
+
     def scan_library(self, library_id: int, force: bool = False) -> None:
         self._check(
             self._request("POST", "/api/Library/scan", params={"libraryId": library_id, "force": str(force).lower()}),
