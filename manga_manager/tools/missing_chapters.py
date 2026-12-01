@@ -29,3 +29,124 @@ def to_ranges(nums: list[int]) -> list[list[int]]:
         else:
             out.append([n, n])
     return out
+
+
+# ----------------------------------------------------------------------------- tool
+import logging
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+from flask import Blueprint, jsonify, render_template, session
+
+from .. import __version__
+from ..kavita import KavitaClient, KavitaError
+from ..settings import Setting, register
+from .collections import parse_ids
+
+log = logging.getLogger(__name__)
+
+NS = "miss"
+MANGA_LIBRARY_TYPE = 0
+
+register(
+    Setting("miss.enabled", "Run on schedule", "Missing chapters", "bool", "MISS_ENABLED", True),
+    Setting("miss.interval_hours", "Check every (hours)", "Missing chapters", "int", "MISS_INTERVAL_HOURS", 6),
+    Setting("miss.library_ids", "Libraries to check", "Missing chapters", "text", "MISS_LIBRARY_IDS", "",
+            hint="Kavita library ids, comma separated; empty = every Manga-type library"),
+)
+
+
+class Checker:
+    def __init__(self, ctx):
+        self.ctx = ctx
+        self.lock = threading.Lock()
+        self.state = {"running": False}
+
+    def client(self) -> KavitaClient:
+        cfg = self.ctx.cfg
+        if not (cfg.kavita_url and cfg.kavita_api_key):
+            raise KavitaError("Kavita URL / API key are not set (Settings → Kavita)")
+        return KavitaClient(cfg.kavita_url, cfg.kavita_api_key, "MangaManagerMissing")
+
+    def result(self) -> dict:
+        return self.ctx.db.kv_get(NS, "result") or {"checked": None, "error": None, "series": []}
+
+    def ignored(self) -> set[int]:
+        return {int(i) for i in self.ctx.db.kv_get(NS, "ignored") or []}
+
+    def set_ignored(self, ids: set[int]) -> list[int]:
+        self.ctx.db.kv_set(NS, "ignored", sorted(ids))
+        return sorted(ids)
+
+    def run(self) -> dict:
+        if not self.lock.acquire(blocking=False):
+            return {"error": "already running"}
+        self.state["running"] = True
+        try:
+            k = self.client()
+            wanted = parse_ids(self.ctx.settings.get("miss.library_ids")) or \
+                {int(l["id"]) for l in k.libraries() if l.get("type") == MANGA_LIBRARY_TYPE}
+            todo = [s for s in k.all_series() if s.library_id in wanted]
+
+            def check(s):
+                try:
+                    nums = find_missing(k.series_chapters(s.id))
+                except KavitaError as exc:
+                    log.warning("chapters of %s failed: %s", s.id, exc)
+                    return None
+                return {"id": s.id, "name": s.name, "library_id": s.library_id,
+                        "missing": to_ranges(nums), "count": len(nums)} if nums else None
+
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                found = [r for r in pool.map(check, todo) if r]
+            found.sort(key=lambda r: (-r["count"], r["name"].casefold()))
+            result = {"checked": datetime.now(timezone.utc).isoformat(), "error": None, "series": found}
+            self.ctx.db.log_activity("missing", "run", f"{len(found)} series with missing chapters")
+        except Exception as exc:  # noqa: BLE001 - shown on the page; the previous result stays
+            log.exception("missing chapters check failed")
+            result = {**self.result(), "error": str(exc)}
+        finally:
+            self.state["running"] = False
+            self.lock.release()
+        self.ctx.db.kv_set(NS, "result", result)
+        return result
+
+
+def init(ctx) -> Blueprint:
+    checker = Checker(ctx)
+    bp = Blueprint("missing_chapters", __name__)
+
+    def scheduled():
+        if ctx.settings.get("miss.enabled"):
+            checker.run()
+
+    ctx.jobs.add("missing", scheduled, lambda: max(1, int(ctx.settings.get("miss.interval_hours") or 6)) * 3600,
+                 run_on_start=True)
+
+    @bp.get("/missing")
+    def page():
+        return render_template("missing_chapters.html", page_title="Missing chapters", active="missing",
+                               user=session.get("user") if ctx.cfg.auth_enabled else None, version=__version__)
+
+    @bp.get("/api/missing/status")
+    def status():
+        res, ignored = checker.result(), checker.ignored()
+        series = [{**s, "ignored": s["id"] in ignored} for s in res["series"]]
+        return jsonify({"running": checker.state["running"], "checked": res["checked"], "error": res["error"],
+                        "interval_hours": ctx.settings.get("miss.interval_hours"), "series": series,
+                        "ignored_count": sum(s["ignored"] for s in series)})
+
+    @bp.post("/api/missing/check")
+    def check():
+        return jsonify({"started": ctx.jobs.trigger("missing")})
+
+    @bp.post("/api/missing/ignore/<int:sid>")
+    def ignore(sid):
+        return jsonify({"ignored": checker.set_ignored(checker.ignored() | {sid})})
+
+    @bp.delete("/api/missing/ignore/<int:sid>")
+    def unignore(sid):
+        return jsonify({"ignored": checker.set_ignored(checker.ignored() - {sid})})
+
+    return bp

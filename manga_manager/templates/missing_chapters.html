@@ -1,0 +1,14 @@
+{% extends "tool_base.html" %}
+{% block actions %}
+  <div class="row" style="margin-left:auto"><button class="btn sig sm" id="check" type="button">Check now</button></div>
+{% endblock %}
+{% block content %}
+<p class="summary lede">Manga series in Kavita with whole chapter numbers missing between their first and last chapter. Decimal chapters (20.5) are ignored. Libraries and schedule are in <a href="{{ url_for('core.settings_page') }}">Settings</a>.</p>
+<section class="card" id="status" aria-live="polite"><b id="st">Loading…</b></section>
+<div class="bar" role="tablist" aria-label="Missing chapter views">
+  <button class="ch" type="button" data-view="open" aria-pressed="true">Missing</button>
+  <button class="ch" type="button" data-view="ignored" aria-pressed="false">Ignored <span id="n-ign"></span></button>
+</div>
+<ul class="rules" id="list"></ul>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='missing_chapters.js') }}"></script>{% endblock %}

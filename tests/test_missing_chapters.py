@@ -1,3 +1,5 @@
+import pytest
+
 from manga_manager.tools.missing_chapters import find_missing, to_ranges
 
 
@@ -31,3 +33,94 @@ def test_volume_only_and_specials_skipped():
 def test_to_ranges():
     assert to_ranges([3, 7, 8, 9]) == [[3, 3], [7, 9]]
     assert to_ranges([]) == []
+
+
+# ---- Checker + API (need Postgres) ----
+from pathlib import Path
+
+from flask import Flask
+
+from manga_manager.kavita import KavitaError, KavitaSeries
+from manga_manager.tools import missing_chapters as mc
+
+
+def series(sid, name, lib):
+    return KavitaSeries(id=sid, name=name, library_id=lib, cover_locked=False)
+
+
+class FakeKavita:
+    chapters = {1: [ch(1), ch(4)], 2: [ch(1), ch(2)], 3: [ch(1), ch(3)], 4: [ch(1), ch(6)]}
+    libs = [{"id": 1, "type": 0}, {"id": 2, "type": 2}, {"id": 3, "type": 0}]
+    broken = ()
+
+    def libraries(self):
+        return self.libs
+
+    def all_series(self):
+        return [series(1, "Beta", 1), series(2, "Complete", 1), series(3, "Novel", 2), series(4, "Alpha", 3)]
+
+    def series_chapters(self, sid):
+        if sid in self.broken:
+            raise KavitaError("boom")
+        return self.chapters[sid]
+
+
+@pytest.fixture
+def checker(ctx, monkeypatch):
+    monkeypatch.setattr(mc.Checker, "client", lambda self: FakeKavita())
+    return mc.Checker(ctx)
+
+
+def test_run_keeps_manga_libraries_with_gaps_sorted_by_count(checker, ctx):
+    result = checker.run()
+    assert [(s["name"], s["count"], s["missing"]) for s in result["series"]] == [
+        ("Alpha", 4, [[2, 5]]), ("Beta", 2, [[2, 3]])]
+    assert ctx.db.kv_get("miss", "result")["series"] == result["series"]
+
+
+def test_library_setting_overrides_type(checker, ctx):
+    ctx.settings.set_many({"miss.library_ids": "2"})
+    assert [s["name"] for s in checker.run()["series"]] == ["Novel"]  # library 2 is not Manga-type but was asked for
+
+
+def test_failing_series_is_skipped(checker):
+    FakeKavita.broken = (1,)
+    try:
+        assert [s["name"] for s in checker.run()["series"]] == ["Alpha"]
+    finally:
+        FakeKavita.broken = ()
+
+
+def test_kavita_error_keeps_previous_result(checker, ctx, monkeypatch):
+    checker.run()
+    monkeypatch.setattr(mc.Checker, "client", lambda self: (_ for _ in ()).throw(KavitaError("down")))
+    result = checker.run()
+    assert result["error"] == "down" and len(result["series"]) == 2
+
+
+@pytest.fixture
+def api(ctx, checker):
+    app = Flask(__name__, template_folder=str(Path(mc.__file__).parents[1] / "templates"))
+    app.add_url_rule("/", "index", lambda: "")
+    app.add_url_rule("/logout", "logout", lambda: "", methods=["POST"])
+    app.add_url_rule("/settings", "core.settings_page", lambda: "")
+    app.context_processor(lambda: {"has_endpoint": lambda name: name in app.view_functions})
+    app.register_blueprint(mc.init(ctx))
+    checker.run()
+    return app.test_client()
+
+
+def test_ignore_roundtrip(api):
+    assert api.post("/api/missing/ignore/4").get_json()["ignored"] == [4]
+    api.post("/api/missing/ignore/4")
+    api.post("/api/missing/ignore/999")  # not in the result: harmless
+    status = api.get("/api/missing/status").get_json()
+    assert {s["name"]: s["ignored"] for s in status["series"]} == {"Alpha": True, "Beta": False}
+    assert status["ignored_count"] == 1
+    assert api.delete("/api/missing/ignore/4").get_json()["ignored"] == [999]
+    assert api.get("/api/missing/status").get_json()["ignored_count"] == 0
+
+
+def test_page_renders(api):
+    r = api.get("/missing")
+    assert r.status_code == 200 and b"Missing chapters" in r.data
