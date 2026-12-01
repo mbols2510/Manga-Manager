@@ -124,3 +124,18 @@ def test_ignore_roundtrip(api):
 def test_page_renders(api):
     r = api.get("/missing")
     assert r.status_code == 200 and b"Missing chapters" in r.data
+
+
+def test_dashboard_links_open_missing_count(ctx):
+    from manga_manager.history import History
+    from manga_manager.web import create_app
+    ctx.db.kv_set("miss", "result", {"checked": None, "error": None, "series": [
+        {"id": 1, "name": "A", "library_id": 1, "missing": [[2, 2]], "count": 1},
+        {"id": 2, "name": "B", "library_id": 1, "missing": [[3, 3]], "count": 1}]})
+    c = create_app(ctx.cfg, History(ctx.db), None, None, ctx=ctx).test_client()
+    assert "2 series missing chapters" in c.get("/").data.decode()
+    ctx.db.kv_set("miss", "ignored", [1])
+    html = c.get("/").data.decode()
+    assert "1 series missing chapters" in html and 'href="/missing"' in html
+    ctx.db.kv_set("miss", "ignored", [1, 2])
+    assert "series missing chapters" not in c.get("/").data.decode()

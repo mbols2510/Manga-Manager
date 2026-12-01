@@ -34,6 +34,7 @@
         <input id="q" type="search" placeholder="Search titles" aria-label="Search titles" autocomplete="off"><kbd aria-hidden="true">/</kbd></label>
     </header>
     <p class="summary" id="summary">Loading…</p>
+    {% if missing and has_endpoint('missing_chapters.page') %}<p class="summary"><a class="pill bad" href="{{ url_for('missing_chapters.page') }}">{{ missing }} series missing chapters</a></p>{% endif %}
 
     <section class="spot" id="spot" hidden aria-label="Newest series"></section>
 

@@ -79,6 +79,10 @@ class Checker:
         self.ctx.db.kv_set(NS, "ignored", sorted(ids))
         return sorted(ids)
 
+    def open_count(self) -> int:
+        ignored = self.ignored()
+        return sum(1 for s in self.result()["series"] if s["id"] not in ignored)
+
     def run(self) -> dict:
         if not self.lock.acquire(blocking=False):
             return {"error": "already running"}
@@ -116,6 +120,7 @@ class Checker:
 def init(ctx) -> Blueprint:
     checker = Checker(ctx)
     bp = Blueprint("missing_chapters", __name__)
+    ctx.extras["missing_chapters"] = checker
 
     def scheduled():
         if ctx.settings.get("miss.enabled"):
