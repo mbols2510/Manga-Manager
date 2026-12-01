@@ -13,7 +13,8 @@ def test_gap_inside_run():
 
 def test_no_gaps_before_first_chapter():
     assert find_missing([ch(125), ch(127)]) == [126]
-    assert find_missing([ch(0), ch(2)]) == [1]
+    assert find_missing([ch(0), ch(100), ch(102)]) == [101]  # 0 is a prologue, not the start of the run
+    assert find_missing([ch(0), ch(1), ch(3)]) == [2]
 
 
 def test_decimals_ignored_both_ways():
@@ -179,3 +180,19 @@ def test_failed_lookup_keeps_that_series_previous_entry(checker):
         assert [s["name"] for s in checker.run()["series"]] == ["Alpha", "Beta"]
     finally:
         FakeKavita.broken = ()
+
+
+def test_run_prunes_ignored_ids_of_series_that_are_gone(checker):
+    checker.set_ignored({4, 999})
+    checker.run()
+    assert checker.ignored() == {4}
+
+
+def test_concurrent_ignores_lose_nothing(checker):
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(16) as pool:
+        list(pool.map(checker.ignore, range(100, 140)))
+    assert checker.ignored() == set(range(100, 140))
+    with ThreadPoolExecutor(16) as pool:
+        list(pool.map(checker.unignore, range(100, 140)))
+    assert checker.ignored() == set()

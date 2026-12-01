@@ -8,7 +8,7 @@ from __future__ import annotations
 def find_missing(chapters: list[dict]) -> list[int]:
     """Whole chapter numbers absent between the lowest and highest one, from KavitaClient.series_chapters().
 
-    Decimals (20.1) are ignored, volume-only (-100000) and special chapters are skipped,
+    Decimals (20.1) and chapter 0 are ignored, volume-only (-100000) and special chapters are skipped,
     and a file covering a range (minNumber..maxNumber) counts for every number in it.
     """
     have: set[int] = set()
@@ -16,7 +16,8 @@ def find_missing(chapters: list[dict]) -> list[int]:
         lo, hi = c.get("minNumber"), c.get("maxNumber")
         if c.get("isSpecial") or lo is None or lo < 0 or lo != int(lo):
             continue
-        have.update(range(int(lo), int(hi if hi is not None else lo) + 1))
+        # chapter 0 is a prologue: it never starts the run (0 then 100.. is not 99 missing chapters)
+        have.update(range(max(int(lo), 1), int(hi if hi is not None else lo) + 1))
     return [n for n in range(min(have), max(have) + 1) if n not in have] if have else []
 
 
@@ -61,6 +62,7 @@ class Checker:
     def __init__(self, ctx):
         self.ctx = ctx
         self.lock = threading.Lock()
+        self.ignore_lock = threading.Lock()
         self.state = {"running": False}
 
     def client(self) -> KavitaClient:
@@ -79,6 +81,14 @@ class Checker:
         self.ctx.db.kv_set(NS, "ignored", sorted(ids))
         return sorted(ids)
 
+    def ignore(self, sid: int) -> list[int]:
+        with self.ignore_lock:
+            return self.set_ignored(self.ignored() | {sid})
+
+    def unignore(self, sid: int) -> list[int]:
+        with self.ignore_lock:
+            return self.set_ignored(self.ignored() - {sid})
+
     def open_count(self) -> int:
         ignored = self.ignored()
         return sum(1 for s in self.result()["series"] if s["id"] not in ignored)
@@ -91,7 +101,8 @@ class Checker:
             k = self.client()
             wanted = parse_ids(self.ctx.settings.get("miss.library_ids")) or \
                 {int(l["id"]) for l in k.libraries() if l.get("type") == MANGA_LIBRARY_TYPE}
-            todo = [s for s in k.all_series() if s.library_id in wanted]
+            everything = k.all_series()
+            todo = [s for s in everything if s.library_id in wanted]
 
             previous = {s["id"]: s for s in self.result()["series"]}
             failed: list[int] = []
@@ -113,13 +124,16 @@ class Checker:
             found.sort(key=lambda r: (-r["count"], r["name"].casefold()))
             result = {"checked": datetime.now(timezone.utc).isoformat(), "error": None, "series": found}
             self.ctx.db.log_activity("missing", "run", f"{len(found)} series with missing chapters")
+            with self.ignore_lock:  # forget ignores of series Kavita no longer has
+                self.set_ignored(self.ignored() & {s.id for s in everything})
         except Exception as exc:  # noqa: BLE001 - shown on the page; the previous result stays
             log.exception("missing chapters check failed")
             result = {**self.result(), "error": str(exc)}
+        try:
+            self.ctx.db.kv_set(NS, "result", result)  # still under the lock: a newer run can't be overwritten
         finally:
             self.state["running"] = False
             self.lock.release()
-        self.ctx.db.kv_set(NS, "result", result)
         return result
 
 
@@ -158,10 +172,10 @@ def init(ctx) -> Blueprint:
 
     @bp.post("/api/missing/ignore/<int:sid>")
     def ignore(sid):
-        return jsonify({"ignored": checker.set_ignored(checker.ignored() | {sid})})
+        return jsonify({"ignored": checker.ignore(sid)})
 
     @bp.delete("/api/missing/ignore/<int:sid>")
     def unignore(sid):
-        return jsonify({"ignored": checker.set_ignored(checker.ignored() - {sid})})
+        return jsonify({"ignored": checker.unignore(sid)})
 
     return bp

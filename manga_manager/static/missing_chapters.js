@@ -2,7 +2,7 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const ranges = (r) => r.map(([a, b]) => (a === b ? a : `${a}–${b}`)).join(", ");
-  let data = { series: [] }, view = "open", timer = null;
+  let data = { series: [] }, view = "open", timer = null, pollUntil = 0;
 
   async function call(path, method = "GET") {
     const r = await fetch("/api/missing" + path, { method });
@@ -28,7 +28,8 @@
     data = await call("/status");
     render();
     clearTimeout(timer);
-    if (data.running) timer = setTimeout(load, 5000);
+    // keep polling while a check runs, and for a few seconds after a click (the job may not have started yet)
+    if (data.running || Date.now() < pollUntil) timer = setTimeout(load, 2000);
   }
 
   document.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => {
@@ -42,6 +43,13 @@
     await call(`/ignore/${b.dataset.id}`, b.dataset.act === "ignore" ? "POST" : "DELETE");
     load();
   };
-  $("#check").onclick = async () => { await call("/check", "POST"); setTimeout(load, 500); };
+  $("#check").onclick = async () => {
+    try {
+      const { started } = await call("/check", "POST");
+      if (!started) $("#st").textContent = "A check is already running…";
+      pollUntil = Date.now() + 15000;
+      await load();
+    } catch (e) { $("#st").textContent = `Could not start the check: ${e.message}`; }
+  };
   load().catch((e) => ($("#st").textContent = e.message));
 })();
