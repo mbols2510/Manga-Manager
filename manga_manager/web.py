@@ -269,6 +269,7 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
     # ------------------------------------------------------------ dashboard
     @app.get("/")
     def index():
+        missing = ctx.extras["missing_chapters"].open_count() if ctx and "missing_chapters" in ctx.extras else 0
         return render_template(
             "index.html",
             title=cfg.web_title,
@@ -281,6 +282,7 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
             allow_run=cfg.web_allow_manual_run and scheduler is not None,
             user=session.get("user") if cfg.auth_enabled else None,
             version=__version__,
+            missing=missing,
         )
 
     @app.get("/api/updates")
