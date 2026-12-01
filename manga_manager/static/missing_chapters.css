@@ -1,0 +1,3 @@
+/* Missing tab: reuses the Double chapters grid, tabs and panel (double_chapters.css). */
+.mc-ranges { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.mc-ranges li { border: 1px solid var(--rule); border-radius: 10px; background: var(--ground); padding: 8px 14px; font-weight: 700; font-variant-numeric: tabular-nums; }

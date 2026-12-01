@@ -12,6 +12,9 @@ One self-hosted dashboard for a Suwayomi → Kavita manga setup. It replaces fou
 
 One container, one login, one PostgreSQL database.
 
+**3.4.1:** new look and fixes for the Missing tab. See
+[release notes](docs/releases/3.4.1.md).
+
 **3.4.0:** new **Missing** tab lists manga series that have chapters missing, with a link on the Updates page. See
 [release notes](docs/releases/3.4.0.md).
 
