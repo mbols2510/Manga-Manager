@@ -87,6 +87,7 @@ class Config:
     scan_wait_timeout: int = 1800       # give up waiting for Kavita to be free after this many seconds
     # libraries
     libraries: list[LibraryConfig] = field(default_factory=list)
+    workflow_base: dict = field(default_factory=dict)   # config.yml values the Workflow tab overrides (workflow.py)
     # manual title mapping: Suwayomi title -> Kavita series name
     aliases: dict[str, str] = field(default_factory=dict)
     # aliases added on the dashboard (#12), loaded from the history database; they win over config.yml

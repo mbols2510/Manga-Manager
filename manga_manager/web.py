@@ -28,6 +28,8 @@ log = logging.getLogger(__name__)
 # first account) may open or change them.
 ADMIN_ENDPOINTS = {"core.settings_page", "core.settings_get", "core.settings_save", "core.settings_restart",
                    "core.test_notification",
+                   # the Workflow tab changes where files go and can run commands
+                   "workflow.save_settings", "workflow.save_libraries", "workflow.save_steps", "workflow.reset",
                    # these move files to the Trash across the whole library
                    "double_chapters.bulk_preview", "double_chapters.bulk_apply", "double_chapters.remediate"}
 PUBLIC_ENDPOINTS = {"login", "signup", "health", "core.health", "static", "manifest", "service_worker", "offline"}

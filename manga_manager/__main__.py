@@ -308,6 +308,7 @@ def serve(cfg: Config, db: Database, settings: Settings) -> int:
                           lock_path=cfg.run_lock,
                           configured=lambda: bool(cfg.suwayomi_url and cfg.kavita_url and cfg.kavita_api_key),
                           gate=ctx.guard.reason)
+    ctx.extras["scheduler"] = scheduler
 
     def shutdown(*_):
         log.info("Stopping")

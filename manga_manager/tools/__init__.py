@@ -10,7 +10,7 @@ import logging
 
 log = logging.getLogger(__name__)
 
-TOOL_MODULES = ("double_chapters", "collections", "cbz", "missing_chapters")
+TOOL_MODULES = ("double_chapters", "collections", "cbz", "missing_chapters", "workflow")
 
 
 def load_tools(ctx):

@@ -1,0 +1,26 @@
+{% extends "tool_base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='workflow.css') }}">{% endblock %}
+{% block actions %}
+<button class="btn" id="wf-reset" type="button" hidden>Reset to config.yml</button>
+<button class="btn sig" id="wf-run" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>Run now</button>
+{% endblock %}
+{% block content %}
+<p class="summary" id="wf-status" role="status" aria-live="polite">Loading…</p>
+<p class="summary wf-note" id="wf-readonly" hidden>You can look at the workflow, but only an administrator can change it.</p>
+<section class="wf" id="wf" aria-label="Workflow diagram">
+  <div class="wf-view" id="wf-view" tabindex="0" aria-label="Diagram. Drag to move, Ctrl and scroll to zoom.">
+    <div class="wf-world" id="wf-world"><svg class="wf-edges" id="wf-edges" aria-hidden="true"></svg><div id="wf-nodes"></div></div>
+  </div>
+  <div class="wf-zoom" role="group" aria-label="Zoom">
+    <button class="btn sm" type="button" id="wf-in" aria-label="Zoom in">+</button>
+    <button class="btn sm" type="button" id="wf-out" aria-label="Zoom out">−</button>
+    <button class="btn sm" type="button" id="wf-fit">Fit</button>
+  </div>
+  <aside class="wf-panel" id="wf-panel" aria-live="polite" hidden></aside>
+</section>
+<div class="toast hidden" id="toast" role="status"></div>
+{% endblock %}
+{% block scripts %}
+<script>window.WF = { api: {{ (request.script_root ~ '/api/workflow')|tojson }}, run: {{ (request.script_root ~ '/api/run')|tojson }}, settings: {{ (request.script_root ~ '/settings')|tojson }} };</script>
+<script src="{{ url_for('static', filename='workflow.js') }}"></script>
+{% endblock %}

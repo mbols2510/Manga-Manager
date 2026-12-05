@@ -8,9 +8,14 @@ One self-hosted dashboard for a Suwayomi → Kavita manga setup. It replaces fou
 | **Doubles** | Finds chapters that exist as more than one file in Kavita, lets you keep one and trash the rest, and sends a **weekly** ntfy digest. |
 | **Collections** | Adds series to Kavita collections automatically from rules on genres, tags or names. |
 | **CBZ** | Upload `.cbz` files, edit `ComicInfo.xml` (single or bulk), download the result. |
+| **Missing** | Manga series with missing chapters. |
+| **Workflow** | The pipeline as a node diagram. Change settings and library folders, and add extra steps. |
 | **Settings** | Kavita, Suwayomi and ntfy are entered once for all tabs. Connection tests, test notification, job status. |
 
 One container, one login, one PostgreSQL database.
+
+**3.5.0:** new **Workflow** tab (the pipeline as nodes you can edit), a live lookup in the alias menu and an Updates page that refreshes itself. See
+[release notes](docs/releases/3.5.0.md).
 
 **3.4.1:** new look and fixes for the Missing tab. See
 [release notes](docs/releases/3.4.1.md).

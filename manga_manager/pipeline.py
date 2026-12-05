@@ -17,6 +17,7 @@ from .kavita import KavitaClient, KavitaIndex, KavitaSeries
 from .kavita_scans import ScanCoordinator
 from .notifier import Notifier
 from . import preferred, progress
+from . import workflow
 from .suwayomi import ActiveDownloads, SuwayomiClient, SuwayomiIndex, SuwayomiManga
 
 log = logging.getLogger(__name__)
@@ -74,6 +75,7 @@ class Pipeline:
         result = RunResult()
         self._carry = []
         self.refresh_aliases()
+        self.refresh_workflow()
         self.prune_history()
         suwa_index = SuwayomiIndex(self.suwayomi.library())
         kavita_index = KavitaIndex(self.kavita.all_series())
@@ -90,6 +92,7 @@ class Pipeline:
                 item = self._process_folder(manga_dir, suwa_index, kavita_index, result, downloading)
                 if item:
                     result.processed.append(item)
+                    self._steps("after_move", result, self._step_values(item))
             except Exception as exc:  # keep going with the other manga
                 log.exception("Failed to process %s", manga_dir)
                 result.errors.append(f"{manga_dir.name}: {exc}")
@@ -103,6 +106,8 @@ class Pipeline:
         if self.cfg.covers_enabled:
             result.covers_set = self._fix_covers(kavita_index, suwa_index, result)
         self._export_thumbnails(suwa_index)
+        self._steps("after_run", result, {"summary": result.summary(), "moved": len(result.processed),
+                                          "errors": len(result.errors)})
         return result
 
     # ------------------------------------------------------------ discovery
@@ -179,6 +184,31 @@ class Pipeline:
         except Exception as exc:  # never stop a run over this
             log.warning("Could not read the dashboard aliases: %s", exc)
 
+    def _db(self):
+        return getattr(self.history, "db", None)     # the in-memory test doubles have none: no workflow then
+
+    def refresh_workflow(self) -> None:
+        """Pick up what was changed in the Workflow tab (libraries, settings), also in a run-once process."""
+        if self._db() is None:
+            return
+        try:
+            workflow.apply(self._db(), self.cfg)
+        except Exception as exc:  # never stop a run over this
+            log.warning("Could not read the workflow settings: %s", exc)
+
+    @staticmethod
+    def _step_values(p: "Processed") -> dict:
+        return {"title": p.display_title, "category": p.library.label, "chapters": ", ".join(p.chapters),
+                "count": len(p.chapters), "new": str(p.is_new).lower(), "destination": str(p.destination)}
+
+    def _steps(self, anchor: str, result: "RunResult", values: dict) -> None:
+        if self._db() is None:
+            return
+        try:
+            result.errors.extend(workflow.run_steps(self._db(), self.cfg, anchor, values))
+        except Exception as exc:  # e.g. the database is unreachable
+            log.warning("Could not run the workflow steps: %s", exc)
+
     def sync_official_aliases(self, suwa_index: SuwayomiIndex) -> list[str]:
         """#8: add every manga of the official Suwayomi category to the aliases, Kavita source left empty.
 
@@ -251,6 +281,12 @@ class Pipeline:
         if library is None:
             msg = f"{suwa.title}: categories {suwa.categories or '[none]'} don't match any configured library"
             log.warning(msg)
+            result.skipped.append(msg)
+            return None
+
+        if not preview and self._db() is not None and workflow.should_skip(self._db(), suwa.categories, library.label):
+            msg = f"{suwa.title}: category {library.label} is skipped by a workflow step, nothing moved"
+            log.info(msg)
             result.skipped.append(msg)
             return None
 
