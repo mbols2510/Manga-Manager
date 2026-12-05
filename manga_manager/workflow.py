@@ -202,6 +202,7 @@ def _run_one(step: dict, cfg: Config, anchor: str, values: dict) -> None:
     if cfg.dry_run:
         log.info("[dry-run] would run workflow step %s (%s)", step["id"], step["type"])
         return
+    log.info("Running workflow step %s (%s) at %s", step["id"], STEP_TYPES[step["type"]]["label"], anchor)
     if step["type"] == "webhook":
         requests.post(p["url"], json={"anchor": anchor, **values}, timeout=HOOK_TIMEOUT).raise_for_status()
     elif step["type"] == "notify":

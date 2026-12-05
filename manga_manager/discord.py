@@ -83,6 +83,7 @@ class DiscordNotifier:
         if self.delay and self._last_sent is not None:
             left = self.delay - (self._clock() - self._last_sent)
             if left > 0:
+                log.info("Waiting %.0fs before the next Discord card (notification pacing)", left)
                 self._sleep(left)
 
     def send(self, *, title: str, is_new: bool, category: str, chapters: list[str],
@@ -108,6 +109,7 @@ class DiscordNotifier:
                         wait = float(resp.json().get("retry_after", 1))
                     except (ValueError, AttributeError):
                         wait = 1.0
+                    log.info("Discord is rate limiting: waiting %.0fs before trying again", min(wait, 10))
                     self._sleep(min(wait, 10))
                     continue
                 break

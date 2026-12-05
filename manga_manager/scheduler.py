@@ -125,6 +125,7 @@ class Scheduler:
         while not self._stop.is_set():
             if not (first and self.run_on_start):
                 self.next_run = datetime.now(timezone.utc) + timedelta(seconds=self.interval)
+                log.info("Next run in %d minute(s), at %s UTC", self.interval // 60, self.next_run.strftime("%H:%M"))
                 self._trigger.wait(self.interval)
                 self._trigger.clear()
                 if self._stop.is_set():
@@ -152,6 +153,7 @@ class Scheduler:
             return ALREADY_RUNNING
         self.running = True
         self.next_run = None
+        log.info("Run started (%s)", "requested from the dashboard" if manual else "scheduled")
         run_id = self.history.start_run()
         started = time.monotonic()
         status, moved, covers, message = "ok", 0, 0, ""

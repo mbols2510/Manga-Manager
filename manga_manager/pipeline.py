@@ -74,6 +74,7 @@ class Pipeline:
     def run(self) -> RunResult:
         result = RunResult()
         self._carry = []
+        log.info("Run started: loading the Suwayomi library and the Kavita series")
         self.refresh_aliases()
         self.refresh_workflow()
         self.prune_history()
@@ -87,7 +88,9 @@ class Pipeline:
             log.warning("Could not add the official manga to the aliases: %s", exc)
         downloading = self._active_downloads()
 
-        for manga_dir in self._manga_folders():
+        folders = self._manga_folders()
+        log.info("Checking %d manga folder(s) in %s", len(folders), self.cfg.downloads)
+        for manga_dir in folders:
             try:
                 item = self._process_folder(manga_dir, suwa_index, kavita_index, result, downloading)
                 if item:
@@ -97,6 +100,8 @@ class Pipeline:
                 log.exception("Failed to process %s", manga_dir)
                 result.errors.append(f"{manga_dir.name}: {exc}")
 
+        log.info("Folders checked: %d moved, %d waiting for their download, %d skipped, %d error(s)",
+                 len(result.processed), len(result.waiting), len(result.skipped), len(result.errors))
         if result.processed:
             self._trigger_scans(result.processed, kavita_index)
             kavita_index = self._wait_for_new_series(result.processed, kavita_index)
@@ -104,6 +109,7 @@ class Pipeline:
             self._notify(result.processed)
 
         if self.cfg.covers_enabled:
+            log.info("Checking covers of the Kavita series")
             result.covers_set = self._fix_covers(kavita_index, suwa_index, result)
         self._export_thumbnails(suwa_index)
         self._steps("after_run", result, {"summary": result.summary(), "moved": len(result.processed),
@@ -642,7 +648,9 @@ class Pipeline:
             return index
         poll = 15
         attempts = max(1, -(-self.cfg.new_series_timeout // poll))  # ceil
-        for _ in range(attempts):
+        log.info("Waiting for %d new series to show up in Kavita (checking every %ss, for at most %ss): %s",
+                 len(pending), poll, self.cfg.new_series_timeout, ", ".join(p.title for p in pending))
+        for n in range(attempts):
             self.sleep(poll)
             index = KavitaIndex(self.kavita.all_series())
             for p in list(pending):
@@ -650,12 +658,15 @@ class Pipeline:
                                    *filter(None, [self.cfg.kavita_name_for(p.title), p.title]),
                                    folder_name=p.destination.name)
                 if found:
+                    log.info("%s is in Kavita now (after about %ss)", p.title, (n + 1) * poll)
                     p.kavita_series = found
                     if p.history_id:
                         self.history.set_kavita_series(p.history_id, found.id)
                     pending.remove(p)
             if not pending:
                 break
+            log.info("Still waiting for %d new series in Kavita (%ss of %ss): %s", len(pending), (n + 1) * poll,
+                     self.cfg.new_series_timeout, ", ".join(p.title for p in pending))
         for p in pending:
             log.warning("%s did not show up in Kavita within %ss; it will be picked up on a later run",
                         p.title, self.cfg.new_series_timeout)
@@ -663,6 +674,7 @@ class Pipeline:
 
     # ------------------------------------------------------------ notify
     def _notify(self, processed: list[Processed]) -> None:
+        log.info("Sending notifications for %d manga", len(processed))
         for p in processed:
             self.notifier.send(title=p.display_title, is_new=p.is_new, category=p.library.label,
                                chapters=p.chapters, suwayomi_id=p.suwayomi.id, replaced=p.replaced,
@@ -715,6 +727,7 @@ class Pipeline:
                 result.errors.append(f"cover {series.name}: {exc}")
         if unmatched:
             log.info("%d unlocked Kavita series have no Suwayomi counterpart (left untouched)", unmatched)
+        log.info("Covers checked: %d set", count)
         return count
 
     def _export_thumbnails(self, suwa_index: SuwayomiIndex) -> None:

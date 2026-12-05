@@ -72,13 +72,20 @@ def wait_for_scans(kavita, sleep, poll_interval: int = 15, timeout: int = 1800) 
     if check is None:
         return
     waited = 0
+    announced = False
     while waited < timeout:
         try:
             if not check():
+                if announced:
+                    log.info("Kavita finished scanning after %ss", waited)
                 return
         except Exception as exc:  # noqa: BLE001
             log.debug("Could not read Kavita's scan state, polling for the chapters directly: %s", exc)
             return
+        if not announced or waited % 30 < poll_interval:
+            log.info("Waiting for Kavita to finish scanning before carrying read progress over "
+                     "(waited %ss of at most %ss)", waited, timeout)
+            announced = True
         step = max(1, min(poll_interval, timeout - waited))
         sleep(step)
         waited += step
@@ -98,6 +105,8 @@ def restore(kavita, carries: list[Carry], sleep, attempts: int = POLL_ATTEMPTS, 
         if not pending:
             break
         if attempt:
+            log.info("Waiting for Kavita to list %d new chapter(s) (check %d/%d, again in %ss)",
+                     len(pending), attempt + 1, attempts, delay)
             sleep(delay)
         listed: dict[int, list[dict] | None] = {}
         for c in list(pending):

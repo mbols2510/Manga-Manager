@@ -10,6 +10,8 @@ from typing import Callable
 
 log = logging.getLogger(__name__)
 
+QUIET_JOBS = {"dc-digest", "dc-trash"}   # run every few minutes and usually do nothing: only logged when slow
+
 
 @dataclass
 class Job:
@@ -81,6 +83,8 @@ class JobRunner:
         if not job._lock.acquire(blocking=False):
             return
         job.running, job.last_started, job.next_run = True, time.time(), None
+        chatty = job.name not in QUIET_JOBS
+        (log.info if chatty else log.debug)("Job %s started", job.name)
         try:
             job.fn()
             job.last_error = ""
@@ -90,6 +94,9 @@ class JobRunner:
             log.debug("Job %s traceback", job.name, exc_info=True)
         finally:
             job.running, job.last_finished = False, time.time()
+            took = job.last_finished - job.last_started
+            if chatty or took >= 5:
+                log.info("Job %s finished in %.0fs%s", job.name, took, f" (failed: {job.last_error})" if job.last_error else "")
             job._lock.release()
 
     def _loop(self, job: Job) -> None:

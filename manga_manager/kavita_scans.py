@@ -17,7 +17,7 @@ from typing import Callable
 
 log = logging.getLogger(__name__)
 
-LOG_EVERY = 60  # seconds between "still waiting" log lines
+LOG_EVERY = 30  # seconds between "still waiting" log lines
 
 
 class ScanCoordinator:
@@ -75,13 +75,14 @@ class ScanCoordinator:
             for what, _ in steps:
                 log.info("[dry-run] would scan Kavita %s", what)
             return
-        if len(steps) > 1:
-            log.info("Starting %d Kavita scans, one at a time", len(steps))
+        if steps:
+            log.info("Starting %d Kavita scan(s), one at a time", len(steps))
         for i, (what, start) in enumerate(steps):
             if i and self.scan_delay:
+                log.info("Scan %d/%d done; pausing %ss before the next one", i, len(steps), self.scan_delay)
                 self.sleep(self.scan_delay)
             self._wait_until_free(what)
-            log.info("Scanning Kavita %s", what)
+            log.info("Scanning Kavita %s (%d/%d)", what, i + 1, len(steps))
             try:
                 start()
             except Exception as exc:  # one failed scan shouldn't stop the others
@@ -111,13 +112,16 @@ def wait_until_free(check, what: str, *, sleep: Callable[[float], None] = time.s
             busy = True
             reason = f"could not read Kavita's scan state ({exc})"
         if not busy:
+            if waited:
+                log.info("Kavita is free again after %ss; scanning %s", waited, what)
             return
         if waited >= wait_timeout:
             log.warning("Kavita still not free after %ss; scanning %s anyway", waited, what)
             return
         step = min(poll_interval, wait_timeout - waited)
         if logged_at is None or waited - logged_at >= LOG_EVERY:
-            log.info("Waiting before scanning %s (polling every %ss): %s", what, poll_interval, reason)
+            log.info("Waiting before scanning %s (polling every %ss, waited %ss of at most %ss): %s",
+                     what, poll_interval, waited, wait_timeout, reason)
             logged_at = waited
         sleep(step)
         waited += step

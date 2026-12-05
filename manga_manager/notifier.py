@@ -42,6 +42,7 @@ class Notifier:
         if self.delay and self._last_sent is not None:
             left = self.delay - (self._clock() - self._last_sent)
             if left > 0:
+                log.info("Waiting %.0fs before the next ntfy message (notification pacing)", left)
                 self._sleep(left)
 
     def chapter_text(self, chapters: list[str], replaced: list[str] | None = None,

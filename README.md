@@ -14,6 +14,9 @@ One self-hosted dashboard for a Suwayomi → Kavita manga setup. It replaces fou
 
 One container, one login, one PostgreSQL database.
 
+**3.5.1:** much more detailed Docker logs: every wait (Kavita scans, new series, notifications) is logged. See
+[release notes](docs/releases/3.5.1.md).
+
 **3.5.0:** new **Workflow** tab (the pipeline as nodes you can edit), a live lookup in the alias menu and an Updates page that refreshes itself. See
 [release notes](docs/releases/3.5.0.md).
 

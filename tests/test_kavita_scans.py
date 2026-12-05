@@ -274,10 +274,10 @@ def test_client_delayed_activity_skips_task_checks():
     assert [path for path, _ in seen] == ["/api/Server/activity"]
 
 
-def test_wait_logs_first_poll_then_once_a_minute(caplog):
+def test_wait_logs_first_poll_then_every_30_seconds(caplog):
     coord, client, sleeps = make(FakeClient(busy=[True] * 8 + [False]), poll_interval=15)
     coord.request_series(1, 10, "A")
     with caplog.at_level(logging.INFO):
         coord.flush()
     assert sleeps == [15] * 8
-    assert caplog.text.count("Waiting before scanning") == 2   # at 0 s and at 60 s
+    assert caplog.text.count("Waiting before scanning") == 4   # at 0, 30, 60 and 90 s
