@@ -34,7 +34,7 @@ PUBLIC_ENDPOINTS = {"login", "signup", "health", "core.health", "static", "manif
 
 
 ALIAS_MAX = 300           # longest title accepted for an alias (#12)
-SUGGESTIONS_TTL = 600     # seconds the Suwayomi / Kavita title lists for the alias form are kept
+SUGGESTIONS_TTL = 5       # seconds the title lists are kept: only enough to absorb a double open (live lookup)
 
 
 def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Scheduler | None,

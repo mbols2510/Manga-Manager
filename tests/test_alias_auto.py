@@ -210,3 +210,20 @@ def test_alias_menu_page_has_cover_cards_filters_and_search(env):
         assert needle in html, needle
     css = (Path(__file__).parent.parent / "manga_manager" / "static" / "app.css").read_text(encoding="utf-8")
     assert ".alias-grid" in css and ".status-badge" in css and "auto-fill" in css.split(".alias-grid", 1)[1][:200]
+
+
+def test_title_lookup_adds_new_official_manga_as_aliases_without_a_run(env):
+    from manga_manager.__main__ import title_lists
+    cfg, libs, _ = env
+    cfg.libraries = [LibraryConfig("ADULT_OFFICIAL", 2, libs["Adult"], "Adult"), *cfg.libraries]
+    history = FakeHistory({"Gamma": "Kav G"})
+
+    class Kav:
+        def all_series(self):
+            return []
+
+    load = title_lists(cfg, FakeSuwayomi(MANGAS), Kav(), history)
+    load()
+    assert history.aliases() == {"Gamma": "Kav G", "Alpha": ""}      # Beta/Delta aren't official; Gamma has one
+    load()
+    assert history.aliases() == {"Gamma": "Kav G", "Alpha": ""}      # repeat adds nothing

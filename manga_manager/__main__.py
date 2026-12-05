@@ -266,8 +266,9 @@ def matching_report(cfg: Config, suwayomi: SuwayomiClient, kavita: KavitaClient,
             print(f"    ... and {len(unmatched) - show} more")
 
 
-def title_lists(cfg: Config, suwayomi: SuwayomiClient, kavita: KavitaClient):
-    """Names suggested in the dashboard's alias form (#12)."""
+def title_lists(cfg: Config, suwayomi: SuwayomiClient, kavita: KavitaClient, history: History | None = None):
+    """Names suggested in the dashboard's alias form (#12). With `history`, official manga that are new in
+    Suwayomi get their (empty) alias right here, so they show up without waiting for a download run."""
     def load() -> dict[str, list[str]]:
         libs = {l.kavita_library_id for l in cfg.libraries}
         mangas = suwayomi.library()
@@ -281,6 +282,11 @@ def title_lists(cfg: Config, suwayomi: SuwayomiClient, kavita: KavitaClient):
         def is_official(m) -> bool:     # in the Suwayomi category whose manga are auto-added as aliases (#8)
             return bool(official) and any(c.strip().casefold() == official for c in m.categories)
 
+        if history is not None and not cfg.dry_run:
+            cfg.dashboard_aliases = history.aliases()
+            for m in mangas:
+                if is_official(m) and m.title.strip() and not cfg.has_alias(m.title) and history.add_auto_alias(m.title, rank=1):
+                    cfg.dashboard_aliases[m.title] = ""
         return {"suwayomi": [m.title for m in mangas],
                 "kavita": [s.name for s in kavita.all_series() if s.library_id in libs],
                 "manga": [{"title": m.title, "id": m.id, "category": category(m), "official": is_official(m)}
@@ -326,7 +332,7 @@ def serve(cfg: Config, db: Database, settings: Settings) -> int:
         if not cfg.dry_run:
             FrameStore(cfg.config_dir / "frames", cfg.frame_categories).install_defaults()
         log.info("Dashboard listening on http://%s:%d", cfg.web_host, cfg.web_port)
-        flask_app = create_app(cfg, history, covers, scheduler, titles=title_lists(cfg, suwayomi, kavita),
+        flask_app = create_app(cfg, history, covers, scheduler, titles=title_lists(cfg, suwayomi, kavita, history),
                                reprocess=lambda title, apply: make_pipeline().reprocess_alias(title, apply),
                                ctx=ctx, preview=lambda title: make_pipeline().preview_preferred(title))
         scheduler.start()

@@ -534,11 +534,11 @@ async function aliasSuggest() {
   try {
     const s = await aliasCall("api/aliases/suggestions");
     aliasState.suwa = s.suwayomi || []; aliasState.kav = s.kavita || []; aliasState.manga = s.manga || [];
-    aliasRender();      // covers and the "missing alias" cards need the Suwayomi list
+    aliasRender(await aliasCall("api/aliases"));   // the lookup may have added aliases for new official manga
   } catch { aliasState.suggested = false; }
 }
 async function openAliases(prefillKavita) {
-  aliasNote("Loading…"); aliasReset(); aliasState.pending = null;
+  aliasNote("Loading…"); aliasReset(); aliasState.pending = null; aliasState.suggested = false;   // live lookup on every open
   if (!aliasDlg.open) aliasDlg.showModal();
   try {
     aliasRender(await aliasCall("api/aliases")); aliasNote("");
@@ -631,7 +631,18 @@ $("#alias-rows").addEventListener("click", async (e) => {
   }
 });
 
-load(); status(); setInterval(status, 30000);
+// Live page: a scheduled run changes the totals, so reload the list when they change (only near the top, so a
+// scrolled list isn't yanked away; it catches up once you scroll back up).
+let sig = null;
+async function tick() {
+  if (document.hidden) return;
+  const s = await status(); if (!s) return;
+  const now = [s.updates, s.chapters, s.last_run?.id, s.scheduler?.running].join("|");
+  if (sig === null) { sig = now; return; }
+  if (now !== sig && !s.scheduler?.running && window.scrollY < 400) { sig = now; load(); }
+}
+load(); tick(); setInterval(tick, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 </script>
 </body>
 </html>
