@@ -14,7 +14,7 @@ One self-hosted dashboard for a Suwayomi → Kavita manga setup. It replaces fou
 
 One container, one login, one PostgreSQL database.
 
-**3.6.1:** fixes doubles in the *No official yet* list (manga whose official version already has an alias). See
+**3.6.1:** fixes doubles in the *No official yet* list (manga whose official version already has an alias) and lets you hide manga from it. See
 [release notes](docs/releases/3.6.1.md).
 
 **3.6.0:** the **Aliases** menu is its own page, manga from `ADULT` / `ADULT_COMPLETE` are listed as *No official yet*,
@@ -117,7 +117,8 @@ entries below they are **still processed normally**: the entry is only a to-do l
 uncensored version set. Use **Set official version** on a card to point it at the Kavita series (and source type) once
 you find one; the entry then leaves the list. Nothing is added twice: manga that already have an alias, manga in the
 official category (which wins) and titles that already say (Official) / (Uncensored) are skipped, and an entry nobody edited
-disappears again when its manga leaves those categories. `no_official_categories: []` turns this off.
+disappears again when its manga leaves those categories. **Hide** removes a manga from the list for good (for manga that already
+are an official version without saying so); the **Hidden** tab brings it back. `no_official_categories: []` turns this off.
 
 ## Official library aliases
 

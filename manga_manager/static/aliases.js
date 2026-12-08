@@ -70,6 +70,7 @@ const STATUS = {
   "matched": ["Matched by name", "M5 12l5 5 9-10"],
   "missing-source": ["Missing Kavita source", "M12 8v5M12 17h.01"],
   "no-official": ["No official yet", "M12 7v5l3 2"],
+  "hidden": ["Hidden", "M4 4l16 16M10 6.2A9 9 0 0 1 21 12a9 9 0 0 1-2.5 3.2M6.5 8.4A9 9 0 0 0 3 12a9 9 0 0 0 9 6 9 9 0 0 0 3-.5"],
   "missing-alias": ["No alias", "M12 5v14M5 12h14"],
 };
 function aliasEntries() {
@@ -85,6 +86,8 @@ function aliasEntries() {
     const k = looseKey(m.title), matched = !!k && kavKeys.has(k);
     out.push({ st: matched ? "done" : "missing-alias", badge: matched ? "matched" : "missing-alias", title: m.title, kav: "", a: null, i: -1, m });
   }
+  const metaBy = new Map(aliasState.manga.map(m => [m.title.toLowerCase(), m]));
+  for (const t of aliasState.hidden || []) out.push({ st: "hidden", badge: "hidden", title: t, kav: "", a: null, i: -1, m: metaBy.get(t.toLowerCase()) });
   return out;
 }
 function aliasCard(e, canEdit) {
@@ -109,12 +112,15 @@ function aliasCard(e, canEdit) {
     const move = `<button class="btn sm" type="button" data-act="move" data-i="${i}" title="Move chapters filed under the Suwayomi name into the Kavita series">Move chapters</button>`;
     const prev = eff ? `<button class="btn sm" type="button" data-act="preview" data-i="${i}" title="Show what would be replaced by the chapters waiting in Suwayomi">Preview</button>` : "";
     if (canEdit) {
-      if (a.watch) actions = `<button class="btn sig sm" type="button" data-act="edit" data-i="${i}">Set official version</button><button class="btn sm" type="button" data-act="del" data-i="${i}">Remove</button>`;
+      if (a.watch) actions = `<button class="btn sig sm" type="button" data-act="edit" data-i="${i}">Set official version</button><button class="btn sm" type="button" data-act="hide" data-i="${i}" title="Hide this manga from the list, for example when it already is an official version">Hide</button>`;
       else if (a.pending) actions = `<button class="btn sig sm" type="button" data-act="edit" data-i="${i}">Set Kavita source</button><button class="btn sm" type="button" data-act="del" data-i="${i}">Delete</button>`;
       else if (fromCfg) actions = a.overridden ? "" : `<button class="btn sm" type="button" data-act="edit" data-i="${i}">Change</button>${move}${prev}`;
       else actions = `<button class="btn sm" type="button" data-act="edit" data-i="${i}">Edit</button>${move}${prev}<button class="btn sm" type="button" data-act="del" data-i="${i}">Delete</button>`;
     }
     if (aliasState.pending && aliasState.pending.i === i) confirm = confirmBox(aliasState.pending);
+  } else if (e.st === "hidden") {
+    line = `<p class="to">Hidden from the No official yet list.</p>`;
+    if (canEdit) actions = `<button class="btn sm" type="button" data-act="unhide" data-title="${esc(e.title)}">Show in the list again</button>`;
   } else {
     line = `<p class="to">${e.badge === "matched" ? "Same name in Kavita, no alias needed." : "Not in Kavita under this name."}</p>`;
     if (canEdit) actions = `<button class="btn sm" type="button" data-act="add" data-title="${esc(e.title)}">Add alias</button>`;
@@ -125,22 +131,23 @@ function aliasCard(e, canEdit) {
     ${confirm || (actions ? `<div class="acts">${actions}</div>` : "")}</div></li>`;
 }
 function aliasRender(data) {
-  if (data) aliasState.items = data.items;
+  if (data) { aliasState.items = data.items; aliasState.hidden = data.hidden || []; }
   const canEdit = data ? data.can_edit : aliasState.canEdit;
   aliasState.canEdit = canEdit;
   aliasForm.hidden = !canEdit; $("#alias-readonly").hidden = canEdit;
   const entries = aliasEntries();
-  const counts = { all: entries.length, "no-official": 0, "missing-alias": 0, "missing-source": 0, done: 0 };
+  const visible = entries.filter(e => e.st !== "hidden");
+  const counts = { all: visible.length, hidden: 0, "no-official": 0, "missing-alias": 0, "missing-source": 0, done: 0 };
   entries.forEach(e => counts[e.st]++);
   document.querySelectorAll("#alias-tabs [data-filter]").forEach(b => {
     b.setAttribute("aria-pressed", String(b.dataset.filter === aliasState.filter));
     b.querySelector("b").textContent = counts[b.dataset.filter];
   });
   const q = aliasState.q.trim().toLowerCase();
-  const hits = entries.filter(e => (aliasState.filter === "all" || e.st === aliasState.filter) &&
+  const hits = (aliasState.filter === "all" ? visible : entries.filter(e => e.st === aliasState.filter)).filter(e =>
     (!q || `${e.title} ${e.kav} ${e.m?.category || ""}`.toLowerCase().includes(q)));
   const shown = hits.slice(0, aliasState.limit);
-  const none = !entries.length
+  const none = !visible.length
     ? `No aliases yet. Most manga don't need one: Manga Manager already matches names that differ only in spelling, punctuation or tags like “(Official)”.`
     : `Nothing matches. Clear the search or pick another filter.`;
   $("#alias-rows").innerHTML = shown.map(e => aliasCard(e, canEdit)).join("") || `<li class="alias-empty">${none}</li>`;
@@ -222,6 +229,16 @@ $("#alias-rows").addEventListener("click", async (e) => {
     $("#alias-save").textContent = "Save"; $("#alias-cancel").hidden = false;
     aliasNote(a.source === "config" ? "This saves a dashboard alias that replaces the one in config.yml." : "");
     aliasForm.scrollIntoView({ block: "start", behavior: "smooth" }); $("#alias-kav").focus({ preventScroll: true }); return;
+  }
+  if (act === "hide" || act === "unhide") {
+    const title = act === "hide" ? a.suwayomi_title : btn.dataset.title;
+    btn.disabled = true;
+    try {
+      aliasState.pending = null; aliasRender(await aliasCall(`api/aliases/${act}`, { suwayomi_title: title }));
+      aliasNote(act === "hide" ? `Hid “${title}”. It stays under the Hidden tab.` : `“${title}” is back in the list.`, "ok");
+      if (act === "unhide") { aliasState.suggested = false; aliasSuggest(); }   // adds it again right away
+    } catch (err) { aliasNote(err.message, "error"); btn.disabled = false; }
+    return;
   }
   if (act === "del") { aliasState.pending = { kind: "delete", i: Number(btn.dataset.i), title: a.suwayomi_title }; aliasRender(); return; }
   if (act === "del-go") {

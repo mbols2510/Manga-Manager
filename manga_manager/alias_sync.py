@@ -17,6 +17,8 @@ def load_dashboard_aliases(cfg, history) -> None:
     cfg.dashboard_ranks = history.alias_ranks()
     watch = getattr(history, "watch_titles", None)
     cfg.dashboard_watch = set(watch()) if watch else set()
+    hidden = getattr(history, "hidden_titles", None)
+    cfg.dashboard_hidden = set(hidden()) if hidden else set()
 
 
 def _names(values) -> set[str]:
@@ -74,7 +76,8 @@ def sync_aliases(cfg, history, mangas) -> list[str]:
             if cfg.has_alias(manga.title):
                 continue
             kind = "official"
-        elif watch_cats & cats and detect_rank(manga.title) == 0 and base_key(manga.title) not in covered:
+        elif watch_cats & cats and detect_rank(manga.title) == 0 and base_key(manga.title) not in covered \
+                and key not in cfg.dashboard_hidden:
             wanted.add(key)
             if cfg.has_alias(manga.title):
                 continue

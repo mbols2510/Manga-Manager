@@ -153,6 +153,22 @@ class History:
             return {r["suwayomi_title"].casefold() for r in c.execute(
                 "SELECT suwayomi_title FROM aliases WHERE updated_by = %s AND kavita_name = ''", (WATCH_MARK,))}
 
+    def hidden_titles(self) -> dict[str, str]:
+        """Manga hidden from the "no official yet" list: casefolded title -> title."""
+        with self.db.connect() as c:
+            return {r["title_key"]: r["title"] for r in c.execute("SELECT title_key, title FROM alias_hidden ORDER BY title_key")}
+
+    def hide_title(self, title: str) -> None:
+        key = title.strip().casefold()
+        with self.db.connect() as c:
+            c.execute("INSERT INTO alias_hidden (title_key, title) VALUES (%s,%s) ON CONFLICT DO NOTHING", (key, title.strip()))
+            c.execute("DELETE FROM aliases WHERE updated_by = %s AND kavita_name = '' AND lower(suwayomi_title) = %s",
+                      (WATCH_MARK, key))
+
+    def unhide_title(self, title: str) -> bool:
+        with self.db.connect() as c:
+            return c.execute("DELETE FROM alias_hidden WHERE title_key = %s", (title.strip().casefold(),)).rowcount > 0
+
     def delete_watch(self, titles: list[str]) -> int:
         """Remove untouched "no official yet" entries (casefolded titles)."""
         if not titles:
