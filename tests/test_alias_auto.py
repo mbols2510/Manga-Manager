@@ -294,3 +294,24 @@ def test_no_official_categories_are_configurable(tmp_path):
     path.write_text("libraries: [{category: R, kavita_library_id: 1, path: /m}]\n"
                     "suwayomi: {no_official_categories: []}\n", encoding="utf-8")
     assert load_config(path).no_official_categories == ()
+
+
+def test_manga_whose_official_version_is_already_aliased_is_not_listed(env):
+    cfg, *_ = env
+    mangas = [SuwayomiManga(1, "My Stepmother's Friends", ["ADULT"]),
+              SuwayomiManga(2, "My Stepmother's Friends - Uncensored", ["ADULT"]),
+              SuwayomiManga(3, "Other Title", ["ADULT"]),
+              SuwayomiManga(4, "Third", ["ADULT"]),
+              SuwayomiManga(5, "Third (Official)", ["Regular"]),
+              SuwayomiManga(6, "Plain", ["ADULT"]),
+              SuwayomiManga(7, "Odd Name", ["ADULT"])]
+    history = FakeHistory({"My Stepmother's Friends - Uncensored": "My Stepmother's Friends", "Odd Name Raw": "Odd Name"})
+    pipe, _ = pipe_for(cfg, mangas, history)
+    assert pipe.sync_official_aliases(SuwayomiIndex(mangas)) == ["Other Title", "Plain"]
+    # an entry added by an older version is cleaned up
+    history2 = FakeHistory({"My Stepmother's Friends - Uncensored": "My Stepmother's Friends"})
+    history2._aliases["My Stepmother's Friends"] = ""
+    history2._watch.add("my stepmother's friends")
+    pipe2, _ = pipe_for(cfg, mangas, history2)
+    pipe2.sync_official_aliases(SuwayomiIndex(mangas))
+    assert "My Stepmother's Friends" not in history2.aliases()

@@ -14,6 +14,9 @@ One self-hosted dashboard for a Suwayomi → Kavita manga setup. It replaces fou
 
 One container, one login, one PostgreSQL database.
 
+**3.6.1:** fixes doubles in the *No official yet* list (manga whose official version already has an alias). See
+[release notes](docs/releases/3.6.1.md).
+
 **3.6.0:** the **Aliases** menu is its own page, manga from `ADULT` / `ADULT_COMPLETE` are listed as *No official yet*,
 covers are read straight from Suwayomi's thumbnails folder (no PNG cache, no export folder), and epub files can be filed into
 three light novel libraries (work in progress, off by default). See [release notes](docs/releases/3.6.0.md).
