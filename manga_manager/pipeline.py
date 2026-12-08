@@ -19,6 +19,8 @@ from .notifier import Notifier
 from . import preferred, progress
 from . import workflow
 from .suwayomi import ActiveDownloads, SuwayomiClient, SuwayomiIndex, SuwayomiManga
+from .novels import NovelMover
+from .alias_sync import load_dashboard_aliases, sync_aliases
 
 log = logging.getLogger(__name__)
 
@@ -50,11 +52,13 @@ class RunResult:
     waiting: list[str] = field(default_factory=list)   # manga still downloading, moved on a later run
     covers_set: int = 0
     errors: list[str] = field(default_factory=list)
+    novels: list = field(default_factory=list)         # NovelUpdate items (light novel epubs, 3.6.0)
 
     def summary(self) -> str:
         new = sum(p.is_new for p in self.processed)
         waiting = f", {len(self.waiting)} still downloading" if self.waiting else ""
-        return (f"{len(self.processed)} manga moved ({new} new, {len(self.processed) - new} updated){waiting}, "
+        novels = f", {len(self.novels)} novel(s) moved" if self.novels else ""
+        return (f"{len(self.processed)} manga moved ({new} new, {len(self.processed) - new} updated){waiting}{novels}, "
                 f"{self.covers_set} cover(s) set, {len(self.skipped)} skipped, {len(self.errors)} error(s)")
 
 
@@ -111,7 +115,12 @@ class Pipeline:
         if self.cfg.covers_enabled:
             log.info("Checking covers of the Kavita series")
             result.covers_set = self._fix_covers(kavita_index, suwa_index, result)
-        self._export_thumbnails(suwa_index)
+        if self.cfg.novels_enabled:
+            try:
+                result.novels = NovelMover(self.cfg, self.kavita, self.history, self.notifier, self.sleep).run(result.errors)
+            except Exception as exc:  # novels must never stop the manga run
+                log.exception("Light novel step failed")
+                result.errors.append(f"novels: {exc}")
         self._steps("after_run", result, {"summary": result.summary(), "moved": len(result.processed),
                                           "errors": len(result.errors)})
         return result
@@ -185,8 +194,7 @@ class Pipeline:
     def refresh_aliases(self) -> None:
         """Pick up aliases edited on the dashboard (#12), also in a separate run-once process."""
         try:
-            self.cfg.dashboard_aliases = self.history.aliases()
-            self.cfg.dashboard_ranks = self.history.alias_ranks()
+            load_dashboard_aliases(self.cfg, self.history)
         except Exception as exc:  # never stop a run over this
             log.warning("Could not read the dashboard aliases: %s", exc)
 
@@ -216,28 +224,9 @@ class Pipeline:
             log.warning("Could not run the workflow steps: %s", exc)
 
     def sync_official_aliases(self, suwa_index: SuwayomiIndex) -> list[str]:
-        """#8: add every manga of the official Suwayomi category to the aliases, Kavita source left empty.
-
-        The Kavita source has to be filled in by hand; until then nothing is moved for the manga.
-        Existing aliases (dashboard or config.yml) are never changed, so repeated runs add nothing new.
-        """
-        library = (self.cfg.official_library or "").strip()
-        if not library:
-            return []
-        added, seen = [], set()
-        for manga in suwa_index.mangas:
-            key = manga.title.casefold()
-            if key in seen or not manga.title.strip() or self.cfg.has_alias(manga.title):
-                continue
-            if not any(c.strip().casefold() == library.casefold() for c in manga.categories):
-                continue
-            seen.add(key)
-            if self.cfg.dry_run:
-                log.info("[dry-run] would add %r from %s to the aliases (Kavita source empty)", manga.title, library)
-            elif self.history.add_auto_alias(manga.title, rank=1):
-                added.append(manga.title)
-                log.info("Auto-added %r from %s to the aliases: set its Kavita source on the dashboard "
-                         "(nothing is moved until then)", manga.title, library)
+        """Add the official category's manga (Kavita source left empty, nothing moved until set, #8) and the
+        "no official yet" categories' manga (still processed) to the aliases. Existing aliases are never changed."""
+        added = sync_aliases(self.cfg, self.history, suwa_index.mangas)
         if added:
             self.refresh_aliases()
         return added
@@ -343,7 +332,6 @@ class Pipeline:
         if existing and self.cfg.align_series_name:
             self._align_series_name(files, destination, existing.name)
 
-        self.covers.get_png(suwa.id)
         if self.cfg.covers_write_file:
             self.covers.write_cover_file(suwa.id, destination, self.cfg.covers_file_name)
 
@@ -701,8 +689,8 @@ class Pipeline:
                 unmatched += 1
                 log.debug("No Suwayomi match for Kavita series %s (%s)", series.id, series.name)
                 continue
-            png = self.covers.get_png(suwa.id)
-            if png is None:
+            cover = self.covers.get(suwa.id)
+            if cover is None:
                 log.warning("No thumbnail available for %s (Suwayomi id %s)", series.name, suwa.id)
                 continue
 
@@ -710,7 +698,7 @@ class Pipeline:
                 self.covers.write_cover_file(suwa.id, library.path / series.folder_name, self.cfg.covers_file_name)
             if not needs_upload:
                 continue
-            mtime = png.stat().st_mtime
+            mtime = cover.mtime
             if not self.cfg.covers_lock and self.history.cover_uploaded(series.id, suwa.id, mtime):
                 continue  # unlocked covers: only re-upload when the thumbnail changed
             if self.cfg.dry_run:
@@ -718,7 +706,7 @@ class Pipeline:
                 count += 1
                 continue
             try:
-                method = self.kavita.upload_series_cover(series.id, png.read_bytes(), lock=self.cfg.covers_lock)
+                method = self.kavita.upload_series_cover(series.id, cover.read(), lock=self.cfg.covers_lock, mime=cover.mime)
                 log.info("Cover set for %s (Kavita %s, via %s upload)", series.name, series.id, method)
                 self.history.record_cover_upload(series.id, suwa.id, mtime)
                 count += 1
@@ -729,10 +717,3 @@ class Pipeline:
             log.info("%d unlocked Kavita series have no Suwayomi counterpart (left untouched)", unmatched)
         log.info("Covers checked: %d set", count)
         return count
-
-    def _export_thumbnails(self, suwa_index: SuwayomiIndex) -> None:
-        if not self.cfg.thumbnail_export:
-            return
-        for manga in suwa_index.mangas:
-            if self.covers.get_png(manga.id):
-                self.covers.export(manga.id)

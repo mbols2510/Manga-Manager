@@ -1,0 +1,126 @@
+"""3.6.0: light novel epubs are filed into their own Kavita libraries (work in progress, off by default)."""
+import os
+import time
+
+from manga_manager.config import Config, NovelLibrary, load_config
+from manga_manager.kavita import KavitaSeries
+from manga_manager.novels import NovelMover, safe_name
+
+from test_pipeline import FakeKavita, FakeNotifier, env  # noqa: F401
+
+
+class Hist:
+    def __init__(self):
+        self.updates = []
+
+    def add_update(self, **kw):
+        self.updates.append(kw)
+        return len(self.updates)
+
+
+def setup(tmp_path, enabled=True):
+    inp, lib = tmp_path / "in" / "light", tmp_path / "lib" / "Light novels"
+    inp.mkdir(parents=True); lib.mkdir(parents=True)
+    cfg = Config(novels_enabled=enabled, settle_seconds=60, scan_delay=0,
+                 novel_libraries=[NovelLibrary("Light novels", inp, 4, lib)])
+    return cfg, inp, lib
+
+
+def epub(folder, name, age=3600):
+    folder.mkdir(parents=True, exist_ok=True)
+    f = folder / name
+    f.write_bytes(b"PK epub")
+    t = time.time() - age
+    os.utime(f, (t, t))
+    return f
+
+
+def mover(cfg, kavita=None):
+    kavita = kavita or FakeKavita([])
+    hist, notifier = Hist(), FakeNotifier()
+    return NovelMover(cfg, kavita, hist, notifier, sleep=lambda s: None), kavita, hist, notifier
+
+
+def test_new_series_epubs_are_moved_scanned_recorded_and_announced(tmp_path):
+    cfg, inp, lib = setup(tmp_path)
+    epub(inp / "Re: Zero", "Volume 1.epub"); epub(inp / "Re: Zero", "Volume 2.epub")
+    m, kavita, hist, notifier = mover(cfg)
+    kavita.appear_on_scan = [KavitaSeries(11, "Re: Zero", 4, False, str(lib / "Re Zero"))]
+    out = m.run()
+    assert [u.title for u in out] == ["Re: Zero"] and out[0].is_new
+    assert sorted(p.name for p in (lib / "Re Zero").iterdir()) == ["Volume 1.epub", "Volume 2.epub"]
+    assert not (inp / "Re: Zero").exists(), "empty input folder removed"
+    assert ("scan_library", 4) in kavita.calls
+    row = hist.updates[0]
+    assert row["media"] == "novel" and row["category"] == "Light novels" and row["chapters"] == ["Volume 1", "Volume 2"]
+    assert row["kavita_series_id"] == 11
+    assert notifier.sent[0]["is_new"] is True and notifier.sent[0]["chapters"] == ["Volume 1", "Volume 2"]
+
+
+def test_existing_series_reuses_its_folder_and_only_scans_the_series(tmp_path):
+    cfg, inp, lib = setup(tmp_path)
+    (lib / "Mushoku Tensei").mkdir()
+    (lib / "Mushoku Tensei" / "Volume 1.epub").write_bytes(b"old")
+    epub(inp / "Mushoku Tensei", "Volume 1.epub"); epub(inp / "Mushoku Tensei", "Volume 2.epub")
+    m, kavita, hist, _ = mover(cfg, FakeKavita([KavitaSeries(8, "Mushoku Tensei", 4, True, str(lib / "Mushoku Tensei"))]))
+    out = m.run()
+    assert not out[0].is_new and out[0].replaced == ["Volume 1.epub"]
+    assert (lib / "Mushoku Tensei" / "Volume 1.epub").read_bytes() == b"PK epub"
+    assert ("scan_series", 4, 8) in kavita.calls and ("scan_library", 4) not in kavita.calls
+    assert hist.updates[0]["replaced"] == ["Volume 1"]
+
+
+def test_folder_still_changing_or_empty_is_left_alone(tmp_path):
+    cfg, inp, lib = setup(tmp_path)
+    epub(inp / "Busy", "Volume 1.epub", age=5)                 # written 5 s ago, settle is 60 s
+    (inp / "Empty").mkdir()
+    epub(inp / "Partial", "Volume 1.epub"); epub(inp / "Partial", "Volume 2.epub.part", age=5)
+    m, kavita, hist, _ = mover(cfg)
+    assert m.run() == [] and not kavita.calls and not hist.updates
+    assert (inp / "Busy" / "Volume 1.epub").exists() and (inp / "Partial" / "Volume 1.epub").exists()
+
+
+def test_disabled_missing_input_and_dry_run_change_nothing(tmp_path):
+    cfg, inp, lib = setup(tmp_path, enabled=False)
+    epub(inp / "A", "Volume 1.epub")
+    assert mover(cfg)[0].run() == [] and (inp / "A" / "Volume 1.epub").exists()
+    cfg.novels_enabled = True; cfg.dry_run = True
+    assert mover(cfg)[0].run() == [] and (inp / "A" / "Volume 1.epub").exists()
+    cfg.dry_run = False; cfg.novel_libraries[0].input_dir = tmp_path / "nope"
+    assert mover(cfg)[0].run() == []
+
+
+def test_safe_name():
+    assert safe_name('A: B/C?') == "A B C" and safe_name("  ..x.. ") == "x"
+
+
+def test_novels_config(tmp_path):
+    path = tmp_path / "c.yml"
+    base = "libraries: [{category: R, kavita_library_id: 1, path: /m}]\n"
+    path.write_text(base, encoding="utf-8")
+    assert load_config(path).novels_enabled is False and load_config(path).novel_libraries == []
+    path.write_text(base + "novels:\n  enabled: true\n  libraries:\n"
+                    "    - {label: Light novels, input: /n/in, kavita_library_id: 4, path: /n/lib}\n", encoding="utf-8")
+    cfg = load_config(path)
+    assert cfg.novels_enabled and cfg.novel_libraries[0].label == "Light novels" and cfg.novel_libraries[0].kavita_library_id == 4
+
+
+def test_dashboard_filters_novels_from_manga_and_lists_novel_libraries(env):
+    from manga_manager.covers import CoverStore
+    from manga_manager.history import History
+    from manga_manager.web import create_app
+    from conftest import shared_db
+    cfg, *_ = env
+    cfg.novels_enabled = True
+    cfg.novel_libraries = [NovelLibrary("Fanfiction", cfg.downloads, 5, cfg.downloads)]
+    history = History(shared_db())
+    history.add_update(title="Manga A", category="Regular", is_new=True, chapters=["1"], suwayomi_id=3)
+    history.add_update(title="Novel B", category="Fanfiction", is_new=True, chapters=["Volume 1"], media="novel")
+    client = create_app(cfg, history, CoverStore(cfg.suwayomi_thumbnails, None), None).test_client()
+    assert [i["title"] for i in client.get("/api/updates?media=novel").get_json()["items"]] == ["Novel B"]
+    assert [i["title"] for i in client.get("/api/updates?media=manga").get_json()["items"]] == ["Manga A"]
+    assert client.get("/api/updates").get_json()["total"] == 2
+    html = client.get("/").data.decode()
+    assert 'data-media="novel"' in html and 'data-lib="Fanfiction"' in html
+    cfg.novels_enabled = False
+    assert 'data-media="novel"' not in create_app(cfg, history, CoverStore(cfg.suwayomi_thumbnails, None), None).test_client().get("/").data.decode()

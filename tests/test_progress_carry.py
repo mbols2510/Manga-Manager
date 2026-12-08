@@ -47,7 +47,7 @@ def run(env, old_pages, old_read, new_pages, fail=False):
     kavita = ProgressKavita([KavitaSeries(7, "Series", 1, False, str(series_dir))],
                             "Old Chapter 5.cbz", old_pages, old_read, "Chapter 5.cbz", new_pages, fail)
     suwa = FakeSuwayomi([SuwayomiManga(1, "Series (Official)", ["Regular"], "Src")])
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, suwa, None, False)
+    covers = CoverStore(cfg.suwayomi_thumbnails, suwa)
     pipe = Pipeline(cfg, suwa, kavita, covers, History(shared_db()), FakeNotifier(), sleep=lambda s: None)
     pipe.run()
     return kavita
@@ -181,7 +181,7 @@ def run_overwrite(env, old_pages, old_read, new_pages):
     make_cbz(cfg.downloads / "Src (EN)" / "Series (Official)" / "Chapter 5.cbz", "Series (Official)", "5")
     kavita = OverwriteKavita([KavitaSeries(7, "Series", 1, False, str(series_dir))], old_pages, old_read, new_pages)
     suwa = FakeSuwayomi([SuwayomiManga(1, "Series (Official)", ["Regular"], "Src")])
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, suwa, None, False)
+    covers = CoverStore(cfg.suwayomi_thumbnails, suwa)
     Pipeline(cfg, suwa, kavita, covers, History(shared_db()), FakeNotifier(), sleep=lambda s: None).run()
     return kavita
 

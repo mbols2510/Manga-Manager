@@ -86,9 +86,11 @@ query MoveMangaDownloadQueue {
 }
 ```
 
-Covers are read from Suwayomi's `thumbnails/<id>.*` files. When a file is missing it is downloaded
-from `GET /api/v1/manga/<id>/thumbnail`. Every cover is converted to a real PNG and cached in
-`data/thumbnails/<id>.png`.
+Covers are read from Suwayomi's `thumbnails/<id>.*` files and used as they are (the image type is detected from the
+file content): the dashboard, ntfy, Discord and the Kavita cover upload all get the original file. Nothing is converted,
+copied or cached. Only when a file is missing is the image asked from `GET /api/v1/manga/<id>/thumbnail`, and that
+answer is not stored. (Before 3.6.0 covers were converted to PNG in `data/thumbnails/` and copied to a thumbnail export
+folder; both are gone, and the old `data/thumbnails/` folder can be deleted.)
 
 ## Kavita API calls
 
@@ -156,7 +158,6 @@ All links in the page are relative, so it also works behind a reverse proxy on a
 |---|---|
 | `history.db` | SQLite: `updates` (dashboard, `web.keep_days` kept), `runs` (last 500 runs), `cover_uploads`, `users` (sign-up accounts), `aliases` (added on the dashboard) |
 | `secret_key` | signs logins and cover links (only when `web.auth.secret_key` / `WEB_SECRET_KEY` is empty) |
-| `thumbnails/` | PNG cover cache |
 | `logs/move-manga.log` | log file, rotated at midnight, 14 days kept |
 
 Deleting `data/` is safe: you lose the dashboard history, the aliases added on the dashboard and the

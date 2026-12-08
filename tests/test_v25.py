@@ -23,7 +23,7 @@ PW = "correct horse battery"
 
 def app_client(cfg, history=None, titles=None):
     history = history or History(shared_db())
-    app = create_app(cfg, history, CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None), None,
+    app = create_app(cfg, history, CoverStore(cfg.suwayomi_thumbnails, None), None,
                      titles=titles)
     return app.test_client(), history
 

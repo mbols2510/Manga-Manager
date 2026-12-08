@@ -1,0 +1,7 @@
+/* Aliases page: builds on app.css (the alias card, form and combo styles live there). */
+.alias-intro { max-width: 70ch; }
+.alias-card .alias-form { margin-bottom: 0; }
+.alias-card .alias-msg { margin-bottom: 0; }
+.alias-tabs .reveal { margin-left: auto; }
+.status-badge.st-no-official { --b: var(--amber, #ffc857); }
+.alias-page-more { margin: 18px 0; }

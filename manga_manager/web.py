@@ -9,11 +9,12 @@ from datetime import timedelta
 from typing import Callable
 from urllib.parse import urlparse
 
-from flask import (Flask, abort, jsonify, redirect, render_template, request, send_file, session,
+from flask import (Flask, Response, abort, jsonify, redirect, render_template, request, send_file, session,
                    url_for)
 
 from . import __version__
 from .auth import LoginLimiter, ThumbSigner, UserStore, load_secret_key, validate_signup
+from .alias_sync import load_dashboard_aliases
 from .config import Config
 from .covers import CoverStore
 from .frames import FrameStore, slug
@@ -92,8 +93,7 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
         return None
 
     # ------------------------------------------------------------ aliases (#12)
-    cfg.dashboard_aliases = history.aliases()
-    cfg.dashboard_ranks = history.alias_ranks()
+    load_dashboard_aliases(cfg, history)
     suggestions = {"at": 0.0, "data": None}
     suggestions_lock = threading.Lock()
 
@@ -105,11 +105,10 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
         return user.casefold() in {u.casefold() for u in cfg.auth_users}
 
     def alias_list() -> dict:
-        dash = history.aliases()
-        cfg.dashboard_aliases = dash
-        cfg.dashboard_ranks = history.alias_ranks()
+        load_dashboard_aliases(cfg, history)
+        dash = cfg.dashboard_aliases
         mine = {k.casefold() for k in dash}
-        items = [{"suwayomi_title": k, "kavita_name": v, "source": "dashboard", "pending": not v.strip(),
+        items = [{"suwayomi_title": k, "kavita_name": v, "source": "dashboard", "pending": cfg.alias_pending(k), "watch": k.casefold() in cfg.dashboard_watch,
                   "rank": cfg.dashboard_ranks.get(k.casefold(), 0), "rank_auto": detect_rank(k)} for k, v in dash.items()]
         items += [{"suwayomi_title": k, "kavita_name": v, "source": "config", "overridden": k.casefold() in mine,
                    "pending": not v.strip(), "rank": 0, "rank_auto": detect_rank(k)}
@@ -277,10 +276,11 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
             title=cfg.web_title,
             blur=[c.lower() for c in cfg.web_blur_categories],
             mature=[c.lower() for c in cfg.web_mature_categories],
-            official_only=bool((cfg.official_library or "").strip()),
             frames=frame_info(),
             keep_days=cfg.web_keep_days,
             categories=[l.label for l in cfg.libraries],
+            novels=bool(cfg.novels_enabled and cfg.novel_libraries),
+            novel_categories=[l.label for l in cfg.novel_libraries] if cfg.novels_enabled else [],
             allow_run=cfg.web_allow_manual_run and scheduler is not None,
             user=session.get("user") if cfg.auth_enabled else None,
             version=__version__,
@@ -297,6 +297,7 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
         items, total = history.list_updates(
             limit=limit, offset=offset,
             category=request.args.get("category") or None,
+            media=request.args.get("media") or None,
             kind=request.args.get("kind") or None,
             query=query, also_titles=also,
         )
@@ -305,6 +306,17 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
             item["kavita_url"] = kavita_link(item)
             item["thumbnail"] = f"thumb/{item['suwayomi_id']}.png" if item.get("suwayomi_id") else None
         return jsonify({"items": items, "total": total, "offset": offset, "limit": limit})
+
+    @app.get("/aliases")
+    def aliases_page():
+        return render_template(
+            "aliases.html",
+            blur=[c.lower() for c in cfg.web_blur_categories],
+            mature=[c.lower() for c in cfg.web_mature_categories],
+            official_only=bool((cfg.official_library or "").strip() or cfg.no_official_categories),
+            user=session.get("user") if cfg.auth_enabled else None,
+            version=__version__,
+        )
 
     @app.get("/api/aliases")
     def aliases():
@@ -426,17 +438,22 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
 
     @app.get("/thumb/<int:manga_id>.png")
     def thumb(manga_id: int):
-        path = covers.cached_path(manga_id)
-        if not path.exists():
+        """The cover as Suwayomi stored it (the .png in the URL is only a name; the real image type is sent)."""
+        cover = covers.find(manga_id)
+        if cover is None:          # file missing: ask Suwayomi, a few at a time, and don't keep the answer
             if not thumb_slots.acquire(blocking=False):
                 return "Thumbnail queue is busy", 503, {"Retry-After": "2", "Cache-Control": "no-store"}
             try:
-                path = covers.get_png(manga_id)
+                cover = covers.fetch(manga_id)
             finally:
                 thumb_slots.release()
-        if not path or not path.exists():
+        if cover is None:
             abort(404)
-        resp = send_file(path, mimetype="image/png", max_age=86400)
+        if cover.path is not None:
+            resp = send_file(cover.path, mimetype=cover.mime, max_age=86400)
+        else:
+            resp = Response(cover.data, mimetype=cover.mime)
+            resp.cache_control.max_age = 3600
         if cfg.auth_enabled:
             resp.cache_control.public = False
             resp.cache_control.private = True
