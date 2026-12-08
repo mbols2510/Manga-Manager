@@ -109,6 +109,8 @@ class Config:
     dashboard_ranks: dict[str, int] = field(default_factory=dict)
     # casefolded titles of aliases auto-added as "no official version yet": they have no Kavita source and don't block
     dashboard_watch: set[str] = field(default_factory=set)
+    # casefolded titles hidden from the "no official yet" list (3.6.2)
+    dashboard_hidden: set[str] = field(default_factory=set)
     # preferred sources: official / uncensored versions replace the same chapter from a lower-ranked source
     src_enabled: bool = True
     src_auto_detect: bool = True        # read (Official) / (Uncensored) from the Suwayomi title

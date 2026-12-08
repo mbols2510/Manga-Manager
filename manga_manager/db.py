@@ -63,6 +63,12 @@ CREATE TABLE IF NOT EXISTS aliases (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_aliases_ci ON aliases (lower(suwayomi_title));
 -- Source type of a Suwayomi title: 0 normal, 1 official, 2 uncensored, 3 official uncensored.
 ALTER TABLE aliases ADD COLUMN IF NOT EXISTS rank INTEGER NOT NULL DEFAULT 0;
+-- 3.6.2: manga hidden from the "No official yet" list (they are never added there again)
+CREATE TABLE IF NOT EXISTS alias_hidden (
+    title_key  TEXT PRIMARY KEY,
+    title      TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 -- Which source each chapter file in a Kavita folder came from (to replace lower-ranked ones with official).
 CREATE TABLE IF NOT EXISTS chapter_sources (
     series_dir  TEXT NOT NULL,

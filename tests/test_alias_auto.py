@@ -20,6 +20,7 @@ class FakeHistory:
         self._ranks = dict(ranks or {})
         self.auto_calls = []
         self._watch = set()
+        self._hidden = {}
 
     def aliases(self):
         return dict(self._aliases)
@@ -36,6 +37,18 @@ class FakeHistory:
         if watch:
             self._watch.add(title.casefold())
         return True
+
+    def hidden_titles(self):
+        return dict(self._hidden)
+
+    def hide_title(self, title):
+        self._hidden[title.casefold()] = title
+        for t in [t for t in self._aliases if t.casefold() == title.casefold() and t.casefold() in self._watch]:
+            del self._aliases[t]
+            self._watch.discard(t.casefold())
+
+    def unhide_title(self, title):
+        return self._hidden.pop(title.casefold(), None) is not None
 
     def watch_titles(self):
         return set(self._watch)
@@ -294,3 +307,53 @@ def test_no_official_categories_are_configurable(tmp_path):
     path.write_text("libraries: [{category: R, kavita_library_id: 1, path: /m}]\n"
                     "suwayomi: {no_official_categories: []}\n", encoding="utf-8")
     assert load_config(path).no_official_categories == ()
+
+
+def test_manga_whose_official_version_is_already_aliased_is_not_listed(env):
+    cfg, *_ = env
+    mangas = [SuwayomiManga(1, "My Stepmother's Friends", ["ADULT"]),
+              SuwayomiManga(2, "My Stepmother's Friends - Uncensored", ["ADULT"]),
+              SuwayomiManga(3, "Other Title", ["ADULT"]),
+              SuwayomiManga(4, "Third", ["ADULT"]),
+              SuwayomiManga(5, "Third (Official)", ["Regular"]),
+              SuwayomiManga(6, "Plain", ["ADULT"]),
+              SuwayomiManga(7, "Odd Name", ["ADULT"])]
+    history = FakeHistory({"My Stepmother's Friends - Uncensored": "My Stepmother's Friends", "Odd Name Raw": "Odd Name"})
+    pipe, _ = pipe_for(cfg, mangas, history)
+    assert pipe.sync_official_aliases(SuwayomiIndex(mangas)) == ["Other Title", "Plain"]
+    # an entry added by an older version is cleaned up
+    history2 = FakeHistory({"My Stepmother's Friends - Uncensored": "My Stepmother's Friends"})
+    history2._aliases["My Stepmother's Friends"] = ""
+    history2._watch.add("my stepmother's friends")
+    pipe2, _ = pipe_for(cfg, mangas, history2)
+    pipe2.sync_official_aliases(SuwayomiIndex(mangas))
+    assert "My Stepmother's Friends" not in history2.aliases()
+
+
+def test_hidden_manga_are_not_listed_and_can_come_back(env):
+    cfg, *_ = env
+    mangas = [SuwayomiManga(1, "Keep", ["ADULT"]), SuwayomiManga(2, "Hide Me", ["ADULT_COMPLETE"])]
+    history = FakeHistory()
+    pipe, _ = pipe_for(cfg, mangas, history)
+    assert pipe.sync_official_aliases(SuwayomiIndex(mangas)) == ["Keep", "Hide Me"]
+    history.hide_title("Hide Me")                                   # removes the entry...
+    assert "Hide Me" not in history.aliases()
+    assert pipe.sync_official_aliases(SuwayomiIndex(mangas)) == []  # ...and it is not added again
+    assert "Hide Me" not in history.aliases() and "Keep" in history.aliases()
+    history.unhide_title("Hide Me")
+    assert pipe.sync_official_aliases(SuwayomiIndex(mangas)) == ["Hide Me"]
+
+
+def test_hide_and_unhide_api(env):
+    from conftest import shared_db
+    from manga_manager.history import History
+    from manga_manager.web import create_app
+    cfg, *_ = env
+    history = History(shared_db())
+    history.add_auto_alias("Odd One", watch=True)
+    client = create_app(cfg, history, CoverStore(cfg.suwayomi_thumbnails, None), None).test_client()
+    data = client.post("/api/aliases/hide", json={"suwayomi_title": "Odd One"}).get_json()
+    assert data["hidden"] == ["Odd One"] and not [i for i in data["items"] if i["suwayomi_title"] == "Odd One"]
+    assert client.post("/api/aliases/hide", json={}).status_code == 400
+    data = client.post("/api/aliases/unhide", json={"suwayomi_title": "odd one"}).get_json()
+    assert data["hidden"] == []

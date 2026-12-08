@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import logging
 
+import re
+
+from .comicinfo import stripped_title
 from .preferred import detect_rank
 
 log = logging.getLogger(__name__)
@@ -14,17 +17,39 @@ def load_dashboard_aliases(cfg, history) -> None:
     cfg.dashboard_ranks = history.alias_ranks()
     watch = getattr(history, "watch_titles", None)
     cfg.dashboard_watch = set(watch()) if watch else set()
+    hidden = getattr(history, "hidden_titles", None)
+    cfg.dashboard_hidden = set(hidden()) if hidden else set()
 
 
 def _names(values) -> set[str]:
     return {str(v).strip().casefold() for v in values if str(v).strip()}
 
 
+_RANK_SUFFIX = re.compile(r"[\s\-–—:]*\b(?:official|uncensored)(?:\s+uncensored)?\s*$", re.I)
+
+
+def base_key(title: str) -> str:
+    """Loose key without tags and a trailing "- Uncensored" / "Official": "X - Uncensored" and "X (Official)" -> "x"."""
+    return stripped_title(_RANK_SUFFIX.sub("", title.strip()))
+
+
+def covered_keys(cfg, mangas) -> set[str]:
+    """Titles that already have an official / uncensored version: the Kavita series an alias points to, and the
+    base name of every official / uncensored title (an alias with a source type, or a Suwayomi manga named so)."""
+    out = {base_key(v) for v in cfg.all_aliases().values() if v.strip()}
+    for title in cfg.all_aliases():
+        if detect_rank(title) or cfg.dashboard_ranks.get(title.casefold(), 0):
+            out.add(base_key(title))
+    out.update(base_key(m.title) for m in mangas if detect_rank(m.title))
+    return out - {""}
+
+
 def sync_aliases(cfg, history, mangas) -> list[str]:
     """Add every manga of the official category (pending) and of the no-official categories (watch) to the aliases.
 
     Nothing existing is changed, so a manga is never added twice: an alias set by hand (or in config.yml) wins, and
-    a manga that is in the official category as well is only added there. A "no official yet" entry that nobody
+    a manga that is in the official category as well is only added there, and a manga whose official / uncensored version
+    already exists (an alias points to its Kavita series, or a '- Uncensored' title with the same name) is not listed. A "no official yet" entry that nobody
     edited goes away again when its manga leaves those categories or gets an (Official) / (Uncensored) title.
     Returns the titles added.
     """
@@ -34,6 +59,8 @@ def sync_aliases(cfg, history, mangas) -> list[str]:
         return []
     load_dashboard_aliases(cfg, history)
     added, seen, wanted = [], set(), set()
+    mangas = list(mangas)
+    covered = covered_keys(cfg, mangas)
     for manga in mangas:
         title, key = manga.title.strip(), manga.title.strip().casefold()
         if not title or key in seen:
@@ -49,7 +76,8 @@ def sync_aliases(cfg, history, mangas) -> list[str]:
             if cfg.has_alias(manga.title):
                 continue
             kind = "official"
-        elif watch_cats & cats and detect_rank(manga.title) == 0:
+        elif watch_cats & cats and detect_rank(manga.title) == 0 and base_key(manga.title) not in covered \
+                and key not in cfg.dashboard_hidden:
             wanted.add(key)
             if cfg.has_alias(manga.title):
                 continue

@@ -104,6 +104,10 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
         user = session.get("user") or ""
         return user.casefold() in {u.casefold() for u in cfg.auth_users}
 
+    def history_hidden() -> dict[str, str]:
+        fn = getattr(history, "hidden_titles", None)
+        return fn() if fn else {}
+
     def alias_list() -> dict:
         load_dashboard_aliases(cfg, history)
         dash = cfg.dashboard_aliases
@@ -114,7 +118,7 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
                    "pending": not v.strip(), "rank": 0, "rank_auto": detect_rank(k)}
                   for k, v in cfg.aliases.items()]
         items.sort(key=lambda i: (i["suwayomi_title"].casefold(), i["source"] != "dashboard"))
-        return {"items": items, "can_edit": can_edit_aliases()}
+        return {"items": items, "can_edit": can_edit_aliases(), "hidden": sorted(history_hidden().values(), key=str.casefold)}
 
     def clean_title(value) -> str:
         text = " ".join(str(value or "").split())   # also drops newlines and tabs
@@ -356,6 +360,32 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
             return jsonify({"error": "That alias doesn't exist (any more)."}), 404
         log.info("Alias for %r removed on the dashboard", title)
         return jsonify(alias_list())
+
+    def hide_call(hide: bool):
+        if not can_edit_aliases():
+            return jsonify({"error": "Only accounts listed in config.yml can change aliases."}), 403
+        try:
+            title = clean_title((request.get_json(silent=True) or {}).get("suwayomi_title"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        if not title:
+            return jsonify({"error": "Which manga?"}), 400
+        if hide:
+            history.hide_title(title)
+        else:
+            history.unhide_title(title)
+        log.info("%r %s the no-official list on the dashboard", title, "hidden from" if hide else "restored to")
+        with suggestions_lock:
+            suggestions["data"] = None          # the next lookup adds a restored manga straight away
+        return jsonify(alias_list())
+
+    @app.post("/api/aliases/hide")
+    def hide_alias():
+        return hide_call(True)
+
+    @app.post("/api/aliases/unhide")
+    def unhide_alias():
+        return hide_call(False)
 
     @app.post("/api/aliases/reprocess")
     def reprocess_alias():
