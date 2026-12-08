@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS updates (
     duplicates        JSONB   NOT NULL DEFAULT '[]',
     destination       TEXT
 );
+-- 3.6.0: 'manga' or 'novel' (epub files filed into a light novel library)
+ALTER TABLE updates ADD COLUMN IF NOT EXISTS media TEXT NOT NULL DEFAULT 'manga';
 CREATE INDEX IF NOT EXISTS idx_updates_created ON updates (created_at DESC);
 CREATE TABLE IF NOT EXISTS cover_uploads (
     series_id   INTEGER PRIMARY KEY,

@@ -14,6 +14,10 @@ One self-hosted dashboard for a Suwayomi → Kavita manga setup. It replaces fou
 
 One container, one login, one PostgreSQL database.
 
+**3.6.0:** the **Aliases** menu is its own page, manga from `ADULT` / `ADULT_COMPLETE` are listed as *No official yet*,
+covers are read straight from Suwayomi's thumbnails folder (no PNG cache, no export folder), and epub files can be filed into
+three light novel libraries (work in progress, off by default). See [release notes](docs/releases/3.6.0.md).
+
 **3.5.1:** much more detailed Docker logs: every wait (Kavita scans, new series, notifications) is logged. See
 [release notes](docs/releases/3.5.1.md).
 
@@ -71,7 +75,8 @@ Use an existing database (or create one first). The tables are created automatic
 | Container path | Purpose |
 |---|---|
 | `/config` | `config.yml` (Suwayomi category → Kavita library mapping), cover frames. Created from `config.example.yml` on first start. |
-| `/data` | thumbnail cache, logs, CBZ scratch space |
+| `/data` | logs, CBZ scratch space |
+| `/novels` | optional: where the epub downloader drops light novels, one folder per library (see below) |
 | `/suwayomi/downloads` | Suwayomi's download folder |
 | `/manga` | the Kavita library folders |
 
@@ -96,6 +101,21 @@ categories in `web.blur_categories`). Each card has a badge: *Aliased*, *Matched
 same name), *Missing Kavita source* (pending, see below) or *No alias*. The tabs **All / Missing alias / Missing Kavita
 source / Done** show how many manga are in each state, and the search box filters by title, Kavita name or library.
 
+## The Aliases page
+
+**Aliases** is its own page (link in the navigation). The old side panel on the dashboard is gone; *Add alias* on the
+spotlight card opens this page with the title filled in.
+
+## Manga without an official version yet
+
+Manga in the Suwayomi categories `suwayomi.no_official_categories` (default `ADULT` and `ADULT_COMPLETE`, exact name,
+case-insensitive) are added to **Aliases** automatically with no Kavita source, as *No official yet*. Unlike the official
+entries below they are **still processed normally**: the entry is only a to-do list of manga that have no official or
+uncensored version set. Use **Set official version** on a card to point it at the Kavita series (and source type) once
+you find one; the entry then leaves the list. Nothing is added twice: manga that already have an alias, manga in the
+official category (which wins) and titles that already say (Official) / (Uncensored) are skipped, and an entry nobody edited
+disappears again when its manga leaves those categories. `no_official_categories: []` turns this off.
+
 ## Official library aliases
 
 Manga in the Suwayomi category named by `suwayomi.official_library` (default `ADULT_OFFICIAL`, env
@@ -103,6 +123,16 @@ Manga in the Suwayomi category named by `suwayomi.official_library` (default `AD
 sources. Their Kavita source is left **empty** and shown as *pending*: set the Kavita series by hand under **Aliases**.
 While it is empty, Manga Manager does not move that manga. Aliases that already exist are never changed, so nothing is
 added twice. Deleting a pending alias adds it again on the next run while the manga stays in that category.
+
+## Light novels (work in progress)
+
+Set `novels.enabled: true` in `config.yml` and list three libraries (`label`, `input`, `kavita_library_id`, `path`; the
+example file has *Light novels*, *Fanfiction* and *+18 Fanfiction*). Another app drops epubs as
+`<input>/<Series>/<file>.epub`. Once nothing in a folder changed for `paths.settle_seconds`, the files are moved into
+`<library path>/<Series>/`, Kavita is scanned (a library scan for a new series, a series scan otherwise) and an update
+appears on the dashboard under **Novels** (filter chips *Manga / Novels*). Novels have no aliases and no Suwayomi cover;
+Kavita builds the cover from the epub. Notification texts still say "Manga" for now. Mount the input folders at `/novels`
+(`NOVELS_INPUT` in `.env`).
 
 ## Discord cards (optional, next to ntfy)
 

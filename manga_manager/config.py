@@ -53,6 +53,15 @@ class LibraryConfig:
 
 
 @dataclass
+class NovelLibrary:
+    """A light novel library (3.6.0): epub files from `input_dir` are filed into a Kavita library folder."""
+    label: str               # name shown on the dashboard
+    input_dir: Path          # where the downloader drops <Series>/<file>.epub
+    kavita_library_id: int
+    path: Path               # Kavita library folder as seen from inside the container
+
+
+@dataclass
 class Config:
     # schedule
     interval_minutes: int = 15
@@ -61,7 +70,6 @@ class Config:
     downloads: Path = Path("/suwayomi/downloads/mangas")
     suwayomi_thumbnails: Path = Path("/suwayomi/downloads/thumbnails")
     data_dir: Path = Path("/data")
-    thumbnail_export: Path | None = None
     settle_seconds: int = 120
     # #8: wait until the whole manga folder is quiet (True) instead of judging each chapter (False)
     wait_for_whole_manga: bool = True
@@ -73,6 +81,8 @@ class Config:
     check_download_queue: bool = True   # #8: hold back manga that still have chapters in Suwayomi's queue
     # #8 (aliases): manga in this Suwayomi category are added to the aliases with an empty Kavita source; "" = off
     official_library: str = "ADULT_OFFICIAL"
+    # 3.6.0: manga in these categories are added to the aliases as "no official version yet" (still processed); [] = off
+    no_official_categories: tuple[str, ...] = ("ADULT", "ADULT_COMPLETE")
     # kavita
     kavita_url: str = ""
     kavita_api_key: str = ""
@@ -85,6 +95,9 @@ class Config:
     scan_bulk_threshold: int = 5        # more distinct series than this in a library -> library scan
     scan_poll_interval: int = 15        # seconds between "is Kavita still scanning?" checks
     scan_wait_timeout: int = 1800       # give up waiting for Kavita to be free after this many seconds
+    # light novels (3.6.0): epub files into their own Kavita libraries; off by default
+    novels_enabled: bool = False
+    novel_libraries: list[NovelLibrary] = field(default_factory=list)
     # libraries
     libraries: list[LibraryConfig] = field(default_factory=list)
     workflow_base: dict = field(default_factory=dict)   # config.yml values the Workflow tab overrides (workflow.py)
@@ -94,6 +107,8 @@ class Config:
     dashboard_aliases: dict[str, str] = field(default_factory=dict)
     # source type set on an alias (casefolded Suwayomi title -> 1 official, 2 uncensored, 3 both)
     dashboard_ranks: dict[str, int] = field(default_factory=dict)
+    # casefolded titles of aliases auto-added as "no official version yet": they have no Kavita source and don't block
+    dashboard_watch: set[str] = field(default_factory=set)
     # preferred sources: official / uncensored versions replace the same chapter from a lower-ranked source
     src_enabled: bool = True
     src_auto_detect: bool = True        # read (Official) / (Uncensored) from the Suwayomi title
@@ -152,10 +167,6 @@ class Config:
 
     # ---- derived helpers -------------------------------------------------
     @property
-    def thumbnail_cache(self) -> Path:
-        return self.data_dir / "thumbnails"
-
-    @property
     def run_lock(self) -> Path:
         return self.data_dir / "run.lock"
 
@@ -185,7 +196,7 @@ class Config:
     def alias_pending(self, suwayomi_title: str) -> bool:
         """An alias exists (auto-added, #8) but its Kavita source is still empty: nothing is moved for it."""
         value = self._alias_fwd().get(suwayomi_title.casefold())
-        return value is not None and not value.strip()
+        return value is not None and not value.strip() and suwayomi_title.casefold() not in self.dashboard_watch
 
     def all_aliases(self) -> dict[str, str]:
         """config.yml aliases plus dashboard aliases; a dashboard alias replaces one for the same title."""
@@ -236,6 +247,14 @@ def _columns(value: Any) -> int:
     return n
 
 
+def _as_list(value, default: tuple[str, ...]) -> tuple[str, ...]:
+    if value is None:
+        return default
+    if isinstance(value, str):
+        value = value.split(",")
+    return tuple(str(v).strip() for v in value if str(v).strip())
+
+
 def load_config(path: str | os.PathLike | None = None) -> Config:
     path = Path(path or os.environ.get("MANGA_MANAGER_CONFIG", "/config/config.yml"))
     if not path.exists():
@@ -265,6 +284,17 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
     auth = web.get("auth", {}) or {}
     frame = web.get("frame", {}) or {}
 
+    novels = raw.get("novels", {}) or {}
+    novel_libraries = []
+    for i, lib in enumerate(novels.get("libraries", []) or []):
+        try:
+            novel_libraries.append(NovelLibrary(
+                label=str(lib["label"]), input_dir=Path(lib["input"]),
+                kavita_library_id=int(lib["kavita_library_id"]), path=Path(lib["path"])))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ConfigError(f"novels.libraries[{i}] is invalid ({exc}); needs label, input, kavita_library_id "
+                              "and path") from exc
+
     libraries = []
     for i, lib in enumerate(raw.get("libraries", []) or []):
         try:
@@ -287,7 +317,6 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
     if not isinstance(users, dict):
         raise ConfigError("web.auth.users must be a mapping of 'username': 'password hash'")
 
-    export = paths.get("thumbnail_export")
     exts = paths.get("extensions") or [".cbz"]
 
     cfg = Config(
@@ -296,7 +325,6 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         downloads=Path(paths.get("downloads", "/suwayomi/downloads/mangas")),
         suwayomi_thumbnails=Path(paths.get("suwayomi_thumbnails", "/suwayomi/downloads/thumbnails")),
         data_dir=Path(paths.get("data", "/data")),
-        thumbnail_export=Path(export) if export else None,
         settle_seconds=int(paths.get("settle_seconds", 120)),
         wait_for_whole_manga=_as_bool(paths.get("wait_for_whole_manga"), True),
         extensions=tuple(e.lower() if e.startswith(".") else f".{e.lower()}" for e in exts),
@@ -306,6 +334,7 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         check_download_queue=_as_bool(suwa.get("check_download_queue"), True),
         official_library=str(suwa["official_library"] if suwa.get("official_library") is not None
                              else "ADULT_OFFICIAL").strip(),
+        no_official_categories=_as_list(suwa.get("no_official_categories"), ("ADULT", "ADULT_COMPLETE")),
         kavita_url=str(kav.get("url", "")).rstrip("/"),
         kavita_api_key=str(kav.get("api_key", "") or ""),
         # public_url: the address Kavita links on the dashboard open (falls back to url)
@@ -321,6 +350,8 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         scan_wait_timeout=int(kav.get("scan_wait_timeout", 1800)),
         libraries=libraries,
         aliases={str(k): str(v) for k, v in aliases.items()},
+        novels_enabled=_as_bool(novels.get("enabled"), False),
+        novel_libraries=novel_libraries,
         covers_enabled=_as_bool(cov.get("enabled"), True),
         covers_lock=_as_bool(cov.get("lock"), True),
         covers_write_file=_as_bool(cov.get("write_cover_file"), False),

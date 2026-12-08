@@ -53,7 +53,7 @@ def test_old_dashboard_rows_show_alias_and_are_searchable(env):
     cfg.aliases = {"Ore dake Level Up na Ken": "Solo Leveling"}
     history = History(shared_db())
     history.add_update(title="Ore dake Level Up na Ken", category="Regular", is_new=False, chapters=["1"])
-    client = create_app(cfg, history, CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None), None).test_client()
+    client = create_app(cfg, history, CoverStore(cfg.suwayomi_thumbnails, None), None).test_client()
     items = client.get("/api/updates?q=solo").get_json()["items"]
     assert [i["title"] for i in items] == ["Solo Leveling"]
 
@@ -142,7 +142,7 @@ def auth_app(env):
     history = History(shared_db())
     history.add_update(title="A", category="Regular", is_new=True, chapters=["1"], suwayomi_id=9)
     (cfg.suwayomi_thumbnails / "9.jpg").write_bytes(jpeg_bytes())
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, FakeSuwayomi([]))
+    covers = CoverStore(cfg.suwayomi_thumbnails, FakeSuwayomi([]))
     clock = [0.0]
     limiter = LoginLimiter(attempts=3, window=900, clock=lambda: clock[0])
     app = create_app(cfg, history, covers, None, limiter=limiter)
@@ -220,7 +220,7 @@ def test_removed_account_loses_access(auth_app):
     c = app.test_client()
     login(c, "maarten", "correct horse battery")
     cfg.auth_users.clear()
-    app2 = create_app(cfg, History(shared_db()), CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None), None)
+    app2 = create_app(cfg, History(shared_db()), CoverStore(cfg.suwayomi_thumbnails, None), None)
     c2 = app2.test_client()
     c2.set_cookie("manga_manager_session", c.get_cookie("manga_manager_session").value)
     assert c2.get("/api/updates").status_code == 401
@@ -230,7 +230,7 @@ def test_signup_when_enabled_with_code(auth_app):
     cfg, _, _ = auth_app
     cfg.auth_allow_signup = True
     cfg.auth_signup_code = "letmein"
-    app = create_app(cfg, History(shared_db()), CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None), None)
+    app = create_app(cfg, History(shared_db()), CoverStore(cfg.suwayomi_thumbnails, None), None)
     c = app.test_client()
     form = {"username": "friend", "password": "a long password", "confirm": "a long password"}
     assert b"Invite code" in c.get("/signup").data
@@ -281,7 +281,7 @@ def test_example_config_loads_and_links_default_to_url(tmp_path, monkeypatch):
 def test_dashboard_marks_mature_categories(env):
     cfg, *_ = env
     cfg.web_blur_categories = []
-    app = create_app(cfg, History(shared_db()), CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None), None)
+    app = create_app(cfg, History(shared_db()), CoverStore(cfg.suwayomi_thumbnails, None), None)
     html = app.test_client().get("/").data.decode()
     assert 'const MATURE = ["adult", "hentai"]' in html
     assert 'class="age"' in html          # the 18+ badge

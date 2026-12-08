@@ -74,10 +74,12 @@ def test_dashboard_features_are_in_the_page():
 
 def test_dashboard_and_login_render(env):
     cfg, *_ = env
-    app = create_app(cfg, History(shared_db()), CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None), None)
+    app = create_app(cfg, History(shared_db()), CoverStore(cfg.suwayomi_thumbnails, None), None)
     c = app.test_client()
     html = c.get("/").data.decode()
-    assert 'id="aliases"' in html and "const BLUR" in html
+    assert 'id="aliases"' not in html and "const BLUR" in html and 'href="/aliases"' in html
+    page = c.get("/aliases").data.decode()
+    assert 'id="alias-form"' in page and "const BLUR" in page
     assert c.get("/api/updates").status_code == 200
 
 
@@ -86,7 +88,7 @@ def test_login_page_renders_in_both_modes(env):
     from manga_manager.auth import hash_password
     cfg.auth_enabled, cfg.auth_allow_signup = True, True
     cfg.auth_users = {"alice": hash_password("correct horse battery")}
-    app = create_app(cfg, History(shared_db()), CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None), None)
+    app = create_app(cfg, History(shared_db()), CoverStore(cfg.suwayomi_thumbnails, None), None)
     c = app.test_client()
     login = c.get("/login").data.decode()
     assert 'class="mk"' in login and 'name="password"' in login and "Create one" in login

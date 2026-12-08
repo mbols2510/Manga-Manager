@@ -69,8 +69,8 @@ class FakeKavita:
     def scan_series(self, library_id, series_id):
         self.calls.append(("scan_series", library_id, series_id))
 
-    def upload_series_cover(self, series_id, png, lock=True):
-        assert png.startswith(b"\x89PNG"), "cover must be a real PNG"
+    def upload_series_cover(self, series_id, png, lock=True, mime="image/png"):
+        assert png[:2] == b"\xff\xd8" and mime == "image/jpeg", "the original image is uploaded, not converted"
         self.calls.append(("cover", series_id, lock))
         for s in self.series:
             if s.id == series_id:
@@ -110,7 +110,7 @@ def env(tmp_path):
 
 def build(cfg, suwa, kavita):
     history = History(shared_db())
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, suwa, cfg.thumbnail_export, cfg.dry_run)
+    covers = CoverStore(cfg.suwayomi_thumbnails, suwa, cfg.dry_run)
     notifier = FakeNotifier()
     pipe = Pipeline(cfg, suwa, kavita, covers, history, notifier, sleep=lambda s: None)
     return pipe, history, notifier
@@ -138,7 +138,7 @@ def test_new_manga_is_moved_scanned_notified_and_gets_cover(env):
     assert notifier.sent[0]["is_new"] is True and notifier.sent[0]["chapters"] == ["1", "2"]
     items, total = history.list_updates()
     assert total == 1 and items[0]["kavita_series_id"] == 7 and items[0]["suwayomi_id"] == 42
-    assert (cfg.thumbnail_cache / "42.png").read_bytes().startswith(b"\x89PNG")
+    assert not (cfg.data_dir / "thumbnails").exists(), "covers are no longer cached or converted"
 
 
 def test_existing_manga_reuses_kavita_folder_and_scans_series(env):
@@ -206,8 +206,8 @@ def test_write_cover_file_option(env):
     suwa = FakeSuwayomi([SuwayomiManga(8, "Berserk", ["Regular"])])
     pipe, *_ = build(cfg, suwa, kavita)
     pipe.run()
-    cover = libs["Regular"] / "Berserk" / "cover.png"
-    assert cover.read_bytes().startswith(b"\x89PNG")
+    cover = libs["Regular"] / "Berserk" / "cover.jpg"      # the file is copied as it is, the real type names it
+    assert cover.read_bytes() == (cfg.suwayomi_thumbnails / "8.webp").read_bytes()
 
 
 def test_unlocked_cover_uploaded_once_when_lock_disabled(env):
@@ -307,7 +307,7 @@ def test_web(env):
     from manga_manager.web import create_app
     cfg, *_ = env
     history = History(shared_db())
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, FakeSuwayomi([]))
+    covers = CoverStore(cfg.suwayomi_thumbnails, FakeSuwayomi([]))
     cfg.kavita_public_url = "http://kavita"
     history.add_update(title="A <b>", category="Regular", is_new=True, chapters=["1", "2"], suwayomi_id=9,
                        kavita_series_id=4, kavita_library_id=1)
@@ -319,7 +319,7 @@ def test_web(env):
     assert client.get("/api/updates?category=Adult").get_json()["items"][0]["title"] == "B"
     assert client.get("/api/status").get_json()["chapters"] == 3
     thumb = client.get("/thumb/9.png")
-    assert thumb.status_code == 200 and thumb.data.startswith(b"\x89PNG")
+    assert thumb.status_code == 200 and thumb.mimetype == "image/jpeg" and thumb.data.startswith(b"\xff\xd8")
     assert client.post("/api/run").status_code == 403
 
 
@@ -419,7 +419,7 @@ def test_scans_are_spaced_and_redundant_series_scans_skipped(env):
                          KavitaSeries(50, "Old E", 1, True, "/m/Old E")])
     kavita.appear_on_scan = [KavitaSeries(10, "New A", 1, True, "/m/New A"), KavitaSeries(20, "New B", 2, True, "/m/New B")]
     history = History(shared_db())
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, suwa)
+    covers = CoverStore(cfg.suwayomi_thumbnails, suwa)
     pipe = Pipeline(cfg, suwa, kavita, covers, history, FakeNotifier(),
                     sleep=lambda secs: kavita.calls.append(("sleep", secs)))
 

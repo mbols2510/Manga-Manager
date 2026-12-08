@@ -66,7 +66,7 @@ def test_api_preview_then_apply_and_permissions(env):
     cfg, pipe, history, kavita, old, new = scenario(env)
     from manga_manager.covers import CoverStore
     from manga_manager.web import create_app
-    app = create_app(cfg, history, CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None), None,
+    app = create_app(cfg, history, CoverStore(cfg.suwayomi_thumbnails, None), None,
                      reprocess=pipe.reprocess_alias)
     c = app.test_client()
     body = {"suwayomi_title": "Ore dake Level Up na Ken"}
@@ -83,7 +83,7 @@ def test_api_refuses_while_a_run_is_busy(env):
     from manga_manager.scheduler import Scheduler
     from manga_manager.web import create_app
     sched = Scheduler(lambda: pipe, history, 60, run_on_start=False)
-    app = create_app(cfg, history, CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None), sched,
+    app = create_app(cfg, history, CoverStore(cfg.suwayomi_thumbnails, None), sched,
                      reprocess=pipe.reprocess_alias)
     sched._run_lock.acquire()                                  # a run is in progress
     r = app.test_client().post("/api/aliases/reprocess", json={"suwayomi_title": "Ore dake Level Up na Ken", "apply": True})

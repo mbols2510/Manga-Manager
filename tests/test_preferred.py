@@ -15,7 +15,7 @@ from test_pipeline import FakeKavita, FakeNotifier, FakeSuwayomi, env, make_cbz 
 
 def pipeline(cfg, mangas, history):
     kavita = FakeKavita([KavitaSeries(7, "Series", 1, False, r"\\nas\Regular\Series")])
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, FakeSuwayomi(mangas), None, False)
+    covers = CoverStore(cfg.suwayomi_thumbnails, FakeSuwayomi(mangas))
     return Pipeline(cfg, FakeSuwayomi(mangas), kavita, covers, history, FakeNotifier(), sleep=lambda s: None), kavita
 
 
@@ -117,7 +117,7 @@ def test_alias_api_stores_and_validates_source_type(env):
     from manga_manager.web import create_app
     cfg, *_ = env
     history = History(shared_db())
-    app = create_app(cfg, history, CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None), None)
+    app = create_app(cfg, history, CoverStore(cfg.suwayomi_thumbnails, None), None)
     c = app.test_client()
     ok = c.post("/api/aliases", json={"suwayomi_title": "Odd Name", "kavita_name": "Series", "rank": 3})
     assert ok.status_code == 200
@@ -126,8 +126,9 @@ def test_alias_api_stores_and_validates_source_type(env):
     assert history.alias_ranks() == {"odd name": 3}
     bad = c.post("/api/aliases", json={"suwayomi_title": "X", "kavita_name": "Y", "rank": 9})
     assert bad.status_code == 400
-    html = c.get("/").data.decode()
-    assert 'id="alias-rank"' in html and 'role="combobox"' in html and "api/aliases/preferred-preview" in html
+    html = c.get("/aliases").data.decode()
+    js = c.get("/static/aliases.js").data.decode()
+    assert 'id="alias-rank"' in html and 'role="combobox"' in html and "api/aliases/preferred-preview" in js
 
 
 def test_move_chapters_into_the_alias_series_replaces_the_lower_ranked_chapter(env):
@@ -143,7 +144,7 @@ def test_move_chapters_into_the_alias_series_replaces_the_lower_ranked_chapter(e
     history = History(shared_db())
     history.set_alias("Series (Official)", "Kavita Series", rank=1)
     kavita = FakeKavita([KavitaSeries(7, "Kavita Series", 1, True, str(series_dir))])
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, FakeSuwayomi([]), None, False)
+    covers = CoverStore(cfg.suwayomi_thumbnails, FakeSuwayomi([]))
     pipe = Pipeline(cfg, FakeSuwayomi([SuwayomiManga(1, "Series (Official)", ["Regular"], "Src")]), kavita,
                     covers, history, FakeNotifier(), sleep=lambda s: None)
 

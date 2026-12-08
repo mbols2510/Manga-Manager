@@ -9,9 +9,8 @@ schedule:
 
 paths:
   downloads: /suwayomi/downloads/mangas              # Suwayomi: <source>/<manga>/<chapter>.cbz
-  suwayomi_thumbnails: /suwayomi/downloads/thumbnails
-  data: /data                                        # history.db, thumbnail cache, logs
-  thumbnail_export: /thumbnail-export                # optional copy of every cover as <id>.png; "" to disable
+  suwayomi_thumbnails: /suwayomi/downloads/thumbnails   # covers are read from here as they are (no copy, no conversion)
+  data: /data                                        # history.db, logs, CBZ scratch space
   settle_seconds: 120                                # only move a manga once its folder is untouched for this long
   wait_for_whole_manga: true                         # true: move a manga in one go once its download is complete
                                                      # false: move each chapter as soon as it's settle_seconds old
@@ -26,6 +25,9 @@ suwayomi:
   official_library: ${SUWAYOMI_OFFICIAL_LIBRARY:ADULT_OFFICIAL}  # Suwayomi category whose manga are added to the aliases
                                                      # automatically, with the Kavita source left EMPTY. Nothing is moved
                                                      # for them until you set the Kavita series under Aliases. "" = off
+  no_official_categories: [ADULT, ADULT_COMPLETE]    # manga in these Suwayomi categories are added to the aliases as
+                                                     # "no official version yet" (a to-do list; they are still processed
+                                                     # normally). Exact name, case-insensitive. [] = off
 
 kavita:
   url: ${KAVITA_URL}                                 # how the container reaches Kavita on the NUC (API calls)
@@ -58,6 +60,16 @@ libraries:
   - category: Hentai
     kavita_library_id: 3
     path: /manga/Hentai
+
+# Light novels (work in progress): epub files that another app drops into one input folder per library are filed into
+# a Kavita library folder, Kavita is scanned, and the update shows on the dashboard under "Novels". No aliases.
+# Input layout: <input>/<Series>/<file>.epub. A folder is moved once nothing in it changed for paths.settle_seconds.
+novels:
+  enabled: false
+  libraries:
+    - {label: Light novels,    input: /novels/light-novels,    kavita_library_id: 4, path: /manga/Light novels}
+    - {label: Fanfiction,      input: /novels/fanfiction,      kavita_library_id: 5, path: /manga/Fanfiction}
+    - {label: +18 Fanfiction,  input: /novels/fanfiction-18,   kavita_library_id: 6, path: /manga/+18 Fanfiction}
 
 # Manual title mapping, for manga whose Suwayomi title is completely different from the Kavita
 # series name (e.g. after migrating to another source). Decorations like "(Official)", "[Digital]"

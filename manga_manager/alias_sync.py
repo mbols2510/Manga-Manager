@@ -1,0 +1,74 @@
+"""Auto-added aliases: official manga (pending, blocked) and "no official version yet" manga (still processed)."""
+from __future__ import annotations
+
+import logging
+
+from .preferred import detect_rank
+
+log = logging.getLogger(__name__)
+
+
+def load_dashboard_aliases(cfg, history) -> None:
+    """Copy the aliases kept in the database into the config object the pipeline reads."""
+    cfg.dashboard_aliases = history.aliases()
+    cfg.dashboard_ranks = history.alias_ranks()
+    watch = getattr(history, "watch_titles", None)
+    cfg.dashboard_watch = set(watch()) if watch else set()
+
+
+def _names(values) -> set[str]:
+    return {str(v).strip().casefold() for v in values if str(v).strip()}
+
+
+def sync_aliases(cfg, history, mangas) -> list[str]:
+    """Add every manga of the official category (pending) and of the no-official categories (watch) to the aliases.
+
+    Nothing existing is changed, so a manga is never added twice: an alias set by hand (or in config.yml) wins, and
+    a manga that is in the official category as well is only added there. A "no official yet" entry that nobody
+    edited goes away again when its manga leaves those categories or gets an (Official) / (Uncensored) title.
+    Returns the titles added.
+    """
+    official = (cfg.official_library or "").strip().casefold()
+    watch_cats = _names(cfg.no_official_categories)
+    if not official and not watch_cats:
+        return []
+    load_dashboard_aliases(cfg, history)
+    added, seen, wanted = [], set(), set()
+    for manga in mangas:
+        title, key = manga.title.strip(), manga.title.strip().casefold()
+        if not title or key in seen:
+            continue
+        seen.add(key)
+        cats = _names(manga.categories)
+        if official and official in cats:
+            if key in cfg.dashboard_watch:           # was a "no official yet" entry: now it is official, so it waits
+                if not cfg.dry_run and history.promote_watch(manga.title):
+                    added.append(manga.title)
+                    log.info("%r moved from the no-official list to the official one (pending Kavita source)", manga.title)
+                continue
+            if cfg.has_alias(manga.title):
+                continue
+            kind = "official"
+        elif watch_cats & cats and detect_rank(manga.title) == 0:
+            wanted.add(key)
+            if cfg.has_alias(manga.title):
+                continue
+            kind = "watch"
+        else:
+            continue
+        if cfg.dry_run:
+            log.info("[dry-run] would add %r to the aliases (%s)", manga.title, kind)
+        elif history.add_auto_alias(manga.title, rank=1 if kind == "official" else 0, watch=kind == "watch"):
+            added.append(manga.title)
+            if kind == "official":
+                log.info("Auto-added %r from %s to the aliases: set its Kavita source on the Aliases page "
+                         "(nothing is moved until then)", manga.title, cfg.official_library)
+            else:
+                log.info("Auto-added %r to the aliases as 'no official version yet' (it is still processed)", manga.title)
+    prune = getattr(history, "delete_watch", None)
+    if prune and not cfg.dry_run and seen:       # an empty Suwayomi answer must never wipe the list
+        stale = sorted(cfg.dashboard_watch - wanted)
+        if stale and prune(stale):
+            log.info("Removed %d manga from the no-official list (left the category or became official)", len(stale))
+    load_dashboard_aliases(cfg, history)
+    return added

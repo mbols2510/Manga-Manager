@@ -17,6 +17,7 @@ import sys
 from logging.handlers import TimedRotatingFileHandler
 
 from . import __version__
+from .alias_sync import load_dashboard_aliases, sync_aliases
 from .config import Config, ConfigError, load_config
 from .context import AppContext
 from .covers import CoverStore
@@ -77,8 +78,8 @@ def build(cfg: Config, db: Database):
     suwayomi = SuwayomiClient(cfg.suwayomi_url, cfg.suwayomi_username, cfg.suwayomi_password)
     kavita = KavitaClient(cfg.kavita_url, cfg.kavita_api_key, cfg.kavita_plugin_name)
     history = History(db)
-    cfg.dashboard_aliases = history.aliases()   # #12: aliases added on the dashboard
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, suwayomi, cfg.thumbnail_export, cfg.dry_run)
+    load_dashboard_aliases(cfg, history)   # #12: aliases added on the dashboard
+    covers = CoverStore(cfg.suwayomi_thumbnails, suwayomi, cfg.dry_run)
     thumb_path = None
     if cfg.auth_enabled:
         from .auth import ThumbSigner, load_secret_key
@@ -283,10 +284,7 @@ def title_lists(cfg: Config, suwayomi: SuwayomiClient, kavita: KavitaClient, his
             return bool(official) and any(c.strip().casefold() == official for c in m.categories)
 
         if history is not None and not cfg.dry_run:
-            cfg.dashboard_aliases = history.aliases()
-            for m in mangas:
-                if is_official(m) and m.title.strip() and not cfg.has_alias(m.title) and history.add_auto_alias(m.title, rank=1):
-                    cfg.dashboard_aliases[m.title] = ""
+            sync_aliases(cfg, history, mangas)
         return {"suwayomi": [m.title for m in mangas],
                 "kavita": [s.name for s in kavita.all_series() if s.library_id in libs],
                 "manga": [{"title": m.title, "id": m.id, "category": category(m), "official": is_official(m)}

@@ -1,0 +1,63 @@
+{% extends "tool_base.html" %}
+{% set page_title = "Aliases" %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='aliases.css') }}">{% endblock %}
+{% block content %}
+<p class="intro alias-intro">When Suwayomi and Kavita use completely different names for a manga, tell Manga Manager which Kavita
+  series a Suwayomi title belongs to. The Kavita name is also used in notifications and on the dashboard.
+  Changes apply from the next run. <strong>Move chapters</strong> moves chapters that were already filed under the Suwayomi
+  name into the Kavita series.</p>
+
+<section class="card alias-card" aria-labelledby="alias-form-title">
+  <h2 id="alias-form-title">Add or change an alias</h2>
+  <form class="alias-form" id="alias-form" hidden autocomplete="off">
+    <label>Suwayomi title
+      <span class="combo" id="combo-suwa">
+        <input id="alias-suwa" role="combobox" aria-expanded="false" aria-controls="combo-suwa-list" aria-autocomplete="list" required maxlength="300" placeholder="Choose from Suwayomi or type">
+        <button class="combo-btn" type="button" aria-label="Show all Suwayomi titles" tabindex="-1"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <ul class="combo-list" id="combo-suwa-list" role="listbox" hidden></ul>
+      </span></label>
+    <label>Kavita series
+      <span class="combo" id="combo-kav">
+        <input id="alias-kav" role="combobox" aria-expanded="false" aria-controls="combo-kav-list" aria-autocomplete="list" required maxlength="300" placeholder="Choose from Kavita or type">
+        <button class="combo-btn" type="button" aria-label="Show all Kavita series" tabindex="-1"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <ul class="combo-list" id="combo-kav-list" role="listbox" hidden></ul>
+      </span></label>
+    <label class="wide">Source type
+      <select id="alias-rank">
+        <option value="0">Normal</option><option value="1">Official</option>
+        <option value="2">Uncensored</option><option value="3">Official uncensored</option>
+      </select>
+      <span class="hint">Official and uncensored chapters replace the same chapter from a lower-ranked source. The old file goes to the trash and can be restored on the Doubles tab. Titles with (Official) or (Uncensored) in the name are recognised automatically.</span>
+    </label>
+    <div class="actions">
+      <button class="btn sig" type="submit" id="alias-save">Add alias</button>
+      <button class="btn" type="button" id="alias-cancel" hidden>Cancel</button>
+    </div>
+  </form>
+  <p class="alias-note" id="alias-readonly" hidden>You can look at the aliases, but only accounts listed in config.yml can change them.</p>
+  <p class="alias-msg" id="alias-msg" role="status" aria-live="polite"></p>
+</section>
+
+<div class="alias-tools">
+  <label class="alias-find"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="alias-search" type="search" placeholder="Search manga" aria-label="Search manga in the aliases" autocomplete="off"></label>
+  <div class="alias-tabs" id="alias-tabs" role="group" aria-label="Filter manga">
+    <button class="ch" type="button" data-filter="all" aria-pressed="true">All <b>0</b></button>
+    <button class="ch" type="button" data-filter="no-official" aria-pressed="false" title="Manga from ADULT / ADULT_COMPLETE without an official or uncensored version set">No official yet <b>0</b></button>
+    <button class="ch" type="button" data-filter="missing-alias" aria-pressed="false">Missing alias <b>0</b></button>
+    <button class="ch" type="button" data-filter="missing-source" aria-pressed="false">Missing Kavita source <b>0</b></button>
+    <button class="ch" type="button" data-filter="done" aria-pressed="false">Done <b>0</b></button>
+    {% if blur %}<label class="reveal"><input type="checkbox" id="reveal"> Show all covers</label>{% endif %}
+  </div>
+</div>
+<ul class="alias-grid" id="alias-rows"></ul>
+<button class="btn" type="button" id="alias-more" hidden>Show more</button>
+{% endblock %}
+{% block scripts %}
+<script>
+const BLUR = {{ blur|tojson }};
+const MATURE = {{ mature|tojson }};
+const OFFICIAL_ONLY = {{ official_only|tojson }};   // only official-category manga without an alias get a card
+</script>
+<script src="{{ url_for('static', filename='aliases.js') }}"></script>
+{% endblock %}

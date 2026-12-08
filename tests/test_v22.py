@@ -24,7 +24,7 @@ def png(path, size=(1400, 1000)):
 
 def client(cfg, history=None):
     history = history or History(shared_db())
-    return create_app(cfg, history, CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None), None).test_client()
+    return create_app(cfg, history, CoverStore(cfg.suwayomi_thumbnails, None), None).test_client()
 
 
 def frames_on_page(html: str) -> dict:

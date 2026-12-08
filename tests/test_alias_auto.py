@@ -19,6 +19,7 @@ class FakeHistory:
         self._aliases = dict(aliases or {})
         self._ranks = dict(ranks or {})
         self.auto_calls = []
+        self._watch = set()
 
     def aliases(self):
         return dict(self._aliases)
@@ -26,12 +27,31 @@ class FakeHistory:
     def alias_ranks(self):
         return {k.casefold(): v for k, v in self._ranks.items() if v}
 
-    def add_auto_alias(self, title, rank=0):
+    def add_auto_alias(self, title, rank=0, watch=False):
         self.auto_calls.append(title)
         if any(t.casefold() == title.casefold() for t in self._aliases):
             return False
         self._aliases[title] = ""
         self._ranks[title] = rank
+        if watch:
+            self._watch.add(title.casefold())
+        return True
+
+    def watch_titles(self):
+        return set(self._watch)
+
+    def delete_watch(self, titles):
+        gone = [t for t in self._aliases if t.casefold() in titles and t.casefold() in self._watch]
+        for t in gone:
+            del self._aliases[t]
+            self._watch.discard(t.casefold())
+        return len(gone)
+
+    def promote_watch(self, title):
+        if title.casefold() not in self._watch:
+            return False
+        self._watch.discard(title.casefold())
+        self._ranks[title] = 1
         return True
 
     def prune_updates(self, days):
@@ -40,7 +60,7 @@ class FakeHistory:
 
 def pipe_for(cfg, mangas, history):
     suwa = FakeSuwayomi(mangas)
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, suwa, None, False)
+    covers = CoverStore(cfg.suwayomi_thumbnails, suwa)
     kavita = FakeKavita([KavitaSeries(9, "Solo Leveling", 1, True, "/m/Solo Leveling")])
     return Pipeline(cfg, suwa, kavita, covers, history, FakeNotifier(), sleep=lambda s: None), kavita
 
@@ -143,7 +163,7 @@ def test_alias_api_marks_pending_aliases(env):
     from manga_manager.web import create_app
     cfg, *_ = env
     history = FakeHistory({"Alpha": "", "Beta": "Kavita Beta"})
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None)
+    covers = CoverStore(cfg.suwayomi_thumbnails, None)
     client = create_app(cfg, history, covers, None).test_client()
     items = {i["suwayomi_title"]: i for i in client.get("/api/aliases").get_json()["items"]}
     assert items["Alpha"]["pending"] is True and items["Beta"]["pending"] is False
@@ -181,11 +201,13 @@ def test_title_lists_carry_cover_id_and_category_for_the_alias_cards(env):
 def test_alias_page_only_adds_cards_for_official_manga_without_an_alias(env):
     from manga_manager.web import create_app
     cfg, *_ = env
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None)
-    html = create_app(cfg, FakeHistory(), covers, None).test_client().get("/").get_data(as_text=True)
-    assert "const OFFICIAL_ONLY = true;" in html and "if (OFFICIAL_ONLY && !m.official) continue;" in html
+    covers = CoverStore(cfg.suwayomi_thumbnails, None)
+    html = create_app(cfg, FakeHistory(), covers, None).test_client().get("/aliases").get_data(as_text=True)
+    js = (Path(__file__).parent.parent / "manga_manager" / "static" / "aliases.js").read_text(encoding="utf-8")
+    assert "const OFFICIAL_ONLY = true;" in html and "if (OFFICIAL_ONLY && !m.official) continue;" in js
     cfg.official_library = ""
-    html = create_app(cfg, FakeHistory(), covers, None).test_client().get("/").get_data(as_text=True)
+    cfg.no_official_categories = ()
+    html = create_app(cfg, FakeHistory(), covers, None).test_client().get("/aliases").get_data(as_text=True)
     assert "const OFFICIAL_ONLY = false;" in html
 
 
@@ -193,7 +215,7 @@ def test_suggestions_endpoint_passes_the_manga_list_through(env):
     from manga_manager.web import create_app
     cfg, *_ = env
     manga = [{"title": "Alpha", "id": 1, "category": "Adult"}]
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None)
+    covers = CoverStore(cfg.suwayomi_thumbnails, None)
     client = create_app(cfg, FakeHistory(), covers, None,
                         titles=lambda: {"suwayomi": ["Alpha"], "kavita": [], "manga": manga}).test_client()
     assert client.get("/api/aliases/suggestions").get_json()["manga"] == manga
@@ -202,11 +224,12 @@ def test_suggestions_endpoint_passes_the_manga_list_through(env):
 def test_alias_menu_page_has_cover_cards_filters_and_search(env):
     from manga_manager.web import create_app
     cfg, *_ = env
-    covers = CoverStore(cfg.thumbnail_cache, cfg.suwayomi_thumbnails, None)
-    html = create_app(cfg, FakeHistory(), covers, None).test_client().get("/").get_data(as_text=True)
+    covers = CoverStore(cfg.suwayomi_thumbnails, None)
+    client = create_app(cfg, FakeHistory(), covers, None).test_client()
+    html = client.get("/aliases").get_data(as_text=True) + client.get("/static/aliases.js").get_data(as_text=True)
     for needle in ('id="alias-search"', 'id="alias-tabs"', 'data-filter="all"', 'data-filter="missing-alias"',
-                   'data-filter="missing-source"', 'data-filter="done"', 'class="alias-grid"',
-                   "data-cover-src", "BLUR.includes", "status-badge"):
+                   'data-filter="missing-source"', 'data-filter="no-official"', 'data-filter="done"',
+                   'class="alias-grid"', "data-cover-src", "BLUR.includes", "status-badge"):
         assert needle in html, needle
     css = (Path(__file__).parent.parent / "manga_manager" / "static" / "app.css").read_text(encoding="utf-8")
     assert ".alias-grid" in css and ".status-badge" in css and "auto-fill" in css.split(".alias-grid", 1)[1][:200]
@@ -227,3 +250,47 @@ def test_title_lookup_adds_new_official_manga_as_aliases_without_a_run(env):
     assert history.aliases() == {"Gamma": "Kav G", "Alpha": ""}      # Beta/Delta aren't official; Gamma has one
     load()
     assert history.aliases() == {"Gamma": "Kav G", "Alpha": ""}      # repeat adds nothing
+
+
+# ---------------------------------------------------------------- 3.6.0: "no official yet" list
+WATCH_MANGAS = [SuwayomiManga(1, "Alpha", ["ADULT_OFFICIAL"]),
+                SuwayomiManga(2, "Beta", ["ADULT"]),
+                SuwayomiManga(3, "Gamma", ["adult_complete"]),
+                SuwayomiManga(4, "Delta (Official)", ["ADULT"]),
+                SuwayomiManga(5, "Eps", ["ADULT", "ADULT_OFFICIAL"]),
+                SuwayomiManga(6, "Zeta", ["Regular"]),
+                SuwayomiManga(7, "Has Alias", ["ADULT"])]
+
+
+def test_adult_manga_are_added_as_no_official_yet_without_blocking_or_duplicates(env):
+    cfg, *_ = env
+    history = FakeHistory({"Has Alias": "Kav HA"})
+    pipe, _ = pipe_for(cfg, WATCH_MANGAS, history)
+    added = pipe.sync_official_aliases(SuwayomiIndex(WATCH_MANGAS))
+    assert added == ["Alpha", "Beta", "Gamma", "Eps"]            # official ones once, the rest from ADULT*, no (Official) title
+    assert history.watch_titles() == {"beta", "gamma"}
+    assert cfg.alias_pending("Alpha") and cfg.alias_pending("Eps")
+    assert not cfg.alias_pending("Beta") and cfg.has_alias("Beta")    # listed, but still processed
+    assert pipe.sync_official_aliases(SuwayomiIndex(WATCH_MANGAS)) == []   # nothing added twice
+
+
+def test_no_official_entry_goes_away_when_manga_leaves_and_moves_up_when_official(env):
+    cfg, *_ = env
+    history = FakeHistory()
+    pipe, _ = pipe_for(cfg, WATCH_MANGAS, history)
+    pipe.sync_official_aliases(SuwayomiIndex(WATCH_MANGAS))
+    changed = [SuwayomiManga(2, "Beta", ["Regular"]), SuwayomiManga(3, "Gamma", ["ADULT_OFFICIAL"])]
+    pipe.sync_official_aliases(SuwayomiIndex(changed))
+    assert "Beta" not in history.aliases() and cfg.alias_pending("Gamma") and not history.watch_titles() - {"gamma"} - set()
+    assert pipe.sync_official_aliases(SuwayomiIndex([])) == [] and "Gamma" in history.aliases()   # empty answer wipes nothing
+
+
+def test_no_official_categories_are_configurable(tmp_path):
+    assert Config().no_official_categories == ("ADULT", "ADULT_COMPLETE")
+    path = tmp_path / "c.yml"
+    path.write_text("libraries: [{category: R, kavita_library_id: 1, path: /m}]\n"
+                    "suwayomi: {no_official_categories: [Foo, Bar]}\n", encoding="utf-8")
+    assert load_config(path).no_official_categories == ("Foo", "Bar")
+    path.write_text("libraries: [{category: R, kavita_library_id: 1, path: /m}]\n"
+                    "suwayomi: {no_official_categories: []}\n", encoding="utf-8")
+    assert load_config(path).no_official_categories == ()

@@ -20,6 +20,9 @@ def _row(r: dict) -> dict:
     return out
 
 
+WATCH_MARK = "auto-noofficial"   # aliases.updated_by of a "no official version yet" entry
+
+
 class History:
     def __init__(self, db: Database):
         self.db = db
@@ -28,14 +31,15 @@ class History:
     def add_update(self, *, title: str, category: str, is_new: bool, chapters: list[str], source: str = "",
                    suwayomi_id: int | None = None, kavita_series_id: int | None = None,
                    kavita_library_id: int | None = None, replaced: list[str] | None = None,
-                   duplicates: list[str] | None = None, destination: str | None = None) -> int:
+                   duplicates: list[str] | None = None, destination: str | None = None,
+                   media: str = "manga") -> int:
         with self.db.connect() as c:
             row = c.execute(
                 "INSERT INTO updates (title,category,is_new,chapters,source,suwayomi_id,kavita_series_id,"
-                "kavita_library_id,replaced,duplicates,destination) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "kavita_library_id,replaced,duplicates,destination,media) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
                 "RETURNING id",
                 (title, category, is_new, Jsonb(chapters), source, suwayomi_id, kavita_series_id,
-                 kavita_library_id, Jsonb(replaced or []), Jsonb(duplicates or []), destination)).fetchone()
+                 kavita_library_id, Jsonb(replaced or []), Jsonb(duplicates or []), destination, media)).fetchone()
         return int(row["id"])
 
     def set_kavita_series(self, update_id: int, series_id: int) -> None:
@@ -134,12 +138,34 @@ class History:
             c.execute("INSERT INTO aliases (suwayomi_title, kavita_name, updated_by, rank) VALUES (%s,%s,%s,%s)",
                       (suwayomi_title, kavita_name, user, int(rank)))
 
-    def add_auto_alias(self, suwayomi_title: str, rank: int = 0) -> bool:
+    def add_auto_alias(self, suwayomi_title: str, rank: int = 0, watch: bool = False) -> bool:
         """Add an alias with an empty Kavita source (#8); never touches an existing one (any letter case).
+        watch=True marks a "no official version yet" entry (3.6.0) that is still processed normally.
         Returns True when a row was added, so repeated runs don't duplicate."""
         with self.db.connect() as c:
             return c.execute("INSERT INTO aliases (suwayomi_title, kavita_name, updated_by, rank) "
-                             "VALUES (%s,'','auto',%s) ON CONFLICT DO NOTHING", (suwayomi_title, int(rank))).rowcount > 0
+                             "VALUES (%s,'',%s,%s) ON CONFLICT DO NOTHING",
+                             (suwayomi_title, WATCH_MARK if watch else "auto", int(rank))).rowcount > 0
+
+    def watch_titles(self) -> set[str]:
+        """Casefolded titles of the "no official version yet" entries nobody has edited since they were added."""
+        with self.db.connect() as c:
+            return {r["suwayomi_title"].casefold() for r in c.execute(
+                "SELECT suwayomi_title FROM aliases WHERE updated_by = %s AND kavita_name = ''", (WATCH_MARK,))}
+
+    def delete_watch(self, titles: list[str]) -> int:
+        """Remove untouched "no official yet" entries (casefolded titles)."""
+        if not titles:
+            return 0
+        with self.db.connect() as c:
+            return c.execute("DELETE FROM aliases WHERE updated_by = %s AND kavita_name = '' "
+                             "AND lower(suwayomi_title) = ANY(%s)", (WATCH_MARK, list(titles))).rowcount
+
+    def promote_watch(self, suwayomi_title: str) -> bool:
+        """A "no official yet" manga showed up in the official category: it becomes a pending official alias."""
+        with self.db.connect() as c:
+            return c.execute("UPDATE aliases SET updated_by='auto', rank=1 WHERE updated_by = %s AND kavita_name = '' "
+                             "AND lower(suwayomi_title) = lower(%s)", (WATCH_MARK, suwayomi_title)).rowcount > 0
 
     def delete_alias(self, suwayomi_title: str) -> bool:
         with self.db.connect() as c:
@@ -148,11 +174,14 @@ class History:
     # -- reads ---------------------------------------------------------------
     def list_updates(self, *, limit: int = 60, offset: int = 0, category: str | None = None,
                      kind: str | None = None, query: str | None = None,
-                     also_titles: list[str] | None = None) -> tuple[list[dict], int]:
+                     also_titles: list[str] | None = None, media: str | None = None) -> tuple[list[dict], int]:
         where, args = [], []
         if category:
             where.append("category = %s")
             args.append(category)
+        if media in ("manga", "novel"):
+            where.append("media = %s")
+            args.append(media)
         if kind == "new":
             where.append("is_new")
         elif kind == "updated":

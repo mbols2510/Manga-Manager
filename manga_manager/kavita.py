@@ -213,7 +213,7 @@ class KavitaClient(ScanStateMixin):
         )
 
     # -- covers --------------------------------------------------------------
-    def upload_series_cover(self, series_id: int, png_bytes: bytes, lock: bool = True) -> str:
+    def upload_series_cover(self, series_id: int, image: bytes, lock: bool = True, mime: str = "image/png") -> str:
         """Set a series cover. Returns the method used ('file' or 'base64').
 
         Newer Kavita builds support staging the image as a multipart upload
@@ -223,7 +223,7 @@ class KavitaClient(ScanStateMixin):
         if self._upload_by_file_supported is not False:
             resp = self._request(
                 "POST", "/api/Upload/upload-by-file",
-                files={"file": (f"series{series_id}.png", png_bytes, "image/png")},
+                files={"file": (f"series{series_id}.{mime.split('/')[-1].replace('jpeg', 'jpg')}", image, mime)},
             )
             if resp.status_code in (404, 405):
                 log.info("Kavita has no upload-by-file endpoint (e.g. 0.9.1.4); using base64 uploads")
@@ -239,7 +239,7 @@ class KavitaClient(ScanStateMixin):
                 )
                 return "file"
 
-        payload = {"id": series_id, "url": base64.b64encode(png_bytes).decode("ascii"), "lockCover": lock}
+        payload = {"id": series_id, "url": base64.b64encode(image).decode("ascii"), "lockCover": lock}
         self._check(self._request("POST", "/api/Upload/series", json=payload), f"uploading cover for series {series_id}")
         return "base64"
 

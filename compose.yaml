@@ -20,6 +20,7 @@ services:
       - "${WEB_PORT:-8080}:8080"
     volumes:
       - ./config:/config                         # config.yml (library mapping), cover frames
-      - ./data:/data                             # thumbnail cache, logs, CBZ scratch space
+      - ./data:/data                             # logs, CBZ scratch space
       - ${SUWAYOMI_DOWNLOADS:-./suwayomi-downloads}:/suwayomi/downloads   # Suwayomi download folder
-      - ${MANGA_ROOT:-./manga}:/manga            # Kavita library folders (Regular / Adult / Hentai)
+      - ${MANGA_ROOT:-./manga}:/manga
+      - ${NOVELS_INPUT:-./novels}:/novels         # optional: epub input folders for the light novel libraries            # Kavita library folders (Regular / Adult / Hentai)
