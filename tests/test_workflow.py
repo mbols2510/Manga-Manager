@@ -1,4 +1,5 @@
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -152,3 +153,18 @@ def test_api_rejects_bad_input_and_non_admins(client, ctx):
 def test_page_and_nav(client):
     html = client.get("/workflow").get_data(as_text=True)
     assert "wf-view" in html and 'href="/workflow"' in html
+
+
+def test_workflow_graph_shows_the_novel_libraries(client, ctx):
+    from manga_manager.config import NovelLibrary
+    ctx.cfg.novels_enabled = True
+    ctx.cfg.novel_libraries = [NovelLibrary("Fanfiction", Path("/novels/Regular"), 5, Path("/books/Fanfiction")),
+                               NovelLibrary("+18 Fanfiction", Path("/novels/Adult"), 6, Path("/books/H Fanfiction"))]
+    g = client.get("/api/workflow").get_json()
+    nl = [n for n in g["nodes"] if n["id"].startswith("nlib:")]
+    assert [n["label"] for n in nl] == ["Fanfiction", "+18 Fanfiction"]
+    assert nl[1]["sub"] == "/novels/Adult → /books/H Fanfiction" and nl[1]["novel_library"]["kavita_library_id"] == 6
+    assert {"from": "novels", "to": "nlib:1"} in g["edges"]
+    assert next(n for n in g["nodes"] if n["id"] == "novels")["sub"].startswith("2 libraries")
+    # novel libraries are never part of the editable manga libraries
+    assert all("library" not in n for n in nl)

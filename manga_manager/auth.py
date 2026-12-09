@@ -66,11 +66,15 @@ class ThumbSigner:
     def __init__(self, secret: str):
         self._key = hashlib.sha256(("thumb:" + secret).encode()).digest()
 
-    def sign(self, manga_id: int) -> str:
-        return hmac.new(self._key, str(int(manga_id)).encode(), hashlib.sha256).hexdigest()[:24]
+    def sign(self, manga_id: int, prefix: str = "") -> str:
+        return hmac.new(self._key, (prefix + str(int(manga_id))).encode(), hashlib.sha256).hexdigest()[:24]
 
-    def verify(self, manga_id: int, signature: str | None) -> bool:
-        return bool(signature) and hmac.compare_digest(self.sign(manga_id), signature)
+    def verify(self, manga_id: int, signature: str | None, prefix: str = "") -> bool:
+        return bool(signature) and hmac.compare_digest(self.sign(manga_id, prefix), signature)
+
+    def kpath(self, series_id: int) -> str:
+        """Signed link to a Kavita series cover (light novels), e.g. for ntfy and Discord."""
+        return f"kcover/{int(series_id)}.png?s={self.sign(series_id, 'kavita:')}"
 
     def path(self, manga_id: int) -> str:
         return f"thumb/{int(manga_id)}.png?s={self.sign(manga_id)}"

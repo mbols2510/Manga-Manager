@@ -81,7 +81,23 @@ class NovelMover:
         if updates:
             self._scan(updates, index)
             self._record_and_notify(updates)
+        self._link_series()
         return updates
+
+    def _link_series(self) -> None:
+        """Give earlier novel updates their Kavita series once Kavita has it (the dashboard shows its cover)."""
+        try:
+            missing = self.history.novel_updates_without_series()
+            if not missing:
+                return
+            index = KavitaIndex(self.kavita.all_series())
+            for row in missing:
+                folder = Path(row["destination"]).name if row.get("destination") else None
+                found = index.find(row["kavita_library_id"], row["title"], folder_name=folder)
+                if found:
+                    self.history.set_kavita_series(row["id"], found.id)
+        except Exception as exc:   # only the cover and link are missing until the next run
+            log.warning("Could not link novel updates to their Kavita series: %s", exc)
 
     def _ready_files(self, series_dir: Path) -> list[Path] | None:
         """The epub files of the folder, or None while anything in it is still being written."""
@@ -139,10 +155,14 @@ class NovelMover:
             else:
                 coord.request_series(u.kavita_series.library_id, u.kavita_series.id, u.title)
         coord.flush()
-        fresh = KavitaIndex(self.kavita.all_series())          # one look, no waiting: the link appears on a later run
-        for u in updates:
-            if u.kavita_series is None:
-                u.kavita_series = fresh.find(u.library.kavita_library_id, u.title, folder_name=u.destination.name)
+        for attempt in range(3):                # a new series can take a moment to show up; its cover is needed below
+            fresh = KavitaIndex(self.kavita.all_series())
+            for u in updates:
+                if u.kavita_series is None:
+                    u.kavita_series = fresh.find(u.library.kavita_library_id, u.title, folder_name=u.destination.name)
+            if attempt == 2 or self.cfg.dry_run or all(u.kavita_series for u in updates):
+                break
+            self.sleep(5)
 
     def _record_and_notify(self, updates: list[NovelUpdate]) -> None:
         for u in updates:
@@ -155,5 +175,7 @@ class NovelMover:
             except Exception as exc:
                 log.warning("Could not record the novel update for %s: %s", u.title, exc)
         for u in updates:
+            # the "id" the notifiers build the cover link from is the Kavita series (they use kcover/<id>.png)
             self.notifier.send(title=u.title, is_new=u.is_new, category=u.library.label, chapters=u.chapters,
-                               replaced=u.replaced_chapters)
+                               replaced=u.replaced_chapters,
+                               suwayomi_id=u.kavita_series.id if u.kavita_series else None)

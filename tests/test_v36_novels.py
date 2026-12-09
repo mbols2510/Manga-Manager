@@ -17,6 +17,12 @@ class Hist:
         self.updates.append(kw)
         return len(self.updates)
 
+    def novel_updates_without_series(self):
+        return [{"id": i + 1, **u} for i, u in enumerate(self.updates) if not u.get("kavita_series_id")]
+
+    def set_kavita_series(self, update_id, series_id):
+        self.updates[update_id - 1]["kavita_series_id"] = series_id
+
 
 def setup(tmp_path, enabled=True):
     inp, lib = tmp_path / "in" / "light", tmp_path / "lib" / "Light novels"
@@ -152,3 +158,66 @@ def test_novel_notification_settings(tmp_path):
     path.write_text(base + "novels:\n  ntfy_url: https://other\n  ntfy_topic: Nov\n", encoding="utf-8")
     cfg = load_config(path)
     assert cfg.novels_ntfy_url == "https://other" and cfg.novels_ntfy_token == ""     # the manga token stays with its server
+
+
+def test_novel_updates_show_the_kavita_cover_and_get_linked_later(env):
+    from manga_manager.covers import CoverStore
+    from manga_manager.history import History
+    from manga_manager.web import create_app
+    from conftest import shared_db
+    cfg, *_ = env
+    history = History(shared_db())
+    uid = history.add_update(title="Novel C", category="Fanfiction", is_new=True, chapters=["Vol 1"], media="novel",
+                             kavita_library_id=5, destination="/books/Fanfiction/Novel C")
+    client = create_app(cfg, history, CoverStore(cfg.suwayomi_thumbnails, None), None,
+                        kavita_cover=lambda sid: (b"\xff\xd8img" + str(sid).encode(), "image/jpeg")).test_client()
+    assert client.get("/api/updates?media=novel").get_json()["items"][0]["thumbnail"] is None
+    assert client.get("/kcover/77.png").status_code == 404          # not a series the dashboard lists
+    # the next run finds the series in Kavita and links it
+    cfg2 = Config(novels_enabled=True, novel_libraries=[])
+    NovelMover(cfg2, FakeKavita([KavitaSeries(77, "Novel C", 5, False, "/books/Fanfiction/Novel C")]), history,
+               FakeNotifier(), sleep=lambda s: None)._link_series()
+    assert client.get("/api/updates?media=novel").get_json()["items"][0]["thumbnail"] == "kcover/77.png"
+    r = client.get("/kcover/77.png")
+    assert r.status_code == 200 and r.mimetype == "image/jpeg" and r.data.endswith(b"77")
+
+
+def test_novel_without_kavita_cover_helper_is_a_404(env):
+    from manga_manager.covers import CoverStore
+    from manga_manager.history import History
+    from manga_manager.web import create_app
+    from conftest import shared_db
+    cfg, *_ = env
+    history = History(shared_db())
+    history.add_update(title="Novel D", category="Fanfiction", is_new=True, chapters=["Vol 1"], media="novel", kavita_series_id=5)
+    client = create_app(cfg, history, CoverStore(cfg.suwayomi_thumbnails, None), None).test_client()
+    assert client.get("/kcover/5.png").status_code == 404
+
+
+def test_novel_notifications_carry_the_kavita_cover(tmp_path):
+    from manga_manager.auth import ThumbSigner
+    from manga_manager.notifier import Notifier
+    from manga_manager.discord import build_embed
+    signer = ThumbSigner("s")
+    assert signer.kpath(7).startswith("kcover/7.png?s=") and signer.kpath(7) != signer.path(7).replace("thumb", "kcover")
+    assert signer.verify(7, signer.sign(7, "kavita:"), "kavita:") and not signer.verify(7, signer.sign(7), "kavita:") and not signer.verify(7, signer.sign(7, "kavita:"))
+    posted = {}
+    import manga_manager.notifier as nm
+    class R: ok = True
+    nm.requests.post = lambda **kw: posted.update(kw) or R()
+    n = Notifier("http://ntfy", "T", token="x", dashboard_url="https://mm.test", media="novel", delay=0,
+                 thumb_path=lambda sid: f"kcover/{sid}.png")
+    assert n.send(title="AMP", is_new=True, category="Fanfiction", chapters=["AMP"], suwayomi_id=42)
+    assert posted["json"]["attach"] == "https://mm.test/kcover/42.png" and posted["json"]["icon"] == "https://mm.test/kcover/42.png"
+    e = build_embed(title="AMP", is_new=True, category="Fanfiction", chapters=["AMP"], replaced=[], duplicates=[],
+                    cover_url="https://mm.test/kcover/42.png", media="novel")
+    assert e["thumbnail"]["url"] == "https://mm.test/kcover/42.png"
+
+
+def test_novel_notification_gets_the_series_id_for_the_cover(tmp_path):
+    cfg, inp, lib = setup(tmp_path)
+    epub(inp / "Re: Zero", "Volume 1.epub")
+    m, kavita, hist, notifier = mover(cfg)
+    kavita.appear_on_scan = [KavitaSeries(11, "Re: Zero", 4, False, str(lib / "Re Zero"))]
+    m.run()
+    assert notifier.sent[0]["suwayomi_id"] == 11

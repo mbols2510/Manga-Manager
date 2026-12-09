@@ -46,6 +46,17 @@ class History:
         with self.db.connect() as c:
             c.execute("UPDATE updates SET kavita_series_id=%s WHERE id=%s", (series_id, update_id))
 
+    def has_kavita_series(self, series_id: int) -> bool:
+        with self.db.connect() as c:
+            return c.execute("SELECT 1 FROM updates WHERE kavita_series_id = %s LIMIT 1", (series_id,)).fetchone() is not None
+
+    def novel_updates_without_series(self) -> list[dict]:
+        """Novel updates whose Kavita series was not known yet (a new series is found after Kavita's scan)."""
+        with self.db.connect() as c:
+            rows = c.execute("SELECT id, title, kavita_library_id, destination FROM updates "
+                             "WHERE media = 'novel' AND kavita_series_id IS NULL ORDER BY id DESC LIMIT 200").fetchall()
+        return [dict(r) for r in rows]
+
     def updates_for_titles(self, titles: list[str]) -> list[dict]:
         """Stored updates under any of these titles (case-insensitive), for reprocessing an alias (#16)."""
         titles = [t.lower() for t in titles if t]

@@ -44,7 +44,8 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
                limiter: LoginLimiter | None = None,
                titles: Callable[[], dict[str, list[str]]] | None = None,
                reprocess: Callable[[str, bool], dict] | None = None,
-               ctx=None, preview: Callable[[str], dict] | None = None) -> Flask:
+               ctx=None, preview: Callable[[str], dict] | None = None,
+               kavita_cover: Callable[[int], tuple[bytes, str]] | None = None) -> Flask:
     """titles: returns {"suwayomi": [...], "kavita": [...]}, the names suggested in the alias form.
     reprocess: (suwayomi_title, apply) -> what it moved or would move into the alias's series (#16)."""
     app = Flask(__name__)
@@ -152,6 +153,9 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
         if request.endpoint == "thumb" and signer.verify(request.view_args.get("manga_id", -1),
                                                          request.args.get("s")):
             return None
+        if request.endpoint == "kavita_series_cover" and signer.verify(request.view_args.get("series_id", -1),
+                                                                       request.args.get("s"), "kavita:"):
+            return None
         if (request.endpoint == "double_chapters.scan" and request.method == "POST"
                 and hmac.compare_digest(request.headers.get("X-Action-Token", ""), action_token)):
             return None
@@ -165,7 +169,7 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
         session.pop("user", None)
         if request.path.startswith("/api/"):
             return jsonify({"error": "login required"}), 401
-        if request.endpoint == "thumb":
+        if request.endpoint in ("thumb", "kavita_series_cover"):
             abort(401)
         return redirect(url_for("login", next=request.full_path.rstrip("?")))
 
@@ -308,7 +312,10 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
         for item in items:
             item["title"] = cfg.display_title(item["title"])
             item["kavita_url"] = kavita_link(item)
-            item["thumbnail"] = f"thumb/{item['suwayomi_id']}.png" if item.get("suwayomi_id") else None
+            if item.get("media") == "novel":      # no Suwayomi cover: Kavita made one from the epub
+                item["thumbnail"] = f"kcover/{item['kavita_series_id']}.png" if item.get("kavita_series_id") else None
+            else:
+                item["thumbnail"] = f"thumb/{item['suwayomi_id']}.png" if item.get("suwayomi_id") else None
         return jsonify({"items": items, "total": total, "offset": offset, "limit": limit})
 
     @app.get("/aliases")
@@ -484,6 +491,27 @@ def create_app(cfg: Config, history: History, covers: CoverStore, scheduler: Sch
         else:
             resp = Response(cover.data, mimetype=cover.mime)
             resp.cache_control.max_age = 3600
+        if cfg.auth_enabled:
+            resp.cache_control.public = False
+            resp.cache_control.private = True
+        return resp
+
+    @app.get("/kcover/<int:series_id>.png")
+    def kavita_series_cover(series_id: int):
+        """A Kavita series cover (the epub's cover for novels). Only series the dashboard lists are served."""
+        if kavita_cover is None or not history.has_kavita_series(series_id):
+            abort(404)
+        if not thumb_slots.acquire(blocking=False):
+            return "Cover queue is busy", 503, {"Retry-After": "2", "Cache-Control": "no-store"}
+        try:
+            data, mime = kavita_cover(series_id)
+        except Exception as exc:
+            log.warning("Could not load the Kavita cover of series %s: %s", series_id, exc)
+            abort(404)
+        finally:
+            thumb_slots.release()
+        resp = Response(data, mimetype=(mime or "image/png").split(";")[0])
+        resp.cache_control.max_age = 3600
         if cfg.auth_enabled:
             resp.cache_control.public = False
             resp.cache_control.private = True
