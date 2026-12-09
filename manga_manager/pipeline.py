@@ -64,13 +64,14 @@ class RunResult:
 
 class Pipeline:
     def __init__(self, cfg: Config, suwayomi: SuwayomiClient, kavita: KavitaClient, covers: CoverStore,
-                 history: History, notifier: Notifier, sleep=time.sleep):
+                 history: History, notifier: Notifier, sleep=time.sleep, novel_notifier=None):
         self.cfg = cfg
         self.suwayomi = suwayomi
         self.kavita = kavita
         self.covers = covers
         self.history = history
         self.notifier = notifier
+        self.novel_notifier = novel_notifier or notifier
         self.sleep = sleep
         self._carry: list[progress.Carry] = []   # read progress to hand to replacing chapters (#6)
 
@@ -117,7 +118,7 @@ class Pipeline:
             result.covers_set = self._fix_covers(kavita_index, suwa_index, result)
         if self.cfg.novels_enabled:
             try:
-                result.novels = NovelMover(self.cfg, self.kavita, self.history, self.notifier, self.sleep).run(result.errors)
+                result.novels = NovelMover(self.cfg, self.kavita, self.history, self.novel_notifier, self.sleep).run(result.errors)
             except Exception as exc:  # novels must never stop the manga run
                 log.exception("Light novel step failed")
                 result.errors.append(f"novels: {exc}")

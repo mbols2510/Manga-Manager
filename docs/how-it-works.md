@@ -26,8 +26,16 @@ Suwayomi downloads/mangas/<source>/<manga>/*.cbz
         (Kavita series name; each chapter marked new, replaced or duplicate)
         │
         ▼
- every unlocked Kavita series → Suwayomi cover → upload + lock
+ every unlocked Kavita series → Suwayomi cover (original file from Suwayomi's thumbnails folder) → upload + lock
+        │
+        ▼
+ light novels (optional): <input>/<Series>/<file>.epub → Kavita novel library folder → scan
+        → own ntfy topic / Discord channel → dashboard history (Novels)
 ```
+
+At the start of a run the aliases are synced: manga of the official category are added with a Kavita source still to be set,
+and manga of `ADULT` / `ADULT_COMPLETE` without an official or uncensored version are added as "No official yet" (still
+processed as normal; titles that already have an official version, and hidden ones, are left out).
 
 ## Matching
 

@@ -98,6 +98,11 @@ class Config:
     # light novels (3.6.0): epub files into their own Kavita libraries; off by default
     novels_enabled: bool = False
     novel_libraries: list[NovelLibrary] = field(default_factory=list)
+    # novel notifications go to their own ntfy topic and Discord channel (empty = no notification)
+    novels_ntfy_url: str = ""
+    novels_ntfy_topic: str = ""
+    novels_ntfy_token: str = ""
+    novels_discord_webhook_url: str = ""
     # libraries
     libraries: list[LibraryConfig] = field(default_factory=list)
     workflow_base: dict = field(default_factory=dict)   # config.yml values the Workflow tab overrides (workflow.py)
@@ -354,6 +359,12 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         aliases={str(k): str(v) for k, v in aliases.items()},
         novels_enabled=_as_bool(novels.get("enabled"), False),
         novel_libraries=novel_libraries,
+        novels_ntfy_url=str(novels.get("ntfy_url", "") or ntfy.get("url", "")).rstrip("/"),
+        novels_ntfy_topic=str(novels.get("ntfy_topic", "") or ""),
+        # the manga token is only sent along when the novels use the same ntfy server
+        novels_ntfy_token=str(novels.get("ntfy_token", "") or
+                              (ntfy.get("token", "") if not novels.get("ntfy_url") else "") or ""),
+        novels_discord_webhook_url=str(novels.get("discord_webhook_url", "") or ""),
         covers_enabled=_as_bool(cov.get("enabled"), True),
         covers_lock=_as_bool(cov.get("lock"), True),
         covers_write_file=_as_bool(cov.get("write_cover_file"), False),

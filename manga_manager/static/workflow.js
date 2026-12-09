@@ -18,14 +18,16 @@
   const DESC = {
     schedule: 'Starts a run on a timer. The next run is planned this long after the previous one ends.',
     read: 'Loads the Suwayomi library: every manga with its categories and the download queue. The connection is set on the Settings page.',
+    aliases: 'Adds every manga of the official category to the aliases (the Kavita source is still to be set, nothing is moved until then), and every manga of the ADULT / ADULT_COMPLETE categories without an official or uncensored version as “No official yet”. Those are still processed as normal. Titles that already have an official version, and hidden ones, are left out. Manage them on the Aliases page.',
     queue: 'A manga is only moved when its folder has been quiet for a while and Suwayomi has nothing of it queued. Otherwise it waits for the next run.',
     wait: 'Nothing happens to a manga that is still downloading. It is picked up on a later run.',
     match: 'Finds the Kavita series for a manga: through its alias first, then by name. Manga with an alias that has no Kavita source yet are skipped.',
     route: 'The Suwayomi category decides the Kavita library and the folder. A category matches by prefix, so “Regular” also matches “Regular - Weekly”. The first library that matches wins.',
     move: 'Moves the finished chapters into the library folder of the series. This step is fixed so files always end up where Kavita expects them.',
     scan: 'Asks Kavita to import what was moved. Scans wait for each other.',
-    covers: 'Gives every Kavita series its Suwayomi cover.',
+    covers: 'Gives every Kavita series its Suwayomi cover. The original file is read straight from Suwayomi’s thumbnails folder, with no conversion and no copy.',
     notify: 'One ntfy message and Discord card per manga. The texts are set on the Settings page.',
+    novels: 'Light novels (work in progress, off by default). Epub files that another app drops as <input>/<Series>/<file>.epub are moved into the Fanfiction, +18 Fanfiction or Light novels library, Kavita is scanned, and the update shows on the dashboard under Novels. Novels have no aliases and no Suwayomi cover. Their notifications use their own ntfy topic and Discord channel, with the library name instead of “Manga”. Set in the novels section of config.yml.',
   };
   const VARS = {
     after_move: '<code>{title}</code> <code>{category}</code> <code>{chapters}</code> <code>{count}</code> <code>{new}</code> <code>{destination}</code>',
@@ -52,10 +54,10 @@
   // ---------------------------------------------------------------- layout
   function layout() {
     pos = {};
-    ['schedule', 'read', 'queue', 'match', 'route'].forEach((id, i) => { pos[id] = { x: M + i * PX, y: M }; });
+    ['schedule', 'read', 'aliases', 'queue', 'match', 'route'].forEach((id, i) => { pos[id] = { x: M + i * PX, y: M }; });
     pos.wait = { x: M + 3 * PX, y: M + PY };
     const libs = data.nodes.filter((n) => n.lane === 'libs');
-    libs.forEach((n, i) => { pos[n.id] = { x: M + 5 * PX, y: M + i * PY }; });
+    libs.forEach((n, i) => { pos[n.id] = { x: M + 6 * PX, y: M + i * PY }; });
     const by = M + Math.max(libs.length, 2) * PY;
     data.nodes.filter((n) => n.lane === 'bottom').forEach((n, i) => { pos[n.id] = { x: M + i * PX, y: by }; });
     pos._gutter = by - 34;

@@ -224,6 +224,15 @@ $("#alias-rows").addEventListener("click", async (e) => {
   if (act === "cancel") { aliasState.pending = null; aliasRender(); aliasNote(""); return; }
   if (act === "edit") {
     // Changing a config.yml alias adds one here that replaces it; config.yml itself is never edited.
+    if (a.watch) {
+      // "No official yet": this manga is the regular version, so it goes in the Kavita field. The official
+      // version's Suwayomi title is what the person fills in. Saving replaces the watch entry.
+      aliasState.editing = a.suwayomi_title;
+      $("#alias-suwa").value = ""; $("#alias-kav").value = a.suwayomi_title; $("#alias-rank").value = "0";   // picking the official title sets the source type
+      $("#alias-save").textContent = "Save"; $("#alias-cancel").hidden = false;
+      aliasNote(`Pick the official Suwayomi title for “${a.suwayomi_title}”. The regular one is already filled in as the Kavita series.`);
+      aliasForm.scrollIntoView({ block: "start", behavior: "smooth" }); $("#alias-suwa").focus({ preventScroll: true }); return;
+    }
     aliasState.editing = a.source === "dashboard" ? a.suwayomi_title : null;
     $("#alias-suwa").value = a.suwayomi_title; $("#alias-kav").value = a.kavita_name; $("#alias-rank").value = String(a.rank || 0);
     $("#alias-save").textContent = "Save"; $("#alias-cancel").hidden = false;

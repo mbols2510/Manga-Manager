@@ -40,6 +40,7 @@ def build_graph(cfg, steps: list[dict], last_run: dict | None, sched: dict | Non
         node("schedule", "Schedule Trigger", "trigger", f"every {cfg.interval_minutes} min"
              + (f", next {sched['next_run'][11:16]} UTC" if sched and sched.get("next_run") else "")),
         node("read", "Read Suwayomi library", "source", "manga, categories, queue"),
+        node("aliases", "Sync aliases", "logic", "official + no official yet"),
         node("queue", "Queue & settle check", "logic", f"quiet for {cfg.settle_seconds}s"),
         node("wait", "Wait for next run", "noop", "still downloading", lane="wait"),
         node("match", "Match Kavita series", "logic", "aliases + name match"),
@@ -58,17 +59,20 @@ def build_graph(cfg, steps: list[dict], last_run: dict | None, sched: dict | Non
               node("move", "Move files", "action", cfg.dry_run and "DRY RUN" or "into the library folder", lane="bottom"),
               *extra("after_move"),
               node("scan", "Scan Kavita", "http", "bulk scan" if cfg.scan_bulk_enabled else "series scans", lane="bottom"),
-              node("covers", "Sync covers", "action", "on" if cfg.covers_enabled else "off", lane="bottom"),
+              node("covers", "Sync covers", "action", "from Suwayomi thumbnails" if cfg.covers_enabled else "off", lane="bottom"),
               node("notify", "Notify", "notify", ", ".join(n for n, on in (("ntfy", cfg.ntfy_enabled),
                                                                           ("Discord", cfg.discord_enabled)) if on) or "off",
                    lane="bottom"),
+              node("novels", "File novels", "action",
+                   f"{len(cfg.novel_libraries)} librar{'y' if len(cfg.novel_libraries) == 1 else 'ies'}, own notifications"
+                   if cfg.novels_enabled else "off (work in progress)", lane="bottom"),
               *extra("after_run")]
     for n in bottom:
         if n["id"] == "move" and run_note:
             n["badge"] = run_note
 
     ids = [n["id"] for n in bottom]
-    top = ["schedule", "read", "queue", "match", "route"]
+    top = ["schedule", "read", "aliases", "queue", "match", "route"]
     edges = [{"from": a, "to": b} for a, b in zip(top, top[1:])]
     edges.append({"from": "queue", "to": "wait", "label": "busy"})
     edges += [{"from": "route", "to": lib["id"]} for lib in libs]

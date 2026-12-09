@@ -44,21 +44,23 @@ def chapter_ranges(chapters: list[str]) -> str:
 
 
 def build_embed(*, title: str, is_new: bool, category: str, chapters: list[str], replaced: list[str],
-                duplicates: list[str], dashboard_url: str = "", cover_url: str = "",
+                duplicates: list[str], dashboard_url: str = "", cover_url: str = "", media: str = "manga",
                 icons: dict[str, str] | None = None, when: datetime | None = None) -> dict:
     icons = {**FALLBACK_ICONS, **{k: v for k, v in (icons or {}).items() if v}}
     replaced_set, duplicate_set = set(replaced), set(duplicates) - set(replaced)
     groups: dict[str, list[str]] = {"new": [], "replaced": [], "duplicate": []}
     for c in chapters:
         groups["replaced" if c in replaced_set else "duplicate" if c in duplicate_set else "new"].append(c)
-    rows = [f"{icons[k]} **{LABELS[k]}** · Ch. {chapter_ranges(v)}" for k, v in groups.items() if v]
-    mature = category in MATURE
+    novel = media == "novel"
+    rows = [f"{icons[k]} **{LABELS[k]}** · {', '.join(v) if novel else 'Ch. ' + chapter_ranges(v)}"
+            for k, v in groups.items() if v]
+    mature = category in MATURE or (novel and "18" in category)
     color = GOLD if is_new else RED if mature else GREEN
     stamp = (when or datetime.now()).strftime("%d %b %H:%M")
-    head = f"{'NEW SERIES · ' if is_new else ''}{category.upper() or 'MANGA'}{' · 18+' if mature else ''} · {stamp}"
+    head = f"{'NEW SERIES · ' if is_new else ''}{category.upper() or ('NOVEL' if novel else 'MANGA')}{' · 18+' if mature and "18" not in category else ''} · {stamp}"
     name = f"[{title}]({dashboard_url})" if dashboard_url else title
     embed = {"color": color, "author": {"name": head}, "description": f"## {name}\n" + "\n".join(rows),
-             "footer": {"text": "Manga updates"}}
+             "footer": {"text": f"{category or 'Novel'} updates" if novel else "Manga updates"}}
     if cover_url:
         embed["thumbnail"] = {"url": cover_url}
     return embed
@@ -67,7 +69,7 @@ def build_embed(*, title: str, is_new: bool, category: str, chapters: list[str],
 class DiscordNotifier:
     def __init__(self, webhook_url: str, *, dashboard_url: str = "", enabled: bool = True, dry_run: bool = False,
                  emoji_new: str = "", emoji_replaced: str = "", emoji_duplicate: str = "",
-                 thumb_path: Callable[[int], str] | None = None, delay: float = 1.0,
+                 thumb_path: Callable[[int], str] | None = None, delay: float = 1.0, media: str = "manga",
                  sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic):
         self.webhook_url = webhook_url.strip()
         self.dashboard_url = dashboard_url.rstrip("/")
@@ -76,6 +78,7 @@ class DiscordNotifier:
         self.icons = {"new": emoji_new.strip(), "replaced": emoji_replaced.strip(), "duplicate": emoji_duplicate.strip()}
         self.thumb_path = thumb_path or (lambda manga_id: f"thumb/{manga_id}.png")
         self.delay = delay
+        self.media = media
         self._sleep, self._clock = sleep, clock
         self._last_sent: float | None = None
 
@@ -96,14 +99,14 @@ class DiscordNotifier:
         cover = (f"{self.dashboard_url}/{self.thumb_path(suwayomi_id)}"
                  if self.dashboard_url and suwayomi_id is not None else "")
         embed = build_embed(title=title, is_new=is_new, category=category, chapters=chapters, replaced=replaced,
-                            duplicates=duplicates, dashboard_url=self.dashboard_url, cover_url=cover, icons=self.icons)
+                            duplicates=duplicates, dashboard_url=self.dashboard_url, cover_url=cover, media=self.media, icons=self.icons)
         if self.dry_run:
             log.info("[dry-run] would notify Discord: %s (%s, new=%s, %d chapter(s))", title, category, is_new, len(chapters))
             return True
         self._pace()
         try:
             for attempt in (1, 2):
-                resp = requests.post(self.webhook_url, json={"username": "Manga updates", "embeds": [embed]}, timeout=20)
+                resp = requests.post(self.webhook_url, json={"username": "Novel updates" if self.media == "novel" else "Manga updates", "embeds": [embed]}, timeout=20)
                 if resp.status_code == 429 and attempt == 1:       # rate limited: wait as told, once
                     try:
                         wait = float(resp.json().get("retry_after", 1))
