@@ -80,10 +80,11 @@ def build(cfg: Config, db: Database):
     history = History(db)
     load_dashboard_aliases(cfg, history)   # #12: aliases added on the dashboard
     covers = CoverStore(cfg.suwayomi_thumbnails, suwayomi, cfg.dry_run)
-    thumb_path = None
+    thumb_path = kcover_path = None
     if cfg.auth_enabled:
         from .auth import ThumbSigner, load_secret_key
-        thumb_path = ThumbSigner(load_secret_key(cfg)).path
+        _signer = ThumbSigner(load_secret_key(cfg))
+        thumb_path, kcover_path = _signer.path, _signer.kpath
     notifier = Notifier(cfg.ntfy_url, cfg.ntfy_topic, cfg.ntfy_template, cfg.ntfy_token, cfg.ntfy_delay_seconds,
                         dashboard_url=cfg.web_public_url, attach_icon=cfg.ntfy_attach_icon,
                         enabled=cfg.ntfy_enabled, dry_run=cfg.dry_run, attach_cover=cfg.ntfy_attach_cover,
@@ -96,10 +97,12 @@ def build(cfg: Config, db: Database):
     # Novels: own ntfy topic and Discord channel, wording with the library name instead of "Manga"
     novel_notifier = NotifierGroup(
         Notifier(cfg.novels_ntfy_url, cfg.novels_ntfy_topic, "", cfg.novels_ntfy_token, cfg.ntfy_delay_seconds,
-                 dashboard_url=cfg.web_public_url, attach_icon=False, enabled=cfg.ntfy_enabled and bool(cfg.novels_ntfy_topic),
-                 dry_run=cfg.dry_run, attach_cover=False, chapter_status=cfg.ntfy_chapter_status, media="novel"),
+                 dashboard_url=cfg.web_public_url, attach_icon=cfg.ntfy_attach_icon,
+                 enabled=cfg.ntfy_enabled and bool(cfg.novels_ntfy_topic), dry_run=cfg.dry_run,
+                 attach_cover=cfg.ntfy_attach_cover, chapter_status=cfg.ntfy_chapter_status, media="novel",
+                 thumb_path=kcover_path or (lambda sid: f"kcover/{sid}.png")),   # the cover is Kavita's, from the epub
         DiscordNotifier(cfg.novels_discord_webhook_url, dashboard_url=cfg.web_public_url, enabled=cfg.discord_enabled,
-                        dry_run=cfg.dry_run, emoji_new=cfg.discord_emoji_new, emoji_replaced=cfg.discord_emoji_replaced,
+                        dry_run=cfg.dry_run, thumb_path=kcover_path or (lambda sid: f"kcover/{sid}.png"), emoji_new=cfg.discord_emoji_new, emoji_replaced=cfg.discord_emoji_replaced,
                         emoji_duplicate=cfg.discord_emoji_duplicate, media="novel"))
 
     def make_pipeline() -> Pipeline:
@@ -341,7 +344,8 @@ def serve(cfg: Config, db: Database, settings: Settings) -> int:
         log.info("Dashboard listening on http://%s:%d", cfg.web_host, cfg.web_port)
         flask_app = create_app(cfg, history, covers, scheduler, titles=title_lists(cfg, suwayomi, kavita, history),
                                reprocess=lambda title, apply: make_pipeline().reprocess_alias(title, apply),
-                               ctx=ctx, preview=lambda title: make_pipeline().preview_preferred(title))
+                               ctx=ctx, preview=lambda title: make_pipeline().preview_preferred(title),
+                               kavita_cover=kavita.series_cover)
         scheduler.start()
         ctx.jobs.start()
         waitress_serve(flask_app, host=cfg.web_host, port=cfg.web_port, threads=8, ident="manga-manager")

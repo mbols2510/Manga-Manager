@@ -61,6 +61,8 @@
     const by = M + Math.max(libs.length, 2) * PY;
     data.nodes.filter((n) => n.lane === 'bottom').forEach((n, i) => { pos[n.id] = { x: M + i * PX, y: by }; });
     pos._gutter = by - 34;
+    // novel libraries: a column to the right of "File novels", below the bottom row
+    data.nodes.filter((n) => n.lane === 'novel').forEach((n, i) => { pos[n.id] = { x: pos.novels.x + PX, y: by + (i + 1) * PY }; });
   }
   const out = (n) => ({ x: pos[n].x + T, y: pos[n].y + T / 2 });
   const inn = (n) => ({ x: pos[n].x, y: pos[n].y + T / 2 });
@@ -191,7 +193,7 @@
     else {
       const n = data.nodes.find((x) => x.id === sel.id);
       if (!n) { sel = null; panel.hidden = true; return; }
-      h = n.step ? stepPanel(n, off) : n.library ? libPanel(n, off) : corePanel(n, off);
+      h = n.step ? stepPanel(n, off) : n.library ? libPanel(n, off) : n.novel_library ? novelLibPanel(n) : corePanel(n, off);
     }
     panel.innerHTML = h; panel.hidden = false;
   }
@@ -208,6 +210,12 @@
     if (n.id === 'route') extra = `<hr><h2>Add a library</h2>${libForm({}, off)}${off ? '' : '<div class="acts"><button class="btn sig" type="button" data-p="addlib">Add library</button></div>'}`;
     return `${head(n.label, n.kind)}<p>${esc(DESC[n.id] || '')}</p>${read_}${fields}
       ${fields && !off ? '<div class="acts"><button class="btn sig" type="button" data-p="save">Save</button></div>' : ''}${extra}<p class="err" id="wf-err" role="alert"></p>`;
+  }
+  function novelLibPanel(n) {
+    const l = n.novel_library, row = (k, v) => `<div class="field"><label>${esc(k)}</label><input type="text" value="${esc(v)}" disabled></div>`;
+    return `${head(n.label, 'novel library')}<p>Epub files dropped as <code>&lt;input&gt;/&lt;Series&gt;/&lt;file&gt;.epub</code> are moved into this library folder and Kavita is scanned.${l.enabled ? '' : ' Light novels are turned off (novels.enabled in config.yml).'}</p>
+      ${row('Input folder', l.input)}${row('Library folder', l.path)}${row('Kavita library id', l.kavita_library_id)}
+      <p class="hint">Set in the novels section of config.yml.</p>`;
   }
   function libPanel(n, off) {
     return `${head(n.label, 'library')}<p>Manga whose Suwayomi category starts with this go to this Kavita library and folder.</p>${libForm(n.library, off)}

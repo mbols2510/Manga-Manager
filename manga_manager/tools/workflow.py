@@ -71,6 +71,11 @@ def build_graph(cfg, steps: list[dict], last_run: dict | None, sched: dict | Non
         if n["id"] == "move" and run_note:
             n["badge"] = run_note
 
+    # The novel libraries (config.yml, read only here): the "File novels" step fans out to each one
+    nlibs = [node(f"nlib:{i}", lib.label, "library", f"{lib.input_dir} → {lib.path}", lane="novel", novel_library={
+        "label": lib.label, "input": str(lib.input_dir), "path": str(lib.path), "kavita_library_id": lib.kavita_library_id,
+        "enabled": cfg.novels_enabled}) for i, lib in enumerate(cfg.novel_libraries)]
+
     ids = [n["id"] for n in bottom]
     top = ["schedule", "read", "aliases", "queue", "match", "route"]
     edges = [{"from": a, "to": b} for a, b in zip(top, top[1:])]
@@ -78,10 +83,11 @@ def build_graph(cfg, steps: list[dict], last_run: dict | None, sched: dict | Non
     edges += [{"from": "route", "to": lib["id"]} for lib in libs]
     edges += [{"from": lib["id"], "to": ids[0]} for lib in libs]
     edges += [{"from": a, "to": b} for a, b in zip(ids, ids[1:])]
+    edges += [{"from": "novels", "to": lib["id"]} for lib in nlibs]
     # "+" buttons: an extra step goes right after this node, at that anchor
     adds = [{"anchor": "before_move", "after": libs[-1]["id"] if libs else "route"},
             {"anchor": "after_move", "after": "move"}, {"anchor": "after_run", "after": ids[-1]}]
-    return {"nodes": nodes + libs + bottom, "edges": edges, "adds": adds}
+    return {"nodes": nodes + libs + bottom + nlibs, "edges": edges, "adds": adds}
 
 
 def init(ctx) -> Blueprint:
