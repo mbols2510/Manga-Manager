@@ -14,7 +14,7 @@ class Notifier:
     def __init__(self, url: str, topic: str, template: str = "", token: str = "", delay: float = 10,
                  dashboard_url: str = "", attach_icon: bool = True, enabled: bool = True, dry_run: bool = False,
                  attach_cover: bool = True, chapter_status: bool = True,
-                 thumb_path: Callable[[int], str] | None = None,
+                 thumb_path: Callable[[int], str] | None = None, media: str = "manga",
                  sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic):
         self.url = url.rstrip("/")
         self.topic = topic
@@ -27,6 +27,9 @@ class Notifier:
         self.dry_run = dry_run
         self.attach_cover = attach_cover
         self.chapter_status = chapter_status
+        self.media = media           # "novel": own wording, never the MangaUpdates template
+        if media == "novel":
+            self.template = ""
         # Relative cover link; signed when the dashboard has a login (see auth.ThumbSigner).
         self.thumb_path = thumb_path or (lambda manga_id: f"thumb/{manga_id}.png")
         self._sleep = sleep
@@ -54,7 +57,7 @@ class Notifier:
             if self.chapter_status:
                 status = (" (Replaced)" if c in replaced_set else
                           " (Duplicate)" if c in duplicate_set else " (New)")
-            lines.append(f"\u25CF Chapter: {c}{status}\n")
+            lines.append(f"\u25CF {c}{status}\n" if self.media == "novel" else f"\u25CF Chapter: {c}{status}\n")
         return "".join(lines)
 
     def send(self, *, title: str, is_new: bool, category: str, chapters: list[str],
@@ -93,8 +96,9 @@ class Notifier:
         else:
             # ntfy never applies a template to a message with an attachment (it takes the body
             # as plain text), so the text is built here, identical to MangaUpdates.yml.
-            msg_title, message = render_message(is_new=is_new, category=category, title=title,
-                                                chapter_text=chapter_text)
+            msg_title, message = (render_novel_message(is_new=is_new, category=category, title=title,
+                                                       chapter_text=chapter_text) if self.media == "novel" else
+                                  render_message(is_new=is_new, category=category, title=title, chapter_text=chapter_text))
             payload = {"topic": self.topic, "title": msg_title, "message": message}
             if click:
                 payload["click"] = click
@@ -172,3 +176,15 @@ def render_message(*, is_new: bool, category: str, title: str, chapter_text: str
     if chapter_text:
         message += "\n\nCHAPTERS:\n" + chapter_text
     return _TITLES[(new, cat)], message.strip()
+
+
+def render_novel_message(*, is_new: bool, category: str, title: str, chapter_text: str) -> tuple[str, str]:
+    """Same layout as the manga text, with the library name (Fanfiction, +18 Fanfiction, Light novels) instead of "Manga"."""
+    mature = "18" in category
+    icon = "\U0001F51E" if mature else "\U0001F389" if not is_new else "\U0001F4DA"
+    label = category or "Novel"
+    head = f"{icon} New {label} Added {icon}" if is_new else f"{icon} {label} Updated {icon}"
+    line = (f'{icon} The New {label}: "{title}" Has Been Added {icon}' if is_new
+            else f'{icon} The {label}: "{title}" Has Been Updated {icon}')
+    message = line + ("\n\nBOOKS:\n" + chapter_text if chapter_text else "")
+    return head, message.strip()

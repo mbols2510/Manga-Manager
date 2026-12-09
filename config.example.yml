@@ -66,6 +66,12 @@ libraries:
 # Input layout: <input>/<Series>/<file>.epub. A folder is moved once nothing in it changed for paths.settle_seconds.
 novels:
   enabled: false
+  # Novel notifications go to their own ntfy topic and Discord channel; leave empty for none. They read like the
+  # manga ones, with the library name (Fanfiction, +18 Fanfiction, ...) instead of "Manga".
+  ntfy_url: ""                 # default: the ntfy url above (the ntfy token is only sent to that same server)
+  ntfy_topic: ""
+  ntfy_token: ""
+  discord_webhook_url: ""
   libraries:
     - {label: Light novels,    input: /novels/light-novels,    kavita_library_id: 4, path: /manga/Light novels}
     - {label: Fanfiction,      input: /novels/fanfiction,      kavita_library_id: 5, path: /manga/Fanfiction}

@@ -124,3 +124,31 @@ def test_dashboard_filters_novels_from_manga_and_lists_novel_libraries(env):
     assert 'data-media="novel"' in html and 'data-lib="Fanfiction"' in html
     cfg.novels_enabled = False
     assert 'data-media="novel"' not in create_app(cfg, history, CoverStore(cfg.suwayomi_thumbnails, None), None).test_client().get("/").data.decode()
+
+
+def test_novel_notification_text_uses_the_library_name():
+    from manga_manager.notifier import Notifier, render_novel_message
+    t, m = render_novel_message(is_new=True, category="Fanfiction", title="AMP", chapter_text="● AMP (New)\n")
+    assert "New Fanfiction Added" in t and '"AMP"' in m and "Manga" not in t + m and "BOOKS:" in m
+    t, _ = render_novel_message(is_new=False, category="+18 Fanfiction", title="AMP", chapter_text="")
+    assert t == "\U0001F51E +18 Fanfiction Updated \U0001F51E"
+    n = Notifier("http://x", "T", template="MangaUpdates", media="novel")
+    assert n.template == "" and n.chapter_text(["Vol 1"]) == "● Vol 1 (New)\n"
+
+
+def test_novel_discord_card_has_no_manga_wording():
+    from manga_manager.discord import build_embed, GOLD
+    e = build_embed(title="AMP", is_new=True, category="+18 Fanfiction", chapters=["AMP"], replaced=[], duplicates=[], media="novel")
+    assert e["color"] == GOLD and e["footer"]["text"] == "+18 Fanfiction updates"
+    assert "Ch." not in e["description"] and "MANGA" not in e["author"]["name"] and "+18 FANFICTION" in e["author"]["name"]
+
+
+def test_novel_notification_settings(tmp_path):
+    path = tmp_path / "c.yml"
+    base = "libraries: [{category: R, kavita_library_id: 1, path: /m}]\nntfy:\n  url: http://a\n  token: tok\n"
+    path.write_text(base + "novels:\n  ntfy_topic: Nov\n  discord_webhook_url: http://hook\n", encoding="utf-8")
+    cfg = load_config(path)
+    assert (cfg.novels_ntfy_url, cfg.novels_ntfy_topic, cfg.novels_ntfy_token, cfg.novels_discord_webhook_url) == ("http://a", "Nov", "tok", "http://hook")
+    path.write_text(base + "novels:\n  ntfy_url: https://other\n  ntfy_topic: Nov\n", encoding="utf-8")
+    cfg = load_config(path)
+    assert cfg.novels_ntfy_url == "https://other" and cfg.novels_ntfy_token == ""     # the manga token stays with its server

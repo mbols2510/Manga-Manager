@@ -93,9 +93,17 @@ def build(cfg: Config, db: Database):
                               emoji_new=cfg.discord_emoji_new, emoji_replaced=cfg.discord_emoji_replaced,
                               emoji_duplicate=cfg.discord_emoji_duplicate)
     notifier = NotifierGroup(notifier, discord)
+    # Novels: own ntfy topic and Discord channel, wording with the library name instead of "Manga"
+    novel_notifier = NotifierGroup(
+        Notifier(cfg.novels_ntfy_url, cfg.novels_ntfy_topic, "", cfg.novels_ntfy_token, cfg.ntfy_delay_seconds,
+                 dashboard_url=cfg.web_public_url, attach_icon=False, enabled=cfg.ntfy_enabled and bool(cfg.novels_ntfy_topic),
+                 dry_run=cfg.dry_run, attach_cover=False, chapter_status=cfg.ntfy_chapter_status, media="novel"),
+        DiscordNotifier(cfg.novels_discord_webhook_url, dashboard_url=cfg.web_public_url, enabled=cfg.discord_enabled,
+                        dry_run=cfg.dry_run, emoji_new=cfg.discord_emoji_new, emoji_replaced=cfg.discord_emoji_replaced,
+                        emoji_duplicate=cfg.discord_emoji_duplicate, media="novel"))
 
     def make_pipeline() -> Pipeline:
-        return Pipeline(cfg, suwayomi, kavita, covers, history, notifier)
+        return Pipeline(cfg, suwayomi, kavita, covers, history, notifier, novel_notifier=novel_notifier)
 
     return suwayomi, kavita, history, covers, make_pipeline
 

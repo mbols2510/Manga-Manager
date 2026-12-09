@@ -117,7 +117,7 @@ def client(ctx):
 def test_api_returns_the_graph_and_saves_edits(client, ctx):
     g = client.get("/api/workflow").get_json()
     ids = [n["id"] for n in g["nodes"]]
-    assert ids[:6] == ["schedule", "read", "queue", "wait", "match", "route"] and "lib:0" in ids and "move" in ids
+    assert ids[:7] == ["schedule", "read", "aliases", "queue", "wait", "match", "route"] and "lib:0" in ids and "move" in ids
     r = client.put("/api/workflow/settings", json={"values": {"settle_seconds": 45}}).get_json()
     assert next(n for n in r["nodes"] if n["id"] == "queue")["fields"][0]["value"] == 45 and r["overridden"]
     assert ctx.cfg.settle_seconds == 45

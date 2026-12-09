@@ -14,6 +14,10 @@ One self-hosted dashboard for a Suwayomi → Kavita manga setup. It replaces fou
 
 One container, one login, one PostgreSQL database.
 
+**3.6.2:** light novel notifications get their own ntfy topic and Discord channel (with the library name instead of "Manga"),
+"Set official version" fills the Kavita field with the regular title, and the **Workflow** page shows the alias sync and
+the novel step. See [release notes](docs/releases/3.6.2.md).
+
 **3.6.1:** fixes doubles in the *No official yet* list (manga whose official version already has an alias) and lets you hide manga from it. See
 [release notes](docs/releases/3.6.1.md).
 
@@ -135,7 +139,7 @@ example file has *Light novels*, *Fanfiction* and *+18 Fanfiction*). Another app
 `<input>/<Series>/<file>.epub`. Once nothing in a folder changed for `paths.settle_seconds`, the files are moved into
 `<library path>/<Series>/`, Kavita is scanned (a library scan for a new series, a series scan otherwise) and an update
 appears on the dashboard under **Novels** (filter chips *Manga / Novels*). Novels have no aliases and no Suwayomi cover;
-Kavita builds the cover from the epub. Notification texts still say "Manga" for now. Mount the input folders at `/novels`
+Kavita builds the cover from the epub. Novel notifications go to their own ntfy topic and Discord channel (`novels.ntfy_topic`, `novels.discord_webhook_url`), worded with the library name; without them novels send no notification. Mount the input folders at `/novels`
 (`NOVELS_INPUT` in `.env`).
 
 ## Discord cards (optional, next to ntfy)
