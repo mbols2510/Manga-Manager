@@ -114,6 +114,10 @@ class Pipeline:
             self._notify(result.processed)
 
         if self.cfg.covers_enabled:
+            if result.processed and not self.cfg.dry_run:
+                # Kavita's scan keeps generating covers (and saves the series, unlocking it) after the series
+                # shows up; a cover uploaded meanwhile gets overwritten. Wait until the scan is done.
+                progress.wait_for_scans(self.kavita, self.sleep, self.cfg.scan_poll_interval, self.cfg.scan_wait_timeout)
             log.info("Checking covers of the Kavita series")
             result.covers_set = self._fix_covers(kavita_index, suwa_index, result)
         if self.cfg.novels_enabled:
