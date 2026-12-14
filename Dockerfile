@@ -10,7 +10,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PGID=1000 \
     UMASK=022 \
     TZ=Etc/UTC \
-    MANGA_MANAGER_CONFIG=/config/config.yml
+    MANGA_MANAGER_CONFIG=/config/config.yml \
+    MM_DATA_DIR=/data
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tzdata \
@@ -33,4 +34,5 @@ HEALTHCHECK --interval=60s --timeout=5s --start-period=30s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4)" || exit 1
 
 ENTRYPOINT ["/entrypoint.sh"]
-CMD ["serve"]
+# 4.x is the default. `serve-legacy` starts the 3.x code (rollback); see README.
+CMD ["serve-v4"]

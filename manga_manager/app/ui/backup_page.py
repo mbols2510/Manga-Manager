@@ -1,15 +1,21 @@
 """Settings > Backup: download and restore aliases, libraries and settings."""
 from __future__ import annotations
 
+import asyncio
 import json
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
+from ..migrate_v3 import MigrationError, run_import
 from ..services import backup
+from ..services.libraries import legacy_config_path
 from .render import render
 from .session import Session, admin_write, require_admin_session
 
+import logging
+
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/settings", include_in_schema=False)
 
 
@@ -41,4 +47,27 @@ async def import_(request: Request, sess: Session = Depends(admin_write)):
     resp = await render(request, "_backup_result.html", rep=rep, error=error, dry=dry, status_code=422 if error or (rep and rep.errors) else 200)
     if rep and rep.applied:
         resp.headers["HX-Trigger"] = json.dumps({"mm-toast": "Backup imported"})
+    return resp
+
+
+@router.post("/import-v3")
+async def import_v3(request: Request, sess: Session = Depends(admin_write)):
+    """Copy a 3.x installation (same database, `public` schema) into the 4.x tables. Preview first, then import."""
+    form = await request.form()
+    cfg = request.app.state.settings
+    dry = form.get("preview") in ("on", "true", "1")
+    source = (form.get("source_schema") or "public").strip() or "public"
+    rep, error = None, ""
+    try:
+        rep = await asyncio.to_thread(
+            run_import, cfg.database_url, target_schema=cfg.db_schema, source_schema=source,
+            config_path=legacy_config_path(), dry_run=dry, migrate=False)
+    except MigrationError as exc:
+        error = str(exc)
+    except Exception:  # noqa: BLE001 - the page shows a message, the log has the traceback
+        log.exception("3.x import failed")
+        error = "The import failed and nothing was changed. See the container log for details."
+    resp = await render(request, "_v3_result.html", rep=rep, error=error, dry=dry, status_code=422 if error else 200)
+    if rep and rep.done:
+        resp.headers["HX-Trigger"] = json.dumps({"mm-toast": "3.x data imported"})
     return resp

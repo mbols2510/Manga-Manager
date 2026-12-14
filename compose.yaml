@@ -1,7 +1,7 @@
-# Manga Manager: download this file and .env.example, then
+# Manga Manager 4: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
-#   docker compose up -d                       # needs your own PostgreSQL (DATABASE_URL in .env)
-# Dashboard: http://<host>:8080
+#   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL)
+# Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists).
 services:
   manga-manager:
     image: ghcr.io/mbols2510/manga-manager:latest
@@ -9,18 +9,25 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
-    env_file: .env
     environment:
+      DATABASE_URL: ${DATABASE_URL}               # postgresql://user:password@host:5432/database
+      MM_DB_SCHEMA: ${MM_DB_SCHEMA:-mm4}          # 4.x tables live here; 3.x used "public", so both can share a database
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}         # first admin, created only while there are no users
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      KAVITA_URL: ${KAVITA_URL:-}
+      KAVITA_API_KEY: ${KAVITA_API_KEY:-}
+      SUWAYOMI_URL: ${SUWAYOMI_URL:-}
+      SUWAYOMI_USERNAME: ${SUWAYOMI_USERNAME:-}
+      SUWAYOMI_PASSWORD: ${SUWAYOMI_PASSWORD:-}
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
       UMASK: "002"
       TZ: ${TZ:-Europe/Brussels}
-      DC_MANGA_ROOT: /manga                       # container path; MANGA_ROOT below is a host path
     ports:
       - "${WEB_PORT:-8080}:8080"
     volumes:
-      - ./config:/config                         # config.yml (library mapping), cover frames
-      - ./data:/data                             # logs, CBZ scratch space
-      - ${SUWAYOMI_DOWNLOADS:-./suwayomi-downloads}:/suwayomi/downloads   # Suwayomi download folder
-      - ${MANGA_ROOT:-./manga}:/manga
-      - ${NOVELS_INPUT:-./novels}:/novels         # optional: epub input folders for the light novel libraries            # Kavita library folders (Regular / Adult / Hentai)
+      - ./data:/data                                                    # trash, run state, logs
+      - ./config:/config                                                # optional config.yml, only read by the 3.x import
+      - ${SUWAYOMI_DOWNLOADS:-./suwayomi-downloads}:/suwayomi/downloads  # Suwayomi's download folder
+      - ${MANGA_ROOT:-./manga}:/manga                                   # Kavita library folders (same filesystem as the downloads)
+      # - ${NOVELS_INPUT:-./novels}:/novels                             # optional: novel / fanfic intake folders
