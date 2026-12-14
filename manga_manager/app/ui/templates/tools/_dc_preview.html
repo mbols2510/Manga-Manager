@@ -2,17 +2,29 @@
   <button class="btn sm ghost icon" type="button" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <div class="tl-sum"><span><b>{{ plan.chapterCount }}</b>chapters</span><span><b>{{ plan.seriesCount }}</b>series</span><span><b>{{ plan.fileCount }}</b>files to trash</span><span><b>{{ size(plan.bytes) }}</b>freed after {{ plan.trashRetentionDays or "∞" }} days</span></div>
 <p class="lead" style="margin-bottom:12px">The official file is kept, else the newest. Pick another file per chapter if you disagree. Nothing is deleted for good yet: files wait in the trash.</p>
-{% if plan.chapterCount %}
-<form hx-post="/tools/doubles/bulk/apply" hx-target="#bulk-body" hx-swap="innerHTML">
+{% macro skipped_list() %}{% if plan.skipped %}<section class="dc-skipped" aria-label="Chapters not processed">
+  <h3>{{ plan.skipped|length }} chapter{{ "s" if plan.skipped|length != 1 }} not processed</h3>
+  <p class="mapto">{% if plan.minPagePct %}A file to keep needs at least {{ plan.minPagePct }}% of the size and pages of another copy (Settings, Preferred sources, Minimum page share).{% else %}The page-share check is off (Minimum page share is 0).{% endif %}
+    Empty, missing, shared and out-of-folder files are never processed.</p>
+  <ul class="dc-skip-list">{% for s in plan.skipped %}<li>
+    <div><b>{{ s.seriesName }}</b> · {{ s.chapterLabel }}<span class="pill{% if s.overridable %} mid{% else %} bad{% endif %}">{{ s.code }}</span></div>
+    <div class="mapto">{{ s.reason }}</div>
+    {% if s.overridable %}<label class="dc-force"><input type="checkbox" name="force:{{ s.seriesId }}:{{ s.chapterId }}" value="1" form="dc-apply">
+      Process anyway, keeping
+      <select name="forcekeep:{{ s.seriesId }}:{{ s.chapterId }}" form="dc-apply" aria-label="File to keep for {{ s.seriesName }} {{ s.chapterLabel }}">
+        {% for f in s.files %}<option value="{{ f.id }}">{{ f.name }} ({{ size(f.bytes) }}{% if f.pages %}, {{ f.pages }} p{% endif %})</option>{% endfor %}</select>
+      <span class="mapto">The other files go to the trash (restorable). I checked that this is the better copy.</span></label>{% endif %}
+    </li>{% endfor %}</ul></section>{% endif %}{% endmacro %}
+{% if plan.chapterCount or plan.overridable %}
+<form id="dc-apply" hx-post="/tools/doubles/bulk/apply" hx-target="#bulk-body" hx-swap="innerHTML" hx-confirm="Move the files that are not kept to the trash? Chapters marked Process anyway skip the page-share safety check.">
   <input type="hidden" name="token" value="{{ token }}">
-  <div class="tl-scroll"><table class="tl"><thead><tr><th>Chapter</th><th>Keep</th></tr></thead><tbody>
+  {% if plan.chapterCount %}<div class="tl-scroll"><table class="tl"><thead><tr><th>Chapter</th><th>Keep</th></tr></thead><tbody>
     {% for p in plan.chapters %}<tr><td>{{ p.seriesName }}<div class="mapto">{{ p.chapterLabel }}</div></td>
       <td><select name="keep:{{ p.seriesId }}:{{ p.chapterId }}" aria-label="File to keep for {{ p.seriesName }} {{ p.chapterLabel }}" style="max-width:100%;background:var(--ground);color:var(--ink);border:1px solid var(--rule);border-radius:8px;height:38px">
         {% for f in p.files %}<option value="{{ f.id }}"{% if f.id == p.keep.id %} selected{% endif %}>{{ f.filePath.rsplit("/", 1)[-1] }} ({{ size(f.bytes) }})</option>{% endfor %}</select>
         <div class="mapto">{{ p.reason }}</div></td></tr>{% endfor %}
-  </tbody></table></div>
-  <div class="modal-foot"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn sig" type="submit">Move {{ plan.fileCount }} file{{ "s" if plan.fileCount != 1 }} to the trash</button></div>
+  </tbody></table></div>{% endif %}
+  {{ skipped_list() }}
+  <div class="modal-foot"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn sig" type="submit">Move the selected files to the trash</button></div>
 </form>
-{% else %}<div class="modal-foot"><button class="btn ghost" type="button" data-close>Close</button></div>{% endif %}
-{% if plan.skipped %}<details style="margin-top:14px"><summary class="mapto" style="cursor:pointer">{{ plan.skipped|length }} chapter{{ "s" if plan.skipped|length != 1 }} left for you</summary>
-  <ul class="mapto">{% for s in plan.skipped %}<li>{{ s.seriesName }}: {{ s.reason }}</li>{% endfor %}</ul></details>{% endif %}
+{% else %}{{ skipped_list() }}<div class="modal-foot"><button class="btn ghost" type="button" data-close>Close</button></div>{% endif %}

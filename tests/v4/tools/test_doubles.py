@@ -276,3 +276,33 @@ async def test_digest_without_ntfy_or_findings(env):
     assert (await env.dc.send_digest(force=True))["queued"] is False
     await env.settings.set_many({"notify.ntfy_url": "http://ntfy.test", "dc.notify_always": False})
     assert (await env.dc.send_digest())["queued"] is False         # nothing found, 'always' is off
+
+
+async def test_a_copy_deleted_by_hand_leaves_the_list_even_though_kavita_still_lists_it(env):
+    seed(env)
+    await env.dc.run_scan()
+    c = (await env.dc.load_series())["1"]["chapters"][0]
+    gone = Path(c["files"][0]["filePath"]).name
+    (env.root / "Berserk" / gone).unlink()                 # the user deleted the extra file; Kavita has not rescanned
+    out = await env.dc.run_scan()
+    assert out["stale"] == 1
+    chapters = (await env.dc.load_series())["1"]["chapters"]
+    assert len(chapters) == 1 and c["id"] not in [x["id"] for x in chapters]
+    await env.dc.drain()
+    assert (1, 1) in env.kavita.scans                      # and Kavita was asked to rescan the series
+
+
+async def test_recheck_one_series_drops_deleted_copies_and_rescans(env):
+    seed(env)
+    await env.dc.run_scan()
+    series = await env.dc.load_series()
+    for c in series["1"]["chapters"]:
+        (env.root / "Berserk" / Path(c["files"][0]["filePath"]).name).unlink()
+    out = await env.dc.recheck_series(1, 1)
+    assert out == {"found": False, "missing": 2, "rescanned": True}
+    assert await env.dc.load_series() == {} and (1, 1) in env.kavita.scans
+    # nothing missing: no rescan is requested
+    seed(env)
+    await env.dc.run_scan()
+    env.kavita.scans.clear()
+    assert (await env.dc.recheck_series(1, 1))["rescanned"] is False and env.kavita.scans == []

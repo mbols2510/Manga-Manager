@@ -1,8 +1,10 @@
 {% if not series %}<p class="mapto">This series has no doubles any more.</p>{% else %}
-{% if is_admin and series.chapters %}<div class="row" style="margin-bottom:10px"><button class="btn sm" type="button" hx-post="/tools/doubles/bulk/preview?series_id={{ series_id }}" hx-target="#bulk-body" hx-disabled-elt="this">Process all {{ series.chapters|length }} chapters of this series</button></div>{% endif %}
+{% if is_admin and series.chapters %}<div class="row" style="margin-bottom:10px">
+  <button class="btn sm ghost" type="button" hx-post="/tools/doubles/series/{{ series_id }}/recheck" hx-target="#dc-b-{{ series_id }}" hx-swap="innerHTML" hx-disabled-elt="this" title="Read this series again from Kavita and the disk. A copy you deleted by hand disappears; Kavita is asked to rescan.">Recheck</button><button class="btn sm" type="button" hx-post="/tools/doubles/bulk/preview?series_id={{ series_id }}" hx-target="#bulk-body" hx-swap="innerHTML" hx-disabled-elt="this">Process all {{ series.chapters|length }} chapters of this series</button></div>{% endif %}
 {% for c in series.chapters %}
 <form class="tl-chap" hx-post="/tools/doubles/series/{{ series_id }}/chapters/{{ c.id }}/remediate" hx-target="#dc-b-{{ series_id }}" hx-swap="innerHTML">
   <h4>{{ c.title or ("Chapter " ~ (c.range or c.number or "?")) }}</h4>
+  {% if notes.get(c.id) %}{% set n = notes[c.id] %}<p class="dc-note" role="note"><b>Process all skips this chapter:</b> {{ n.reason }}{% if n.overridable %}. Keeping a file by hand below overrides this.{% endif %}</p>{% endif %}
   <fieldset>{% for f in c.files %}
     <label class="tl-file"><input type="radio" name="keep" value="{{ f.id }}"{% if loop.first %} checked{% endif %}{% if not is_admin %} disabled{% endif %}>
       <span><span class="nm">{{ f.filePath.rsplit("/", 1)[-1] }}</span>

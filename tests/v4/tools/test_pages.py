@@ -308,3 +308,42 @@ async def test_every_nav_link_of_the_tool_pages_is_a_registered_reachable_route(
         nav = re.search(r'<nav class="tl-tabs".*?</nav>', page.text, re.S).group(0)
         for href in re.findall(r'href="([^"]+)"', nav):
             assert (await c.get(href)).status_code == 200, href
+
+
+async def test_doubles_preview_shows_each_refusal_reason_and_process_anyway(tapp, admin):
+    await seed_doubles(tapp)
+    (tapp.root / "newest.cbz").write_bytes(b"x" * 5)            # series 2: the newest copy is 5 of 16 bytes
+    pre = await admin.post("/tools/doubles/bulk/preview", headers=H(admin))
+    text = html.unescape(pre.text)
+    assert "much_smaller" in text and "only 31% of the size" in text and "the minimum is 60%" in text
+    assert "Process anyway" in text and 'name="force:2:21"' in text
+    assert "Minimum page share" in text
+    token = re.search(r'name="token" value="([^"]+)"', text).group(1)
+    r = await admin.post("/tools/doubles/bulk/apply", headers=H(admin),
+                         data={"token": token, "force:2:21": "1", "forcekeep:2:21": "5"})
+    assert r.status_code == 200
+    await tapp.tools.doubles.bulk.task
+    assert (tapp.root / "newest.cbz").exists() and not (tapp.root / "unofficial.cbz").exists()
+    # without the tick the refused chapter stays untouched
+    await seed_doubles(tapp)
+    (tapp.root / "newest.cbz").write_bytes(b"x" * 5)
+    pre = await admin.post("/tools/doubles/bulk/preview", headers=H(admin))
+    token = re.search(r'name="token" value="([^"]+)"', html.unescape(pre.text)).group(1)
+    await admin.post("/tools/doubles/bulk/apply", headers=H(admin), data={"token": token})
+    await tapp.tools.doubles.bulk.task
+    assert (tapp.root / "unofficial.cbz").exists()
+
+
+async def test_series_detail_says_why_process_all_skips_a_chapter_and_recheck_works(tapp, admin):
+    await seed_doubles(tapp)
+    (tapp.root / "newest.cbz").write_bytes(b"x" * 5)
+    body = await admin.get("/tools/doubles/series/2")
+    assert "Process all skips this chapter" in body.text and "Recheck" in body.text
+    tapp.kavita.series[2]["chapters"] = [chapter(21, 2, [
+        {"id": 4, "filePath": "/manga/Regular/unofficial.cbz", "bytes": 16, "pages": 2},
+        {"id": 5, "filePath": "/manga/Regular/newest.cbz", "bytes": 5, "pages": 2}])]
+    (tapp.root / "unofficial.cbz").unlink()                  # deleted by hand; Kavita still lists it
+    r = await admin.post("/tools/doubles/series/2/recheck", headers=H(admin))
+    assert r.status_code == 200 and "no doubles any more" in r.text
+    assert (1, 2) in tapp.kavita.scans
+    assert "1 file deleted from the disk" in json.loads(r.headers["HX-Trigger"])["mm-toast"]["message"]

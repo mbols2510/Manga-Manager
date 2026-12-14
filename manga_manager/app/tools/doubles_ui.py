@@ -1,6 +1,7 @@
 """Doubles tab pages and htmx fragments. Reads are open to every signed-in user, writes are admin-only."""
 from __future__ import annotations
 
+import asyncio
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -31,9 +32,10 @@ def _series_rows(series: dict, names: dict) -> list[dict]:
     return rows
 
 
-async def _status_ctx(request: Request, tries: int = 0) -> dict:
-    """`tries`: extra polls to make after a job was queued, since it may take a moment to actually start."""
-    status = await svc(request).status()
+async def _status_ctx(request: Request, tries: int = 0, count: int | None = None) -> dict:
+    """`tries`: extra polls to make after a job was queued, since it may take a moment to actually start. `count`: the
+    number of flagged series when the caller already has them (spares one more read of the stored scan)."""
+    status = await svc(request).status(count)
     return {"st": status, "busy": status["scanning"] or status["bulk"]["running"], "tries": max(tries, 0),
             "sig": _signature(status)}
 
@@ -45,7 +47,8 @@ def _signature(status: dict) -> str:
 
 async def _list_ctx(request: Request) -> dict:
     tool = svc(request)
-    return {"rows": _series_rows(await tool.load_series(), await tool.library_names()), "oob": False}
+    series, names = await asyncio.gather(tool.load_series(), tool.library_names())
+    return {"rows": _series_rows(series, names), "oob": False, "n_series": len(series)}
 
 
 async def _trash_ctx(request: Request) -> dict:
@@ -56,8 +59,10 @@ async def _trash_ctx(request: Request) -> dict:
 
 @router.get("")
 async def doubles_page(request: Request, _: Session = Depends(require_login)):
-    return await page(request, "tools/doubles.html", "doubles", "Doubles", **await _status_ctx(request),
-                      **await _list_ctx(request), **await _trash_ctx(request))
+    lst = await _list_ctx(request)
+    # the trash list loads by itself right after the page (a fragment), so it never delays the first paint
+    return await page(request, "tools/doubles.html", "doubles", "Doubles",
+                      **await _status_ctx(request, count=lst["n_series"]), **lst, items=None, size=human_size, retention=0)
 
 
 @router.get("/status")
@@ -91,14 +96,37 @@ async def scan(request: Request, _: Session = Depends(admin_write)):
     return resp
 
 
-def _chapter_block_ctx(series: dict | None, series_id: int) -> dict:
-    return {"series": series, "series_id": series_id, "size": human_size}
+async def _chapter_block_ctx(request: Request, series: dict | None, series_id: int) -> dict:
+    """`notes`: chapter id -> why "Process all" would leave that chapter alone (exact reason), read from the disk."""
+    notes = await svc(request).chapter_notes(series) if series else {}
+    return {"series": series, "series_id": series_id, "size": human_size, "notes": notes}
 
 
 @router.get("/series/{series_id}")
 async def series_detail(series_id: int, request: Request, _: Session = Depends(require_login)):
     series = (await svc(request).load_series()).get(str(series_id))
-    return await render(request, "tools/_dc_series.html", **_chapter_block_ctx(series, series_id))
+    return await render(request, "tools/_dc_series.html", **await _chapter_block_ctx(request, series, series_id))
+
+
+@router.post("/series/{series_id}/recheck")
+async def recheck(series_id: int, request: Request, _: Session = Depends(admin_write)):
+    """Re-read this series from Kavita and the disk. A copy deleted by hand is dropped; Kavita is asked to rescan."""
+    tool = svc(request)
+    if tool.scanning or tool.bulk.running:
+        raise HTTPException(409, "A scan or bulk operation is running. Wait for it to finish.")
+    series = (await tool.load_series()).get(str(series_id)) or {}
+    out = await tool.recheck_series(series_id, series.get("libraryId"))
+    series = (await tool.load_series()).get(str(series_id))
+    resp = await render(request, "tools/_dc_series.html", **await _chapter_block_ctx(request, series, series_id))
+    if not out["found"]:
+        text = "No doubles left in this series."
+    else:
+        text = "Rechecked."
+    if out["missing"]:
+        text += f" {out['missing']} file{'s' if out['missing'] != 1 else ''} deleted from the disk "
+        text += "dropped; Kavita is rescanning." if out["rescanned"] else "dropped (Kavita could not be asked to rescan)."
+    resp.headers.update(toast(text, "info", **{"dc-changed": True}))
+    return resp
 
 
 @router.post("/series/{series_id}/chapters/{chapter_id}/remediate")
@@ -119,7 +147,7 @@ async def remediate(series_id: int, chapter_id: int, request: Request, sess: Ses
         tool.spawn(tool.after_fix(series_id, res["libraryId"],
                                   [{"chapterId": chapter_id, "expectedPages": res["expectedPages"]}]))
     series = (await tool.load_series()).get(str(series_id))
-    resp = await render(request, "tools/_dc_series.html", **_chapter_block_ctx(series, series_id))
+    resp = await render(request, "tools/_dc_series.html", **await _chapter_block_ctx(request, series, series_id))
     n = len(res["moved"])
     resp.headers.update(toast(f"{n} file{'s' if n != 1 else ''} moved to the trash.", "info",
                               **{"dc-changed": True}))
@@ -160,8 +188,14 @@ async def bulk_apply(request: Request, sess: Session = Depends(admin_write)):
         raise HTTPException(400, "Invalid preview. Open a new preview.") from None
     if data.get("u") != sess.user.id:
         raise HTTPException(403, "This preview belongs to another session.")
-    selections = []
+    selections, force = [], {}
     for name, value in form.multi_items():
+        if name.startswith("force:"):          # "Process anyway", ticked per chapter; the file to keep is forcekeep:
+            try:
+                _, sid, cid = name.split(":")
+                force[(int(sid), int(cid))] = int(form.get(f"forcekeep:{sid}:{cid}", ""))
+            except ValueError:
+                raise HTTPException(400, "Choose the file to keep for every chapter marked Process anyway") from None
         if name.startswith("keep:"):
             _, sid, cid = name.split(":")
             try:
@@ -170,7 +204,7 @@ async def bulk_apply(request: Request, sess: Session = Depends(admin_write)):
                 raise HTTPException(400, "Invalid chapter choice") from None
     try:
         await tool.bulk.start(data.get("fp"), selections if selections else None, actor=sess.user.username,
-                              series_id=data.get("sid"))
+                              series_id=data.get("sid"), force=force or None)
     except Busy as exc:
         raise HTTPException(409, str(exc)) from None
     except ValueError as exc:

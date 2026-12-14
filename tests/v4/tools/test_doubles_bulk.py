@@ -223,9 +223,9 @@ async def test_refusals_empty_small_and_short_copies(env):
     assert [p["chapterId"] for p in preview["chapters"]] == [11]
     assert any(s["chapterId"] == 21 and "empty" in s["reason"] for s in preview["skipped"])
     await rewrite("newest.cbz", b"x" * 4)                  # 4 bytes against 16: truncated
-    assert "smaller" in {s["chapterId"]: s["reason"] for s in (await env.dc.bulk.preview())["skipped"]}[21]
+    assert {s["chapterId"]: s["code"] for s in (await env.dc.bulk.preview())["skipped"]}[21] == "much_smaller"
     await rewrite("newest.cbz", b"chapter contents", pages=1)     # same size, fewer pages than the other copy
-    assert "fewer pages" in {s["chapterId"]: s["reason"] for s in (await env.dc.bulk.preview())["skipped"]}[21]
+    assert {s["chapterId"]: s["code"] for s in (await env.dc.bulk.preview())["skipped"]}[21] == "fewer_pages"
     await rewrite("official-new.cbz", b"x" * 4, pages=1)   # a small official copy is still trusted
     plan = {p["chapterId"]: p for p in (await env.dc.bulk.preview())["chapters"]}
     assert plan[11]["keep"]["id"] == 2
@@ -248,3 +248,54 @@ async def test_reconcile_remarks_read_when_the_page_count_changed(env):
     env.kavita.series[1]["chapters"][0].update(id=11, pages=3, pagesRead=2)
     await env.dc.reconcile_read_status(1, [{"chapterId": 11, "expectedPages": 3}])
     assert env.kavita.marked == [11]
+
+
+async def _shrink_newest(env, size):
+    (env.root / "newest.cbz").write_bytes(b"x" * size)
+    series = await env.dc.load_series()
+    for f in series["2"]["chapters"][0]["files"]:
+        if f["filePath"].endswith("newest.cbz"):
+            f["pages"] = 1
+    await KV(env.sm, "dc").set("series", series)
+
+
+async def test_page_share_follows_the_setting_and_zero_turns_it_off(env):
+    await build(env)
+    await _shrink_newest(env, 5)                              # 5 of 16 bytes (31%), 1 of 2 pages (50%), default 60%
+    skipped = {s["chapterId"]: s for s in (await env.dc.bulk.preview())["skipped"]}
+    assert skipped[21]["code"] == "much_smaller" and skipped[21]["threshold"] == 60 and skipped[21]["overridable"]
+    assert "31%" in skipped[21]["reason"] and "60%" in skipped[21]["reason"]
+    await env.settings.set_many({"src.min_page_pct": 30})
+    assert [s["chapterId"] for s in (await env.dc.bulk.preview())["skipped"]] == []        # 31% >= 30%
+    await env.settings.set_many({"src.min_page_pct": 0})
+    plan = await env.dc.bulk.preview()
+    assert plan["skipped"] == [] and {p["chapterId"]: p["keep"]["id"] for p in plan["chapters"]}[21] == 5
+    await env.dc.bulk.start(plan["fingerprint"])
+    await finish(env)
+    assert env.dc.bulk.status()["failed"] == 0 and not (env.root / "unofficial.cbz").exists()
+
+
+async def test_process_anyway_lifts_only_the_page_share_refusal(env):
+    await build(env)
+    await _shrink_newest(env, 5)
+    plan = await env.dc.bulk.preview()
+    refused = next(s for s in plan["skipped"] if s["chapterId"] == 21)
+    assert {f["id"] for f in refused["files"]} == {4, 5}
+    with pytest.raises(ValueError, match="cannot be processed anyway"):
+        await env.dc.bulk.start(plan["fingerprint"], force={(1, 11): 2})      # that one was never refused
+    await env.dc.bulk.start(plan["fingerprint"], force={(2, 21): 5})
+    await finish(env)
+    st = env.dc.bulk.status()
+    assert st["failed"] == 0 and st["moved"] == 3
+    assert (env.root / "newest.cbz").exists() and not (env.root / "unofficial.cbz").exists()
+
+
+async def test_process_anyway_never_lifts_an_empty_keep_file(env):
+    await build(env)
+    await _shrink_newest(env, 0)
+    plan = await env.dc.bulk.preview()
+    refused = next(s for s in plan["skipped"] if s["chapterId"] == 21)
+    assert refused["code"] == "empty_keep" and not refused["overridable"]
+    with pytest.raises(ValueError, match="cannot be processed anyway"):
+        await env.dc.bulk.start(plan["fingerprint"], force={(2, 21): 5})
+    assert not await env.dc.trash_list()

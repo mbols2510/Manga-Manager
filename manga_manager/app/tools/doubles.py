@@ -146,21 +146,70 @@ def enrich_chapter(chapter: dict, mapper: PathMapper, library_id: int | None) ->
     return chapter
 
 
+def drop_missing_files(chapters: list[dict], mapper: PathMapper, library_id: int | None) -> int:
+    """Remove from each chapter the files that are gone from the disk (Kavita has not rescanned since the user deleted
+    the extra copy). Only a path inside the mapped library folder counts as gone; one that cannot be judged (library
+    not mapped, path outside the folder) is left alone, so the bulk safety checks still report it. Returns how many
+    files were dropped. Blocking."""
+    dropped = 0
+    for c in chapters:
+        kept = []
+        for f in c["files"]:
+            try:
+                local = mapper.to_local(f["filePath"], library_id)
+                gone = mapper.is_safe(local, library_id) and not os.path.isfile(local)
+            except (ValueError, TypeError, OSError):
+                gone = False
+            if gone:
+                dropped += 1
+            else:
+                kept.append(f)
+        c["files"] = kept
+    return dropped
+
+
 def find_doubles(chapters: list[dict], mapper: PathMapper, library_id: int | None,
-                 require_different_size: bool = False) -> list[dict]:
-    """Chapters with more than one file (optionally only when the sizes differ), enriched. Blocking."""
-    dups = [c for c in normalize_chapters(chapters) if len(c["files"]) > 1]
+                 require_different_size: bool = False, stats: dict | None = None) -> list[dict]:
+    """Chapters with more than one file ON DISK (optionally only when the sizes differ), enriched. Blocking.
+    `stats["missing"]` is set to the number of files Kavita lists that no longer exist on the disk."""
+    normal = normalize_chapters(chapters)
+    missing = drop_missing_files(normal, mapper, library_id)
+    if stats is not None:
+        stats["missing"] = missing
+    dups = [c for c in normal if len(c["files"]) > 1]
     if require_different_size:
         dups = [c for c in dups if len({f["bytes"] for f in c["files"]}) > 1]
     return [enrich_chapter(c, mapper, library_id) for c in dups]
 
 
-def choose_keep(files: list[dict], keep_file_id=None) -> tuple[dict, str]:
+class Refusal(ValueError):
+    """A chapter that is not processed automatically, with the exact reason.
+
+    `code` is stable (tests, UI, logs); `overridable` says whether an admin may process it anyway by choosing the
+    file to keep by hand (page-share rules only: never an empty file, a path outside the library folder, a missing
+    or shared file); `threshold` is the setting value that caused it (src.min_page_pct), when one did."""
+
+    def __init__(self, code: str, message: str, *, overridable: bool = False, threshold: int | None = None,
+                 detail: str = ""):
+        super().__init__(message)
+        self.code, self.overridable, self.threshold, self.detail = code, overridable, threshold, detail
+
+    def as_dict(self) -> dict:
+        return {"code": self.code, "reason": str(self), "overridable": self.overridable,
+                "threshold": self.threshold, "detail": self.detail}
+
+
+def _pct(a: int, b: int) -> int:
+    return int(a * 100 / b) if b else 100
+
+
+def choose_keep(files: list[dict], keep_file_id=None, min_page_pct: int = 60, force: bool = False) -> tuple[dict, str]:
     """Which file of a double to keep: official (newest official), else the newest; `keep_file_id` overrides.
 
-    Raises ValueError (a refusal, with the reason) when keeping that file could lose the better copy: empty file,
-    much smaller than another copy, or fewer pages. An explicit choice skips the size and page checks but never
-    keeps an empty file. `files` must be enriched (isOfficial, isNewest)."""
+    Raises Refusal when keeping that file could lose the better copy: an empty file (never overridable), or a file
+    with less than `min_page_pct` percent of the bytes or pages of another copy (the Settings > Preferred sources >
+    "Minimum page share"; 0 turns this check off; an official file is exempt). An explicit choice skips the share checks but never keeps an
+    empty file; `force` (an admin's "Process anyway") skips them too. `files` must be enriched (isOfficial, isNewest)."""
     keep = next((f for f in files if f.get("isOfficial")), None)
     reason = "Official (newest official when several exist)"
     if keep is None:
@@ -169,19 +218,28 @@ def choose_keep(files: list[dict], keep_file_id=None) -> tuple[dict, str]:
     if keep_file_id is not None and keep_file_id != keep["id"]:
         keep = next((f for f in files if f["id"] == keep_file_id), None)
         if keep is None:
-            raise ValueError("Selected file does not belong to this chapter")
+            raise Refusal("bad_choice", "Selected file does not belong to this chapter")
         reason = "Selected in preview"
     # A truncated or empty copy must never win by date: the better copy would be trashed and, after the
     # retention period, deleted for good.
+    name = os.path.basename(keep.get("filePath") or "") or "the file"
     if not keep["bytes"]:
-        raise ValueError("The file to keep is empty; review manually")
+        raise Refusal("empty_keep", f"The file to keep ({name}) is empty; review manually", detail=name)
     others = [f for f in files if f["id"] != keep["id"]]
-    if reason != "Selected in preview" and not keep.get("isOfficial"):
-        if keep["bytes"] * 2 < max(f["bytes"] for f in others):
-            raise ValueError("The file to keep is much smaller than another copy; review manually")
+    if force:
+        reason = "Processed anyway (chosen by an admin)"
+    elif reason != "Selected in preview" and not keep.get("isOfficial") and min_page_pct > 0:
+        biggest = max(f["bytes"] or 0 for f in others)
+        if keep["bytes"] * 100 < biggest * min_page_pct:
+            raise Refusal("much_smaller", f"The file to keep ({name}) is only {_pct(keep['bytes'], biggest)}% of the "
+                          f"size of another copy; the minimum is {min_page_pct}% (Settings > Preferred sources)",
+                          overridable=True, threshold=min_page_pct, detail=name)
         pages = [f["pages"] for f in others if isinstance(f.get("pages"), int)]
-        if isinstance(keep.get("pages"), int) and pages and keep["pages"] < max(pages):
-            raise ValueError("The file to keep has fewer pages than another copy; review manually")
+        if isinstance(keep.get("pages"), int) and pages and keep["pages"] * 100 < max(pages) * min_page_pct:
+            raise Refusal("fewer_pages", f"The file to keep ({name}) has {keep['pages']} pages, only "
+                          f"{_pct(keep['pages'], max(pages))}% of another copy's {max(pages)}; the minimum is "
+                          f"{min_page_pct}% (Settings > Preferred sources)",
+                          overridable=True, threshold=min_page_pct, detail=name)
     return keep, reason
 
 
@@ -377,6 +435,7 @@ class Doubles:
             previous = await self.load_series()
             sem = asyncio.Semaphore(SCAN_CONCURRENCY)
             failed = 0
+            stale: list[tuple[int, int | None]] = []      # series Kavita lists files for that are gone from the disk
 
             async def check(s):
                 nonlocal failed
@@ -384,7 +443,10 @@ class Doubles:
                 try:
                     async with sem:
                         chapters = await self.kavita.series_chapters(sid)
-                    dups = await asyncio.to_thread(find_doubles, chapters, mapper, s.get("libraryId"), require)
+                    stats: dict = {}
+                    dups = await asyncio.to_thread(find_doubles, chapters, mapper, s.get("libraryId"), require, stats)
+                    if stats.get("missing"):
+                        stale.append((sid, s.get("libraryId")))
                 except Exception as exc:  # noqa: BLE001 - one bad series must not stop the scan
                     log.warning("Skipping series %s (%s): %s", sid, s.get("name"), exc)
                     failed += 1
@@ -402,24 +464,54 @@ class Doubles:
             async with self.lock:
                 await self.kv.set("series", results)
                 await self.update_meta(lastScan=now_iso())
+            if stale:
+                # Kavita still lists files that were deleted by hand: the disk wins above, and Kavita is told to rescan
+                log.info("Doubles: %d series list files that are gone from the disk; asking Kavita to rescan them",
+                         len(stale))
+                self.spawn(self._rescan_stale(stale))
             return {"message": f"{len(results)} series with double chapters", "series": len(results),
-                    "chapters": sum(len(r["chapters"]) for r in results.values()), "failed": failed}
+                    "chapters": sum(len(r["chapters"]) for r in results.values()), "failed": failed,
+                    "stale": len(stale)}
         except Exception as exc:  # noqa: BLE001
             self.last_error = str(exc)
             raise
         finally:
             self.scanning = False
 
-    async def refresh_series(self, series_id: int, library_id: int | None) -> None:
+    async def _rescan_stale(self, stale: list[tuple[int, int | None]]) -> None:
+        delay = int(await self.settings.get("kavita.scan_delay") or 0)
+        for i, (sid, lib) in enumerate(stale):
+            if i and delay:
+                await self.sleep(delay)
+            try:
+                await self.rescan_series(sid, lib)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Doubles: Kavita rescan of series %s failed: %s", sid, exc)
+
+    async def recheck_series(self, series_id: int, library_id: int | None) -> dict:
+        """The per-entry Recheck: re-read the series from Kavita and the disk (a file deleted by hand is dropped), ask
+        Kavita for a rescan when it still lists files that are gone, and update or remove the entry.
+        Returns {"found": bool, "missing": n, "rescanned": bool}."""
+        out = await self.refresh_series(series_id, library_id, rescan_if_stale=True)
+        return out or {"found": False, "missing": 0, "rescanned": False}
+
+    async def refresh_series(self, series_id: int, library_id: int | None, *, rescan_if_stale: bool = False):
         """Re-read one series after a fix or restore, and update (or drop) its entry."""
         mapper = await self.mapper()
+        stats: dict = {}
         try:
             chapters = await self.kavita.series_chapters(series_id)
             dups = await asyncio.to_thread(find_doubles, chapters, mapper, library_id,
-                                           bool(await self.settings.get("dc.require_different_size")))
+                                           bool(await self.settings.get("dc.require_different_size")), stats)
         except Exception as exc:  # noqa: BLE001
             log.warning("Could not refresh series %s: %s", series_id, exc)
-            return
+            return None
+        rescanned = False
+        if rescan_if_stale and stats.get("missing"):
+            try:
+                rescanned = await self.rescan_series(series_id, library_id, max_wait=WEB_SCAN_WAIT)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Could not ask Kavita to rescan series %s: %s", series_id, exc)
 
         def apply(series):
             series = series or {}
@@ -431,6 +523,25 @@ class Doubles:
             return series
         async with self.lock:
             await self.kv.update("series", apply, {})
+        return {"found": bool(dups), "missing": stats.get("missing", 0), "rescanned": rescanned}
+
+    async def chapter_notes(self, series: dict) -> dict[int, dict]:
+        """For the series detail: chapter id -> the refusal "Process all" would give that chapter (code, reason,
+        overridable), for the chapters it would leave alone. Reads the disk, so it runs in a thread."""
+        from .doubles_bulk import chapter_plan
+        mapper, pct = await self.mapper(), await self.bulk.min_page_pct()
+
+        def check():
+            out = {}
+            for c in series.get("chapters", []):
+                try:
+                    chapter_plan(series, c, mapper, None, pct)
+                except Refusal as exc:
+                    out[c["id"]] = exc.as_dict()
+                except (OSError, KeyError, TypeError, ValueError):
+                    pass
+            return out
+        return await asyncio.to_thread(check)
 
     # -- trash helpers ------------------------------------------------------------
     async def trash_file(self, local: str, *, series_id, series_name, library_id, reason: str) -> dict:
@@ -462,7 +573,9 @@ class Doubles:
                 raise ValueError("keepFileId does not match any file on this chapter")
             keep_path = mapper.to_local(kept["filePath"], lib_id)
             if not mapper.is_safe(keep_path, lib_id) or not await asyncio.to_thread(os.path.isfile, keep_path):
-                raise ValueError("The file to keep is missing or outside the library folder. Rescan first.")
+                raise ValueError("The file to keep is missing or outside the library folder. Use Recheck on this series.")
+            if not await asyncio.to_thread(os.path.getsize, keep_path):
+                raise ValueError("The file to keep is empty; keep the other copy instead")
 
             moved, remaining = [], [kept]
             for f in chapter["files"]:
@@ -620,7 +733,7 @@ class Doubles:
     # -- digest -----------------------------------------------------------------
     async def library_names(self) -> dict[int, str]:
         try:
-            return {l["id"]: l["name"] for l in await self.kavita.libraries()}
+            return {l["id"]: l["name"] for l in await self.kavita.libraries(wait=1.5)}
         except Exception:  # noqa: BLE001
             return {}
 
@@ -675,12 +788,13 @@ class Doubles:
         return {"message": f"digest for {iso_week(now)}: " + ("queued" if sent.get("queued") else sent.get("reason", "skipped"))}
 
     # -- views ------------------------------------------------------------------
-    async def status(self) -> dict:
-        cfg = await self.settings.all()
-        meta = await self.meta()
+    async def status(self, series_count: int | None = None) -> dict:
+        cfg, meta = await asyncio.gather(self.settings.all(), self.meta())
+        if series_count is None:
+            series_count = len(await self.load_series())
         return {"lastScan": meta.get("lastScan"), "scanning": self.scanning, "scanDone": self.scan_done,
                 "scanTotal": self.scan_total, "lastError": self.last_error,
-                "seriesWithDuplicates": len(await self.load_series()),
+                "seriesWithDuplicates": series_count,
                 "scanIntervalMinutes": int(cfg["dc.scan_interval_minutes"]),
                 "trashRetentionDays": int(cfg["dc.trash_retention_days"]),
                 "ntfyConfigured": bool(cfg["notify.ntfy_url"]), "digestEnabled": bool(cfg["dc.notify_enabled"]),
