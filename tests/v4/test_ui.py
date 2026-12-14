@@ -105,9 +105,9 @@ async def test_pwa_and_static(anon):
 
 
 async def test_placeholders_and_nav(ui):
-    for page in ("updates", "aliases", "tools"):
+    for page in ("updates", "aliases"):
         r = await ui.get(f"/{page}")
-        assert r.status_code == 200 and "Coming up" in r.text
+        assert r.status_code == 200 and "Coming up" not in r.text
     r = await ui.get("/libraries")
     for label in ("Updates", "Libraries", "Aliases", "Tools", "Settings"):
         assert label in r.text

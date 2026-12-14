@@ -9,6 +9,8 @@ from fastapi import FastAPI
 from sqlalchemy import func, select
 
 from .. import __version__
+from .api import aliases as aliases_api
+from .api import backup as backup_api
 from .api import discovery, health, jobs, libraries
 from .api import pipeline as pipeline_api
 from .api import settings as settings_api
@@ -87,7 +89,7 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
     app.state.suwayomi = suwayomi
     app.state.runner = runner
     app.state.tools = tools_service
-    for module in (health, libraries, discovery, settings_api, jobs, pipeline_api):
+    for module in (health, libraries, discovery, settings_api, jobs, pipeline_api, aliases_api, backup_api):
         app.include_router(module.router)
     install_tool_routes(app)      # before the UI: /tools/* replaces the placeholder page
     install_ui(app)

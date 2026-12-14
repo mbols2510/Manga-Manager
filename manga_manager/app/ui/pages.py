@@ -17,14 +17,7 @@ from .session import (COOKIE, Session, clear_failures, csrf_protect, current_ses
 
 router = APIRouter(include_in_schema=False)
 
-PLACEHOLDERS = {
-    "updates": ("Updates", "The feed of new chapters, replaced files and duplicates lands here.",
-                "Arrives with the pipeline port (phase 3)."),
-    "aliases": ("Aliases", "Map Suwayomi titles to Kavita series and pick preferred sources.",
-                "Arrives with aliases and preferred sources (phase 4)."),
-    "tools": ("Tools", "Double-chapter finder, collections, CBZ editor and missing chapters.",
-              "The 3.x tools are ported in a later phase."),
-}
+PLACEHOLDERS: dict[str, tuple[str, str, str]] = {}   # every page of the nav is real now
 
 
 @router.get("/")
@@ -107,7 +100,7 @@ async def manifest():
 
 @router.get("/service-worker.js")
 async def service_worker(request: Request):
-    assets = [f"/static/{n}" for n in ("app.css", "htmx.min.js", "app.js", "pwa.js", "icons/icon-180.png",
+    assets = [f"/static/{n}" for n in ("app.css", "pages.css", "htmx.min.js", "app.js", "pwa.js", "icons/icon-180.png",
                                        "icons/icon-192.png", "icons/icon-512.png", "fonts/dela.woff2",
                                        "fonts/zen-400.woff2", "fonts/zen-700.woff2", "fonts/zen-900.woff2")]
     resp = await render(request, "service-worker.js", assets=assets, user=None)

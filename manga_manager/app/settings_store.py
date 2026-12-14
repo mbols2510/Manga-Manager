@@ -49,7 +49,14 @@ DEFAULTS: dict[str, tuple[Any, type]] = {
     "notify.ntfy_token": ("", str),
     "notify.dashboard_url": ("", str),
     "notify.delay_seconds": (10.0, float),
+    # ---- dashboard pages
+    "ui.blur_categories": (["Hentai"], list),            # library names whose covers are blurred until revealed
+    "ui.mature_categories": (["Adult", "Hentai"], list),  # library names that get an 18+ badge
 }
+
+
+# Never exported, never rendered back: they stay in the database of the installation that holds them.
+SECRET_KEYS = frozenset({"notify.discord_webhook", "notify.ntfy_token"})
 
 
 class SettingsError(ValueError):

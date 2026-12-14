@@ -52,3 +52,45 @@
     }
   });
 })();
+
+// ---- Updates page: reveal blurred covers, density, refresh when a run finished ----
+(() => {
+  const store = {get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+                 set(k, v) { try { localStorage.setItem(k, v); } catch {} }};
+  document.addEventListener("click", e => {
+    const veil = e.target.closest(".veil");
+    if (veil) { e.preventDefault(); veil.closest(".cover").classList.remove("blurred"); veil.remove(); }
+  });
+  const reveal = document.getElementById("reveal");
+  if (reveal) {
+    reveal.checked = store.get("mm-reveal") === "1";
+    document.body.classList.toggle("reveal-all", reveal.checked);
+    reveal.addEventListener("change", () => {
+      store.set("mm-reveal", reveal.checked ? "1" : "0");
+      document.body.classList.toggle("reveal-all", reveal.checked);
+    });
+  }
+  const dense = (on, save = true) => {
+    document.body.classList.toggle("dense", on);
+    const a = document.getElementById("dense0"), b = document.getElementById("dense1");
+    if (a && b) { a.setAttribute("aria-pressed", String(!on)); b.setAttribute("aria-pressed", String(on)); }
+    if (save) store.set("mm-dense", on ? "1" : "0");
+  };
+  if (document.getElementById("dense0")) {
+    dense(store.get("mm-dense") === "1", false);
+    document.getElementById("dense0").addEventListener("click", () => dense(false));
+    document.getElementById("dense1").addEventListener("click", () => dense(true));
+  }
+  // the run bar polls; when its signature changes (a run started or finished, a new update) reload the list,
+  // but only near the top so a scrolled list is not yanked away
+  let sig = null;
+  const refresh = () => { const f = document.getElementById("uf"); if (f && window.scrollY < 400) htmx.trigger(f, "refresh"); };
+  document.body.addEventListener("htmx:afterSwap", e => {
+    if (!e.target || e.target.id !== "runbar") return;
+    const now = e.target.dataset.sig;
+    if (sig !== null && now !== sig) refresh();
+    sig = now;
+  });
+  document.addEventListener("DOMContentLoaded", () => { const r = document.getElementById("runbar"); if (r) sig = r.dataset.sig; });
+  document.body.addEventListener("refresh-updates", refresh);
+})();

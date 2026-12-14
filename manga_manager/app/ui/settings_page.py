@@ -9,13 +9,13 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from sqlalchemy import text
 
-from ..settings_store import DEFAULTS, SettingsError
+from ..settings_store import DEFAULTS, SECRET_KEYS, SettingsError
 from .render import render
 from .session import Session, admin_write, require_admin_session, require_login
 
 router = APIRouter(prefix="/settings", include_in_schema=False)
 
-SECRETS = {"notify.discord_webhook", "notify.ntfy_token"}  # never rendered back; empty keeps the stored value
+SECRETS = SECRET_KEYS  # never rendered back; empty keeps the stored value
 
 # group -> [(key, label, hint)]; keys not listed here still show up under "Other"
 GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
@@ -63,6 +63,10 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("notify.digest", "Send a digest instead of one message per update", ""),
         ("notify.quiet_hours", "Quiet hours", "For example 22:00-07:00. Messages wait until the window ends."),
         ("notify.delay_seconds", "Delay between messages (seconds)", ""),
+    ]),
+    ("Updates page", [
+        ("ui.blur_categories", "Blur covers of these libraries", "Comma separated library names; tap a cover to reveal it."),
+        ("ui.mature_categories", "Mark these libraries 18+", "Comma separated library names."),
     ]),
     ("Paths and cache", [
         ("paths.suwayomi_downloads", "Suwayomi downloads folder",

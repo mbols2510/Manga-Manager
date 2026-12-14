@@ -158,3 +158,8 @@ class AsyncKavitaClient:
         await self.request("POST", "/api/Upload/series",
                            json={"id": series_id, "url": base64.b64encode(image).decode("ascii"), "lockCover": lock})
         return "base64"
+
+    async def series_cover(self, series_id: int) -> tuple[bytes, str]:
+        """(image bytes, content type) of a series cover (novels: made from the epub)."""
+        resp = await self.request("GET", "/api/Image/series-cover", params={"seriesId": series_id})
+        return resp.content, (resp.headers.get("content-type") or "image/png").split(";")[0]
