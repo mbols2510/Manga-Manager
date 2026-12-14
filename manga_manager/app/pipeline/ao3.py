@@ -374,7 +374,7 @@ def build_epub(work: Work, *, series: tuple[str, int | None] | None = None, work
     files["OEBPS/stylesheet.css"] = CSS.encode()
     manifest.append({"id": "css", "href": "stylesheet.css", "type": "text/css"})
 
-    plain = clean(BeautifulSoup(f"<div>{work.summary}</div>", "html.parser").get_text())
+    plain = clean(BeautifulSoup(f"<div>{work.summary}</div>", "html.parser").get_text(" "))
     date = (work.updated or work.published or "")[:10]
     subjects = ["Fanworks", *(v for label, vals in work.tags
                               if not re.match(r"^(language|collections?)$", label, re.I) for v in vals)]

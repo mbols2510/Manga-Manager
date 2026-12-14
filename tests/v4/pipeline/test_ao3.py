@@ -26,6 +26,13 @@ def test_single_chapter_work_and_no_series():
     assert len(w.chapters) == 1 and w.series is None and "Only chapter" in w.chapters[0].body
 
 
+def test_multi_paragraph_summary_keeps_a_space_between_paragraphs_in_the_epub_description():
+    html = ao3_html(summary="First paragraph.</p><p>Second paragraph.")
+    _, data = ao3.convert_html(html)
+    opf = zipfile.ZipFile(io.BytesIO(data)).read("OEBPS/content.opf").decode()
+    assert "First paragraph. Second paragraph." in opf
+
+
 def test_not_ao3_is_rejected():
     with pytest.raises(ao3.Ao3Error):
         ao3.parse_ao3_html("<html><body><p>hello</p></body></html>")
@@ -76,3 +83,14 @@ def test_validate_epub_catches_damage():
             if info.filename != "OEBPS/chapter_002.xhtml":
                 zout.writestr(info, zin.read(info.filename))
     assert any("chapter_002" in p for p in ao3.validate_epub(out.getvalue()))
+
+
+def test_xhtml_work_page_with_two_authors_and_series_as_ao3_serves_it():
+    """A work page as AO3's Download -> HTML button serves it (XHTML doctype, two pseuds, curly quotes); the epub made
+    from it was accepted by a real Kavita (series, authors, genres, cover)."""
+    from pathlib import Path
+    work, data = ao3.convert_html((Path(__file__).parent / "ao3_work_xhtml.html").read_text(encoding="utf-8"))
+    assert work.title == "The Lantern Keeper's Apprentice" and work.authors == ["mirrorwren", "skyward_ink"]
+    assert work.series == ("The Harbour Lights", 1) and work.work_id == 48127733 and work.language == "English"
+    assert [c.title for c in work.chapters] == ["Chapter 1: The Letter", "Chapter 2: The Stair", "Chapter 3: Lit"]
+    assert ao3.validate_epub(data) == []
