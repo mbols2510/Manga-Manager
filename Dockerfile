@@ -13,8 +13,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MANGA_MANAGER_CONFIG=/config/config.yml \
     MM_DATA_DIR=/data
 
+# fonts-noto-cjk / fonts-dejavu-core: generated EPUB covers with Japanese, Chinese, Korean, Cyrillic or Greek titles
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tzdata \
+ && apt-get install -y --no-install-recommends tzdata fonts-noto-cjk fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

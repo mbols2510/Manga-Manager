@@ -9,14 +9,17 @@ in an intake folder must not make this server call out), they are replaced by th
 from __future__ import annotations
 
 import copy
+import functools
 import hashlib
 import io
+import os
 import re
 import xml.etree.ElementTree as ET
 import zipfile
 from base64 import b64decode
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import unquote_to_bytes
 from xml.sax.saxutils import escape as _xml_escape
 
@@ -191,48 +194,145 @@ def parse_ao3_html(html: str | bytes) -> Work:
 
 
 # ------------------------------------------------------------------ cover
-def _font(size: int):
-    for name in ("DejaVuSans-Bold.ttf", "DejaVuSans.ttf", "arial.ttf"):
-        try:
-            return ImageFont.truetype(name, size)
-        except OSError:
+# The AO3 / Calibre look (ported from AO3-track-reader-V2 services/tracker/src/epub/cover.ts, which reproduced the 3.x
+# covers): a dark-red header with the white AO3 logo, a white band with the centred title and author between thin dark-red
+# rules, and a dark-red foot. 750 x 1100. Lato (bundled, OFL) for Latin text; Noto Sans CJK / DejaVu for other scripts.
+ASSETS = Path(__file__).parent / "assets" / "cover"
+COVER_W, COVER_H = 750, 1100
+COVER_RED = (153, 1, 0)              # #990100
+_FALLBACK_FONTS = ("NotoSansCJK-Regular.ttc", "NotoSansCJKjp-Regular.otf", "NotoSans-Regular.ttf", "NotoSansJP-Regular.ttf",
+                   "DejaVuSans.ttf")
+
+
+@functools.lru_cache(maxsize=1)
+def _fallback_path() -> str | None:
+    """First installed font of the fallback list (CJK, Cyrillic, Greek, ...), searched under the usual font folders."""
+    roots = [Path(p) for p in (os.environ.get("COVER_FONT_DIR"), "/usr/share/fonts", "/usr/local/share/fonts",
+                               "/Library/Fonts", "C:/Windows/Fonts") if p]
+    for name in _FALLBACK_FONTS:
+        for root in roots:
+            if root.is_dir():
+                hit = next(root.rglob(name), None)
+                if hit:
+                    return str(hit)
+    return None
+
+
+@functools.lru_cache(maxsize=64)
+def _face(path: str | None, size: int):
+    try:
+        return ImageFont.truetype(path, size) if path else ImageFont.load_default(size)
+    except OSError:
+        return ImageFont.load_default(size)
+
+
+def _runs(text: str, size: int) -> list[tuple[str, object]]:
+    """Split into (text, font) runs: Latin and punctuation in Lato, everything else in the fallback font."""
+    lato, other = str(ASSETS / "Lato-Regular.ttf"), _fallback_path()
+    runs: list[tuple[str, object]] = []
+    for ch in text:
+        font = _face(lato, size) if (ord(ch) < 0x250 or ch.isspace() or other is None) else _face(other, size)
+        if runs and runs[-1][1] is font:
+            runs[-1] = (runs[-1][0] + ch, font)
+        else:
+            runs.append((ch, font))
+    return runs
+
+
+def _width(text: str, size: int) -> float:
+    return sum(f.getlength(t) for t, f in _runs(text, size))
+
+
+def _wrap(text: str, size: int, max_w: float) -> list[str]:
+    """Wrap on spaces, or between any characters for a very long word or a CJK run without spaces."""
+    lines: list[str] = []
+    line = ""
+    for word in text.split():
+        nxt = f"{line} {word}" if line else word
+        if _width(nxt, size) <= max_w:
+            line = nxt
             continue
-    return ImageFont.load_default(size)
-
-
-def render_cover(title: str, author: str, size: tuple[int, int] = (600, 900)) -> bytes:
-    """A plain generated cover (dark ground, red rule, title and author); the work has no cover of its own."""
-    seed = int(hashlib.sha1(title.encode()).hexdigest()[:6], 16)
-    img = Image.new("RGB", size, (14 + seed % 12, 14, 20))
-    d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, size[0], 14], fill=(228, 0, 43))
-    f_title, f_author = _font(54), _font(34)
-
-    def wrap(text: str, font, width: int) -> list[str]:
-        lines, line = [], ""
-        for word in text.split():
-            test = f"{line} {word}".strip()
-            if d.textlength(test, font=font) <= width or not line:
-                line = test
+        if line:
+            lines.append(line)
+            line = ""
+        if _width(word, size) <= max_w:
+            line = word
+            continue
+        for ch in word:
+            if _width(line + ch, size) <= max_w:
+                line += ch
             else:
                 lines.append(line)
-                line = word
-        return [*lines, line] if line else lines
+                line = ch
+    if line:
+        lines.append(line)
+    return lines
 
-    y = 190
-    for line in wrap(title, f_title, size[0] - 100)[:7]:
-        d.text((50, y), line, font=f_title, fill=(244, 244, 247))
-        y += 66
-    d.rectangle([50, y + 14, 150, y + 20], fill=(228, 0, 43))
-    for line in wrap("by " + author, f_author, size[0] - 100)[:3]:
-        y += 50
-        d.text((50, y + 30), line, font=f_author, fill=(155, 155, 171))
+
+def _ellipsize(text: str, size: int, max_w: float) -> str:
+    if _width(text, size) <= max_w:
+        return text
+    out = ""
+    for ch in text:
+        if _width(out + ch + "\u2026", size) > max_w:
+            break
+        out += ch
+    return out + "\u2026"
+
+
+def _draw_centered(draw: ImageDraw.ImageDraw, cx: float, baseline: float, text: str, size: int) -> None:
+    runs = _runs(text, size)
+    x = cx - sum(f.getlength(t) for t, f in runs) / 2
+    for t, f in runs:
+        draw.text((x, baseline), t, font=f, fill=(0, 0, 0), anchor="ls")
+        x += f.getlength(t)
+
+
+def render_cover(title: str, author: str, size: tuple[int, int] | None = None) -> bytes:
+    """The generated cover for a work that has none of its own (the AO3 / Calibre card), as PNG bytes."""
+    title = " ".join((title or "Untitled").split()) or "Untitled"
+    author = " ".join((author or "Anonymous").split()) or "Anonymous"
+    max_w = 630
+    # biggest title size (up to 76 px) that fits in a few lines, and together with the author between header and foot
+    px, lines = 76, _wrap(title, 76, max_w)
+
+    def too_tall() -> bool:
+        return px * 0.75 + (len(lines) - 1) * round(px * 1.18) + round(100 + px * 0.64) > 340
+    while (len(lines) > (4 if px > 52 else 6) or any(_width(l, px) > max_w for l in lines) or too_tall()) and px > 30:
+        px -= 4
+        lines = _wrap(title, px, max_w)
+    if len(lines) > 6:
+        lines = [*lines[:5], _ellipsize(" ".join(lines[5:]), px, max_w)]
+    lead = round(px * 1.18)
+    a_px = 52
+    while _width(author, a_px) > max_w and a_px > 28:
+        a_px -= 2
+    author_text = _ellipsize(author, a_px, max_w)
+    gap = round(100 + px * 0.64)
+    block = (len(lines) - 1) * lead + gap
+    first = 455 - block / 2 + px * 0.35
+    first = max(first, 336 + px * 0.75)          # clear of the header band
+    first = min(first, 700 - block)              # and of the foot
+
+    img = Image.new("RGB", (COVER_W, COVER_H), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, COVER_W - 1, 287], fill=COVER_RED)
+    d.rectangle([0, 292, COVER_W - 1, 295], fill=COVER_RED)
+    d.rectangle([0, 726, COVER_W - 1, 729], fill=COVER_RED)
+    d.rectangle([0, 734, COVER_W - 1, COVER_H - 1], fill=COVER_RED)
+    logo = Image.open(ASSETS / "ao3-logo.png").convert("RGBA")
+    logo.thumbnail((180, 160), Image.LANCZOS)         # fitted into the 180 x 160 box at (285, 65), centred
+    img.paste(logo, (285 + (180 - logo.width) // 2, 65 + (160 - logo.height) // 2), logo)
+    for i, line in enumerate(lines):
+        _draw_centered(d, 375, first + i * lead, line, px)
+    _draw_centered(d, 375, first + (len(lines) - 1) * lead + gap, author_text, a_px)
+    if size and tuple(size) != (COVER_W, COVER_H):
+        img = img.resize(size, Image.LANCZOS)
     out = io.BytesIO()
-    img.save(out, format="PNG")
+    img.save(out, format="PNG", optimize=True)
     return out.getvalue()
 
 
-# ------------------------------------------------------------------ epub
 CSS = """body { margin: 0 5%; font-family: serif; line-height: 1.4; }
 h1, h2, h3 { text-align: center; }
 h2 { margin: 1.2em 0 .8em; }
