@@ -1,0 +1,33 @@
+<section class="sect" id="library-list" hx-get="/libraries/list" hx-trigger="libraries-changed from:body" hx-swap="outerHTML" aria-labelledby="mapped-h">
+  <header><h2 id="mapped-h">Mapped libraries</h2><span class="n">{{ rows|length }}</span></header>
+  {% if rows %}
+  <div class="cards">
+    {% for r in rows %}{% set lib = r.lib %}
+    <article class="lib t-{{ lib.type }}{% if not lib.enabled %} off{% endif %}">
+      <div class="head">
+        <h3>{{ lib.name }}</h3>
+        <div class="tags"><span class="pill">{{ type_label[lib.type] }}</span>{% if not lib.enabled %}<span class="pill mid">Disabled</span>{% endif %}</div>
+      </div>
+      <dl class="chain">
+        <div><dt>Suwayomi</dt><dd><code>{{ lib.category_rule }}</code></dd></div>
+        <div><dt>Kavita</dt><dd>{% if lib.kavita_library_id is not none %}library {{ lib.kavita_library_id }}{% else %}<span class="mapto">not linked, no scan after moves</span>{% endif %}</dd></div>
+        <div><dt>Folder</dt><dd><code>{{ lib.path }}</code></dd></div>
+        {% if lib.notify_topic %}<div><dt>Notify</dt><dd>{{ lib.notify_topic }}</dd></div>{% endif %}
+      </dl>
+      {% for e in r.errors %}<p class="warn" role="alert">Folder problem: {{ e }}</p>{% endfor %}
+      {% for w in r.warnings %}<p class="note">{{ w }}</p>{% endfor %}
+      {% if is_admin %}
+      <footer>
+        <button class="btn sm" type="button" hx-get="/libraries/{{ lib.id }}/edit" hx-target="#wizard-body">Edit</button>
+        <button class="btn sm ghost" type="button" hx-post="/libraries/{{ lib.id }}/toggle">{{ "Disable" if lib.enabled else "Enable" }}</button>
+        <button class="btn sm ghost danger grow" type="button" hx-delete="/libraries/{{ lib.id }}"
+          hx-confirm="Remove {{ lib.name }}? Manga already moved stay where they are.">Remove</button>
+      </footer>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty"><p>No libraries yet.{% if is_admin %} Approve one from the list above, add one by hand, or import the libraries from a 3.x config.yml.{% else %} Ask an admin to add one.{% endif %}</p></div>
+  {% endif %}
+</section>

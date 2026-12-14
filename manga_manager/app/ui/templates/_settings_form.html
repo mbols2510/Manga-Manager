@@ -1,0 +1,33 @@
+<form id="settings-form" hx-post="/settings" hx-target="this" hx-swap="outerHTML" autocomplete="off">
+  <fieldset{% if not is_admin %} disabled{% endif %}>
+  {% for g in groups %}
+  <section class="card" aria-labelledby="g-{{ loop.index }}">
+    <h2 id="g-{{ loop.index }}">{{ g.title }}</h2>
+    <div class="grid2">
+      {% for i in g["items"] %}
+      <div class="field">
+        <input type="hidden" name="present:{{ i.key }}" value="1">
+        {% if i.kind == "bool" %}
+        <label class="check"><input type="checkbox" name="{{ i.key }}"{% if i.value %} checked{% endif %}> {{ i.label }}</label>
+        {% elif i.kind == "secret" %}
+        <label for="s-{{ loop.index }}-{{ g.title|length }}-{{ i.key }}">{{ i.label }} <span class="pill {{ 'ok' if i.set else '' }}">{{ "saved" if i.set else "not set" }}</span></label>
+        <input type="password" id="s-{{ loop.index }}-{{ g.title|length }}-{{ i.key }}" name="{{ i.key }}" placeholder="{{ 'Type a new value to replace it' if i.set else 'Paste the value' }}" autocomplete="new-password">
+        {% if i.set %}<label class="check"><input type="checkbox" name="clear:{{ i.key }}"> Remove the saved value</label>{% endif %}
+        {% else %}
+        <label for="s-{{ i.key }}">{{ i.label }}</label>
+        <input id="s-{{ i.key }}" name="{{ i.key }}" value="{{ i.value }}"
+          type="{{ 'number' if i.kind in ('int', 'float') else 'text' }}"{% if i.kind == 'float' %} step="any"{% endif %}{% if i.kind == 'int' %} step="1" inputmode="numeric"{% endif %} spellcheck="false">
+        {% endif %}
+        {% if i.hint %}<span class="hint">{{ i.hint }}</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  </fieldset>
+  {% for e in errors|default([]) %}<p class="formerr" role="alert">{{ e }}</p>{% endfor %}
+  {% if is_admin %}
+  <div class="savebar"><button class="btn sig" type="submit">Save settings</button>
+    {% if saved %}<span class="pill ok" role="status">Saved</span>{% endif %}</div>
+  {% endif %}
+</form>

@@ -20,6 +20,7 @@ from .models import User
 from .runner import JobRunner
 from .security import hash_password
 from .settings_store import SettingsStore
+from .ui import install as install_ui
 
 log = logging.getLogger(__name__)
 
@@ -76,4 +77,5 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
     app.state.runner = runner
     for module in (health, libraries, discovery, settings_api, jobs):
         app.include_router(module.router)
+    install_ui(app)
     return app

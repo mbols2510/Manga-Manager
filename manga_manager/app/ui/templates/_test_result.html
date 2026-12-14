@@ -1,0 +1,6 @@
+<p class="res">
+  {% if result.ok is none %}<span class="pill mid">Not set up</span>
+  {% elif result.ok %}<span class="pill ok">Works</span>
+  {% else %}<span class="pill bad">Failed</span>{% endif %}
+  <span>{{ result.detail }}</span>{% if result.ms %}<span class="mapto">{{ result.ms }} ms</span>{% endif %}
+</p>
