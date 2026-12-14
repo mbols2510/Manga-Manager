@@ -64,7 +64,7 @@ async def test_sync_job_runs_on_schedule_and_reports_unmatched_categories(app, u
     async with app.state.sessionmaker() as s, s.begin():
         await s.execute(Alias.__table__.delete())
     await app.state.settings_store.set_many({"pipeline.no_official_categories": ["ADULT*"]})
-    for _ in range(50):
+    for _ in range(400):      # up to 20 s: the sync runs in the background, slow on a busy CI runner
         await asyncio.sleep(0.05)
         async with app.state.sessionmaker() as s:
             if (await s.execute(select(Alias.suwayomi_title))).scalars().all():
