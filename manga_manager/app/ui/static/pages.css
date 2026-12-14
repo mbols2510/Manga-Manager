@@ -185,3 +185,16 @@
 .reveal-all .cover.blurred img { filter: none; }
 .reveal-all .cover .veil { display: none; }
 @media (max-width: 760px) { .chip { flex: none; } }
+
+/* decorative frames (3.x #7, #13): the frame image over the cover, which sits in the frame's window */
+.framed { position: relative; aspect-ratio: var(--box); background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+.framed > .cover { position: absolute; left: var(--fl); top: var(--ft); width: var(--fw); height: var(--fh); aspect-ratio: auto; border-radius: 4px; }
+.framed > .frame { position: absolute; inset: 0; z-index: 4; width: 100%; height: 100%; pointer-events: none; user-select: none;
+  filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff) drop-shadow(0 0 6px rgba(255, 255, 255, .28)); }
+.framed .cover .sticker, .framed .cover .age, .framed .cover .veil { z-index: 5; }
+.framed .cover .veil { place-items: start center; padding: 26% 8px 0; font-size: .75rem; }
+.ucard:hover .framed > .cover { transform: translateY(-2px); box-shadow: none; }
+.dense .framed .sticker { font-size: .5rem; padding: 3px 5px 2px; top: 5px; left: 5px; }
+.dense .framed .age { font-size: .5625rem; padding: 3px 4px 2px; min-width: 0; top: 5px; right: 5px; }
+.dense .framed .veil { font-size: .5625rem; }
+@media (max-width: 400px) { .ucard.span-2 { grid-column: auto; } }

@@ -14,7 +14,7 @@ from .render import render
 from .session import LoginRequired, login_url
 
 HERE = Path(__file__).parent
-_UI_PREFIXES = ("/libraries", "/settings", "/ui/", "/login", "/logout", "/updates", "/aliases", "/tools")
+_UI_PREFIXES = ("/libraries", "/settings", "/ui/", "/login", "/logout", "/updates", "/aliases", "/tools", "/frame")
 
 
 def _is_ui(request: Request) -> bool:

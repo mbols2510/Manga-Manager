@@ -80,6 +80,42 @@ async def test_kavita_links_use_the_public_address(app, ui, tmp_path, monkeypatc
     assert await app.state.settings_store.get("kavita.public_url") == "https://k.example"
 
 
+async def test_mature_covers_get_a_random_frame(app, ui, tmp_path, monkeypatch):
+    """Regression: the 3.x cover frames did not show up in v4."""
+    import re
+    from PIL import Image
+    folder = tmp_path / "frames"
+    monkeypatch.setattr(app.state.settings, "frames_dir", str(folder))
+    await seed(app, tmp_path)
+    # no frames folder of your own: the built-in frame is used, for mature categories only
+    page = (await ui.get("/updates")).text
+    assert page.count('class="framed"') == 1 and "/frame/hentai/0?v=" in page
+    assert "--box:1400 / 1000" in page and 'class="ucard cat-hentai span-2"' in page
+    built_in = await ui.get("/frame/hentai/0")
+    assert built_in.status_code == 200 and built_in.headers["content-type"] == "image/png"
+    assert (await ui.get("/frame/regular/0")).status_code == 404      # not a framed category
+    assert (await ui.get("/frame/hentai/5")).status_code == 404
+    # your own frames: one is picked at random per cover, every time the page is drawn
+    (folder / "hentai").mkdir(parents=True)
+    for name, size in (("a.png", (1600, 1200)), ("b.png", (1400, 1000))):
+        Image.new("RGBA", size, (0, 0, 0, 0)).save(folder / "hentai" / name)
+    seen = set()
+    for _ in range(40):
+        seen |= set(re.findall(r"/frame/hentai/(\d)\?v=", (await ui.get("/updates")).text))
+    assert seen == {"0", "1"}
+    assert (await ui.get("/frame/hentai/1")).status_code == 200
+    # the dense list fragment (older updates) frames too, and a viewer may see frames as well
+    assert "/frame/hentai/" in (await ui.get("/updates/list")).text
+
+
+async def test_first_start_installs_the_default_frame(tmp_path):
+    from manga_manager.app.ui.frames import install_defaults
+    from types import SimpleNamespace
+    app = SimpleNamespace(state=SimpleNamespace(settings=SimpleNamespace(frames_dir=str(tmp_path / "frames"))))
+    install_defaults(app, ["Adult", "Hentai"])
+    assert (tmp_path / "frames" / "mature" / "default.png").is_file() and (tmp_path / "frames" / "frame-guide.png").is_file()
+
+
 async def test_updates_paging_continues_the_day(app, ui, tmp_path):
     await seed(app, tmp_path, n_extra=60)
     first = (await ui.get("/updates")).text

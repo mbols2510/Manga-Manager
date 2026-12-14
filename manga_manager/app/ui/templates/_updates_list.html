@@ -4,8 +4,10 @@
 {%- else %}<svg viewBox="0 0 24 24"><path d="M9 9h11v11H9z"/><path d="M5 15V4h11"/></svg>{% endif -%}
 {%- endmacro %}
 {% macro card(c) %}
-<article class="ucard {{ c.cat_class }}{{ ' undone' if c.status == 'undone' }}" id="u-{{ c.id }}">
+<article class="ucard {{ c.cat_class }}{{ ' span-2' if c.frame and c.frame.span > 1 }}{{ ' undone' if c.status == 'undone' }}" id="u-{{ c.id }}">
   {% set tag = "a" if c.url and not c.blur else "div" %}
+  {% set fr = c.frame %}
+  {% if fr %}<div class="framed" style="--box:{{ fr.box }};--fl:{{ fr.left }};--ft:{{ fr.top }};--fw:{{ fr.width }};--fh:{{ fr.height }}">{% endif %}
   <{{ tag }} class="cover{{ ' blurred' if c.blur }}"{% if tag == "a" %} href="{{ c.url }}" target="_blank" rel="noopener"{% endif %} aria-label="{{ c.title }}">
     <span class="plate" aria-hidden="true"><span>{{ c.title }}</span></span>
     {% if c.thumb %}<img src="{{ c.thumb }}" alt="" loading="lazy" decoding="async" onerror="this.remove()">{% endif %}
@@ -13,6 +15,7 @@
     {% if c.mature %}<span class="age" title="{{ c.category }}: 18+">18+</span>{% endif %}
     {% if c.blur %}<button class="veil" type="button">Tap to show cover</button>{% endif %}
   </{{ tag }}>
+  {% if fr %}<img class="frame" src="{{ fr.url }}" alt="" aria-hidden="true" draggable="false"></div>{% endif %}
   <h3>{% if c.url %}<a href="{{ c.url }}" target="_blank" rel="noopener">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}</h3>
   <div class="meta"><i aria-hidden="true"></i><span class="cat">{% if c.mature %}<span class="mature">18+</span> {% endif %}{{ c.category }}</span><span>{{ c.time }}</span></div>
   <ul class="chapters" aria-label="Chapters">

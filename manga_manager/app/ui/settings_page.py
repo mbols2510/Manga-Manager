@@ -68,7 +68,7 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("kavita.public_url", "Public Kavita address",
          "Links to series open this address, for example https://kavita.example.com. Empty uses KAVITA_PUBLIC_URL, then the internal address."),
         ("ui.blur_categories", "Blur covers of these libraries", "Comma separated library names; tap a cover to reveal it."),
-        ("ui.mature_categories", "Mark these libraries 18+", "Comma separated library names."),
+        ("ui.mature_categories", "Mark these libraries 18+", "Comma separated library names. Their covers also get a decorative frame: put your own in config/frames/<library>/, one is picked at random."),
     ]),
     ("Paths and cache", [
         ("paths.suwayomi_downloads", "Suwayomi downloads folder",

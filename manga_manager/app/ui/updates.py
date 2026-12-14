@@ -17,6 +17,7 @@ from ..pipeline import services
 from ..pipeline.config import PipelineConfig
 from ..pipeline.covers import CoverStore
 from ..pipeline.notify_text import chapter_ranges
+from .frames import FrameChooser, slug as frame_slug
 from .render import render
 from .session import Session, admin_write, require_login
 
@@ -101,6 +102,7 @@ async def _cards(request: Request, rows) -> list[dict]:
     blur = {c.casefold() for c in values["ui.blur_categories"]}
     mature = {c.casefold() for c in values["ui.mature_categories"]}
     kavita_base = kavita_link_base(request, values)
+    frames = FrameChooser(request, values["ui.mature_categories"])
     cards = []
     for u, lib_name, kavita_lib in rows:
         category = lib_name or ("Novels" if u.media == "novel" else "Manga")
@@ -118,7 +120,8 @@ async def _cards(request: Request, rows) -> list[dict]:
             "media": u.media, "is_new": u.is_new, "groups": _group_text(u), "thumb": thumb, "url": url,
             "time": u.created_at.astimezone().strftime("%H:%M"), "day": key, "day_big": big, "day_small": small,
             "created": u.created_at, "status": u.status, "blur": category.casefold() in blur,
-            "mature": category.casefold() in mature, "undoable": u.status == "active" and bool(u.moves),
+            "mature": category.casefold() in mature,
+            "frame": frames.pick(category) if category.casefold() in mature else None, "undoable": u.status == "active" and bool(u.moves),
             "added_alias": u.media == "manga"})
     return cards
 
@@ -299,3 +302,15 @@ async def kavita_cover(series_id: int, request: Request, _: Session = Depends(re
     except Exception:  # noqa: BLE001
         raise HTTPException(404, "no cover") from None
     return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get("/frame/{category}/{number:int}")
+async def frame_image(category: str, number: int, request: Request, _: Session = Depends(require_login)):
+    """One frame image of a mature category (the number is its place in FrameChooser's list for that category)."""
+    mature = await request.app.state.settings_store.get("ui.mature_categories")
+    name = next((c for c in mature if frame_slug(c) == category), None)
+    options = FrameChooser(request, mature).store.frames_for(name) if name else []
+    if number < 0 or number >= len(options):
+        raise HTTPException(404, "no such frame")
+    f = options[number]
+    return Response(f.path.read_bytes(), media_type=f.mimetype, headers={"Cache-Control": "private, max-age=3600"})

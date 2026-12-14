@@ -71,6 +71,11 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
                     s.add(User(username=cfg.admin_username, password_hash=hash_password(cfg.admin_password),
                                role="admin"))
                     log.info("created bootstrap admin %s", cfg.admin_username)
+        try:
+            from .ui.frames import install_defaults
+            await asyncio.to_thread(install_defaults, app, (await settings_store.get("ui.mature_categories")))
+        except Exception:  # noqa: BLE001 - decoration only
+            log.warning("cover frames could not be prepared", exc_info=True)
         runner.start()
         try:
             yield
