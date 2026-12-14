@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.0.0
+## 4.0.0-rc1 (pre-release)
 
 A rewrite; 3.6.3 data can be imported (see README, "Migrating from 3.6.3").
 
