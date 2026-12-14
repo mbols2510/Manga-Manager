@@ -69,20 +69,6 @@ class OutboxService:
             await s.flush()
             return row.id
 
-    async def enqueue_raw(self, *, channel: str, target: str, message: dict) -> int | None:
-        """Queue a ready-made message ({title, message, tags, priority, actions, click}), e.g. a tool's digest.
-        Returns the outbox id, or None when that channel is not configured."""
-        cfg = await self.settings.all()
-        if channel == "ntfy" and not cfg["notify.ntfy_url"]:
-            return None
-        if channel == "discord" and not cfg["notify.discord_webhook"]:
-            return None
-        row = Outbox(channel=channel, target=target, payload={"raw": message})
-        async with self.sm() as s, s.begin():
-            s.add(row)
-            await s.flush()
-            return row.id
-
     async def pending_count(self) -> int:
         async with self.sm() as s:
             return len((await s.execute(select(Outbox.id).where(Outbox.status == "pending"))).all())
@@ -191,10 +177,10 @@ class OutboxService:
             return await self._send_raw(http, row, cfg)
         dash = cfg["notify.dashboard_url"].rstrip("/")
         cover = f"{dash}/thumb/{p['suwayomi_id']}.png" if dash and p.get("suwayomi_id") is not None else ""
-        try:
-            if row.channel == "ntfy":
         if dash and p.get("kavita_series_id") is not None and p.get("suwayomi_id") is None:
             cover = f"{dash}/kcover/{p['kavita_series_id']}.png"
+        try:
+            if row.channel == "ntfy":
                 url = cfg["notify.ntfy_url"].rstrip("/")
                 if not url:
                     return "ntfy is no longer configured"

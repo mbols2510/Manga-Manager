@@ -13,7 +13,7 @@ from ..ui.session import Session, require_login
 # key, label, href. The CBZ editor and Collections tabs appear as soon as their pages are installed.
 CORE_TABS = [("doubles", "Doubles", "/tools/doubles"), ("missing", "Missing", "/tools/missing"),
              ("workflow", "Workflow", "/tools/workflow")]
-OPTIONAL_TABS = [("cbz", "CBZ editor", "/tools/cbz"), ("collections", "Collections", "/tools/collections")]
+OPTIONAL_TABS = [("cbz", "CBZ editor", "/tools/cbz"), ("collections", "Collections", "/tools/collections"), ("combine", "Combine CBZ", "/tools/combine")]
 
 
 def tabs_for(request: Request) -> list[tuple[str, str, str]]:
