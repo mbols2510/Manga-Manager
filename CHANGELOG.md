@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Faster
+- Moving an alias manga across two mounts (for example `/suwayomi/downloads` and `/manga` bind-mounted separately from one NFS
+  share) now copies and sets the Kavita series name in ONE streaming pass: pages are copied as raw compressed bytes, only
+  `ComicInfo.xml` is rewritten, and the result gets a cheap check (central directory, entry sizes, the rewritten entry's CRC)
+  instead of a rebuild plus a full `testzip`. 85 synthetic 15 MB chapters: 50 s -> 7 s on a local disk (`dev/bench_move.py`).
+- Chapters of a manga are moved by `pipeline.move_workers` threads at once (default 4, Settings > Moving chapters).
+- The run result and log carry timings (copy MB/s, align seconds, wall time, Kavita scan wait), and the app warns when the
+  downloads and a library are on different mounts; mount the parent share once (README, docs/how-it-works.md).
+- `/aliases/suggestions` ranked every pending alias against every Kavita series on the event loop (4+ s, stalling every other
+  request). It runs in a thread over a cached index with candidate pre-selection (100 aliases x 5000 series: ~19 s -> 0.3 s
+  cold, instant when nothing changed). A watchdog logs `Event loop was blocked for N s`.
+- CI / publish: the arm64 image no longer builds under QEMU (dependencies and fonts are prepared natively), a release of an
+  already-tested commit skips the test run, tests run in parallel (`pytest -n auto`, a database per worker), the amd64 image is
+  smoke-tested once.
+
 ## 4.0.0-rc4 (pre-release)
 
 ### Fixed
