@@ -115,6 +115,16 @@ class AliasHidden(Base):
     title: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class IgnoredItem(Base):
+    """A Kavita library or Suwayomi category the admin chose to leave out of the Libraries page's Unmapped list."""
+    __tablename__ = "ignored_items"
+    __table_args__ = (CheckConstraint("source IN ('kavita','suwayomi')", name="ck_ignored_items_source"),)
+    source: Mapped[str] = mapped_column(String(10), primary_key=True)
+    external_id: Mapped[str] = mapped_column(String(100), primary_key=True)   # Kavita library id / Suwayomi category id
+    name: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    created_at: Mapped[datetime] = _now()
+
+
 class ChapterSource(Base):
     """Source rank of every chapter file the pipeline filed (preferred sources)."""
     __tablename__ = "chapter_sources"

@@ -1,6 +1,6 @@
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 
 from manga_manager.app.database import _url, run_migrations
 from manga_manager.app.models import Base
@@ -16,6 +16,25 @@ def test_schema_has_all_tables(database_url, schema):
     engine = _engine(database_url, schema)
     assert EXPECTED <= set(inspect(engine).get_table_names(schema=schema))
     engine.dispose()
+
+
+def test_default_suwayomi_category_starts_out_ignored(database_url, schema):
+    engine = _engine(database_url, schema)
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM ignored_items WHERE source='suwayomi' AND external_id='0'")
+                            ).scalar_one() in (0, 1)       # other tests truncate the table; the migration seeds one
+    engine.dispose()
+    name = "mm4_test_mig_seed"
+    run_migrations(database_url, name)
+    eng = _engine(database_url, name)
+    try:
+        with eng.connect() as conn:
+            assert conn.execute(text("SELECT name FROM ignored_items WHERE source='suwayomi' AND external_id='0'")
+                                ).scalar_one() == "Default"
+    finally:
+        eng.dispose()
+        with create_engine(_url(database_url)).begin() as c:
+            c.execute(text(f'DROP SCHEMA "{name}" CASCADE'))
 
 
 def test_models_match_migrations(database_url, schema):

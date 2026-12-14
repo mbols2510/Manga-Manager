@@ -192,6 +192,52 @@ async def test_unmapped_discovery_and_badge(ui, tmp_path):
     assert "2 new items found" in frag.text and "Kavita library</span>" in frag.text and "Adult" in frag.text
 
 
+async def test_ignore_and_unignore_unmapped_items(ui, ui_viewer):
+    import json
+    assert "3 new items found" in (await ui.get("/libraries/unmapped")).text
+    adult = json.dumps([{"source": "suwayomi", "id": 3, "name": "Adult"}])
+    assert (await ui_viewer.post("/libraries/ignore", data={"items": adult}, headers=H(ui_viewer))).status_code == 403
+    assert (await ui.post("/libraries/ignore", data={"items": "nonsense"}, headers=H(ui))).status_code == 400
+    r = await ui.post("/libraries/ignore", data={"items": adult}, headers=H(ui))
+    assert r.status_code == 204 and "libraries-changed" in r.headers["HX-Trigger"]
+    frag = (await ui.get("/libraries/unmapped")).text
+    assert "2 new items found" in frag and "Ignored" in frag and 'id="ignored-items"' in frag
+    assert frag.index("Ignored") > frag.index("Unmapped")
+    assert ">2<" in (await ui.get("/ui/badge")).text.replace(" ", "")      # the badge no longer counts it
+    # a pair (category + the Kavita library with its name) is ignored together
+    both = json.dumps([{"source": "suwayomi", "id": 1, "name": "Regular"}, {"source": "kavita", "id": 1, "name": "Regular"}])
+    await ui.post("/libraries/ignore", data={"items": both}, headers=H(ui))
+    frag = (await ui.get("/libraries/unmapped")).text
+    assert "1 new item found" in frag and frag.count('class="ign-name"') == 3
+    back = await ui.post("/libraries/unignore", data={"source": "suwayomi", "id": "3"}, headers=H(ui))
+    assert back.status_code == 204
+    assert (await ui.post("/libraries/unignore", data={"source": "suwayomi", "id": "3"}, headers=H(ui))).status_code == 404
+    assert "2 new items found" in (await ui.get("/libraries/unmapped")).text
+
+
+async def test_default_suwayomi_category_is_ignored_and_can_be_brought_back(app):
+    """Suwayomi's built-in 'Default' category (id 0) must not show up as something to approve."""
+    from manga_manager.app.models import IgnoredItem
+    from manga_manager.app.services.libraries import discover_unmapped, load_ignored
+
+    class Swy:
+        configured = True
+        async def categories(self):
+            return [{"id": 0, "name": "Default", "default": True, "manga_count": 4},
+                    {"id": 5, "name": "Fresh", "default": False, "manga_count": 1}]
+
+    class Kav:
+        configured = False
+
+    async with app.state.sessionmaker() as s, s.begin():      # what migration 0006 seeds
+        s.add(IgnoredItem(source="suwayomi", external_id="0", name="Default"))
+    disc = await discover_unmapped(Kav(), Swy(), [], await load_ignored(app.state.sessionmaker))
+    assert [c["name"] for c in disc.categories] == ["Fresh"] and disc.count == 1
+    assert [(i["name"], i["present"]) for i in disc.ignored] == [("Default", True)]
+    disc = await discover_unmapped(Kav(), Swy(), [], {})        # un-ignored
+    assert [c["name"] for c in disc.categories] == ["Default", "Fresh"]
+
+
 async def test_discovery_survives_unconfigured_services(app, ui):
     app.state.kavita.api_key = ""
     frag = await ui.get("/libraries/unmapped")

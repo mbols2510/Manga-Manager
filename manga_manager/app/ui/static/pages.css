@@ -198,3 +198,15 @@
 .dense .framed .age { font-size: .5625rem; padding: 3px 4px 2px; min-width: 0; top: 5px; right: 5px; }
 .dense .framed .veil { font-size: .5625rem; }
 @media (max-width: 400px) { .ucard.span-2 { grid-column: auto; } }
+
+/* libraries: ignored Kavita libraries / Suwayomi categories */
+.ignored { margin: 18px 0 8px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); padding: 0 16px; }
+.ignored > summary { cursor: pointer; padding: 12px 0; font-weight: 700; list-style-position: inside; }
+.ignored > summary .n { color: var(--ink-soft); font-weight: 400; margin-left: 4px; }
+.ignored[open] > summary { border-bottom: 1px solid var(--rule); }
+.ignored > .sub { margin: 10px 0 4px; color: var(--ink-soft); font-size: .8125rem; }
+.ign-list { list-style: none; margin: 0; padding: 4px 0 10px; display: grid; }
+.ign-list li { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--rule); }
+.ign-list li:first-child { border-top: 0; }
+.ign-list .ign-name { font-weight: 700; overflow-wrap: anywhere; }
+.ign-list .btn { margin-left: auto; }

@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from ..models import User
 from ..models import Library
 from ..security import _DUMMY, verify_password
-from ..services.libraries import discover_unmapped
+from ..services.libraries import discover_unmapped, load_ignored
 from .render import ASSET_V, render
 from .session import (COOKIE, Session, clear_failures, csrf_protect, current_session, make_cookie,
                       record_failure, require_login, safe_next, set_cookie, throttled)
@@ -70,7 +70,8 @@ async def unmapped_badge(request: Request, sess: Session = Depends(require_login
     app = request.app
     async with app.state.sessionmaker() as s:
         libs = list((await s.execute(select(Library))).scalars())
-    disc = await discover_unmapped(app.state.kavita, app.state.suwayomi, libs)
+    disc = await discover_unmapped(app.state.kavita, app.state.suwayomi, libs,
+                                   await load_ignored(app.state.sessionmaker))
     count = disc.count
     return await render(request, "_badge.html", count=count)
 

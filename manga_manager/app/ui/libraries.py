@@ -8,9 +8,10 @@ from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from ..models import LIBRARY_TYPES, Library
+from ..models import LIBRARY_TYPES, IgnoredItem, Library
 from ..validation import check_library_path
 from ..services.libraries import (check_path, discover_unmapped, import_legacy_libraries, legacy_config_path,
+                                  load_ignored,
                                   rule_matches, suggest_kavita_library)
 from .render import render
 from .session import Session, admin_write, require_admin_session, require_login
@@ -82,9 +83,43 @@ async def library_list(request: Request, _: Session = Depends(require_login)):
 @router.get("/unmapped")
 async def unmapped(request: Request, _: Session = Depends(require_admin_session)):
     libs = await _libraries(request)
-    disc = await discover_unmapped(request.app.state.kavita, request.app.state.suwayomi, libs)
+    disc = await discover_unmapped(request.app.state.kavita, request.app.state.suwayomi, libs,
+                                   await load_ignored(request.app.state.sessionmaker))
     pairs, kavita_only = disc.grouped()
     return await render(request, "_unmapped.html", pairs=pairs, kavita_only=kavita_only, disc=disc)
+
+
+@router.post("/ignore")
+async def ignore(request: Request, _: Session = Depends(admin_write)):
+    """Leave Kavita libraries / Suwayomi categories out of the Unmapped list. `items`: JSON [{source, id, name}]."""
+    form = await request.form()
+    try:
+        items = json.loads(str(form.get("items") or "[]"))
+        rows = [(str(i["source"]), str(i["id"]).strip(), str(i.get("name") or "")[:200]) for i in items]
+    except (ValueError, KeyError, TypeError):
+        return Response("Nothing to ignore", status_code=400)
+    if not rows or any(src not in ("kavita", "suwayomi") or not ident for src, ident, _n in rows):
+        return Response("Nothing to ignore", status_code=400)
+    async with request.app.state.sessionmaker() as s, s.begin():
+        for src, ident, name in rows:
+            await s.merge(IgnoredItem(source=src, external_id=ident, name=name))
+    label = rows[0][2] or rows[0][1]
+    return Response(status_code=204, headers={"HX-Trigger": json.dumps(
+        {"libraries-changed": True, "mm-toast": f"{label} ignored. It stays under Ignored if you change your mind."})})
+
+
+@router.post("/unignore")
+async def unignore(request: Request, _: Session = Depends(admin_write)):
+    form = await request.form()
+    source, ident = str(form.get("source") or ""), str(form.get("id") or "")
+    async with request.app.state.sessionmaker() as s, s.begin():
+        row = await s.get(IgnoredItem, (source, ident))
+        if row is None:
+            return Response("Not ignored", status_code=404)
+        name = row.name or ident
+        await s.delete(row)
+    return Response(status_code=204, headers={"HX-Trigger": json.dumps(
+        {"libraries-changed": True, "mm-toast": f"{name} is back in the list"})})
 
 
 def _blank_form(**over) -> dict:

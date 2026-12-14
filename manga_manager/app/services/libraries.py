@@ -11,7 +11,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from ..models import Library
+from ..models import IgnoredItem, Library
 from ..validation import check_library_path
 
 
@@ -64,6 +64,7 @@ def check_path(path: str, source: str = "", other_paths: list[str] | None = None
 class Discovery:
     kavita: list[dict] = field(default_factory=list)      # unmapped Kavita libraries
     categories: list[dict] = field(default_factory=list)  # unmapped Suwayomi categories
+    ignored: list[dict] = field(default_factory=list)     # unmapped but ignored: [{source, id, name, kind, present}]
     errors: dict[str, str] = field(default_factory=dict)  # source -> message
     configured: dict[str, bool] = field(default_factory=dict)
 
@@ -85,21 +86,54 @@ class Discovery:
         return len(pairs) + len(kavita_only)
 
 
-async def discover_unmapped(kavita, suwayomi, libraries: list[Library]) -> Discovery:
-    """Kavita libraries nobody maps to and Suwayomi categories no rule matches (clients cache for a short TTL)."""
+async def load_ignored(sessionmaker) -> dict[tuple[str, str], str]:
+    """{(source, id): name} of everything the admin chose to ignore."""
+    async with sessionmaker() as s:
+        return {(r.source, r.external_id): r.name for r in (await s.execute(select(IgnoredItem))).scalars()}
+
+
+async def discover_unmapped(kavita, suwayomi, libraries: list[Library],
+                            ignored: dict[tuple[str, str], str] | None = None) -> Discovery:
+    """Kavita libraries nobody maps to and Suwayomi categories no rule matches (clients cache for a short TTL).
+    Items in `ignored` ({(source, id): name}) are left out of the lists and returned in `.ignored` instead; entries
+    that no longer exist in Kavita/Suwayomi are still listed there (`present` False) so they can be un-ignored."""
+    ignored = ignored or {}
     out = Discovery(configured={"kavita": kavita.configured, "suwayomi": suwayomi.configured})
     mapped_ids = {lib.kavita_library_id for lib in libraries if lib.kavita_library_id is not None}
+    seen: set[tuple[str, str]] = set()
     if kavita.configured:
         try:
-            out.kavita = [k for k in await kavita.libraries() if k["id"] not in mapped_ids]
+            for k in await kavita.libraries():
+                if k["id"] in mapped_ids:
+                    continue
+                key = ("kavita", str(k["id"]))
+                if key in ignored:
+                    seen.add(key)
+                    out.ignored.append({"source": "kavita", "id": key[1], "name": k["name"], "kind": "Kavita library",
+                                        "present": True})
+                else:
+                    out.kavita.append(k)
         except Exception as exc:  # noqa: BLE001 - shown to the admin, never fatal for the page
             out.errors["kavita"] = str(exc)
     if suwayomi.configured:
         try:
-            out.categories = [c for c in await suwayomi.categories()
-                              if not any(rule_matches(lib.category_rule, c["name"]) for lib in libraries)]
+            for c in await suwayomi.categories():
+                if any(rule_matches(lib.category_rule, c["name"]) for lib in libraries):
+                    continue
+                key = ("suwayomi", str(c["id"]))
+                if key in ignored:
+                    seen.add(key)
+                    out.ignored.append({"source": "suwayomi", "id": key[1], "name": c["name"],
+                                        "kind": "Suwayomi category", "present": True})
+                else:
+                    out.categories.append(c)
         except Exception as exc:  # noqa: BLE001
             out.errors["suwayomi"] = str(exc)
+    for (source, ident), name in sorted(ignored.items()):
+        if (source, ident) not in seen and source not in out.errors:
+            out.ignored.append({"source": source, "id": ident, "name": name or ident,
+                                "kind": "Kavita library" if source == "kavita" else "Suwayomi category",
+                                "present": False})
     return out
 
 
