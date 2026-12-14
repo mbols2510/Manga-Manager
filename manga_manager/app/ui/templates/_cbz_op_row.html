@@ -1,0 +1,13 @@
+<fieldset class="t-op" data-op>
+  <div class="field"><label>Operation</label>
+    <select name="op-{{ i|default('__i__') }}-type" data-op-type>{% for k, v in types.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+  <div class="field"><label>Field</label>
+    <select name="op-{{ i|default('__i__') }}-field">{% for f in fields %}<option{% if f == "Series" %} selected{% endif %}>{{ f }}</option>{% endfor %}</select></div>
+  <div class="field" data-for="set"><label>Value</label><input type="text" name="op-{{ i|default('__i__') }}-value"></div>
+  <div class="field" data-for="number" hidden><label>Start / step / zero-pad</label>
+    <div class="row"><input type="text" name="op-{{ i|default('__i__') }}-start" value="1" size="4" aria-label="Start"><input type="text" name="op-{{ i|default('__i__') }}-step" value="1" size="4" aria-label="Step"><input type="text" name="op-{{ i|default('__i__') }}-pad" value="0" size="3" aria-label="Zero-pad"></div></div>
+  <div class="field" data-for="regex" hidden><label>Find (regex) and replace</label>
+    <input type="text" name="op-{{ i|default('__i__') }}-find" placeholder="^Vol\.\s*">
+    <input type="text" name="op-{{ i|default('__i__') }}-replace" placeholder="Volume ">
+    <label class="check"><input type="checkbox" name="op-{{ i|default('__i__') }}-icase"> Ignore case</label></div>
+</fieldset>

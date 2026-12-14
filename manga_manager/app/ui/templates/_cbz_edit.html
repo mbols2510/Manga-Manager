@@ -1,0 +1,14 @@
+<div class="modal-head"><h2>{{ f.name }}</h2><button class="btn sm ghost" type="button" data-close>Close</button></div>
+{% if f.error %}<p class="formerr" role="alert">{{ f.error }}</p>{% endif %}
+<form hx-post="/tools/cbz/f/{{ f.id }}" hx-swap="none">
+  <fieldset {% if not is_admin or f.error %}disabled{% endif %}>
+    <div class="grid2">
+    {% for k in fields %}
+      <div class="field"><label for="f_{{ k }}">{{ k }}</label>
+        {% if k in ("Summary", "Notes", "Review") %}<textarea id="f_{{ k }}" name="f_{{ k }}" rows="3" style="min-height:90px">{{ f.fields.get(k, "") }}</textarea>
+        {% else %}<input type="text" id="f_{{ k }}" name="f_{{ k }}" value="{{ f.fields.get(k, '') }}">{% endif %}</div>
+    {% endfor %}
+    </div>
+  </fieldset>
+  {% if is_admin and not f.error %}<div class="modal-foot"><button class="btn sig" type="submit">Save</button></div>{% endif %}
+</form>
