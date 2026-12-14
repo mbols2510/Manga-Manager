@@ -46,6 +46,21 @@ async def suggestions(request: Request, _: Session = Depends(require_login)):
         return JSONResponse({"suwayomi": [], "kavita": [], "manga": [], "error": str(exc)})
 
 
+@router.get("/similar")
+async def similar(title: str, request: Request, _: Session = Depends(require_login)):
+    """Kavita series that look like this Suwayomi title (decorations stripped), best first."""
+    from ..pipeline.similar import similar_series
+    kav = request.app.state.kavita
+    if not kav.configured or not title.strip():
+        return JSONResponse({"items": []})
+    try:
+        series = [s for s in await kav.all_series() if s.get("name")]
+        libs = {l["id"]: l["name"] for l in await kav.libraries()}
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"items": [], "error": str(exc)})
+    return JSONResponse({"items": similar_series(title, series, libs)})
+
+
 async def _write(request: Request, sess: Session, action):
     try:
         await action(request.app.state.sessionmaker, await _body(request), sess.user.username)

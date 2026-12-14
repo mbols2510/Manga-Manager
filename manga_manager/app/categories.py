@@ -9,6 +9,12 @@ from fnmatch import fnmatchcase
 _SEPARATORS = "_- ."
 
 
+def glob_matches(pattern: str, name: str) -> bool:
+    """Case-insensitive exact name or glob, no prefix rule (Suwayomi category lists: ADULT is not ADULT_OFFICIAL)."""
+    p, n = pattern.strip().casefold(), name.strip().casefold()
+    return bool(p and n) and fnmatchcase(n, p)
+
+
 def pattern_matches(pattern: str, name: str) -> bool:
     p, n = pattern.strip().casefold(), name.strip().casefold()
     if not p or not n:

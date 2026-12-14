@@ -18,7 +18,7 @@ function catClass(c) { return "cat-" + String(c).toLowerCase().replace(/[^a-z0-9
 
 const csrfToken = () => { try { return JSON.parse(document.body.getAttribute("hx-headers"))["X-CSRF-Token"]; } catch { return ""; } };
 const aliasForm = $("#alias-form"), aliasMsg = $("#alias-msg");
-const aliasState = { editing: null, items: [], suggested: false, pending: null, suwa: [], kav: [], manga: [], filter: "all", q: "", limit: 48 };
+const aliasState = { editing: null, items: [], suggested: false, pending: null, suwa: [], kav: [], manga: [], similar: {}, cands: [], filter: "all", q: "", limit: 48 };
 function aliasNote(text, kind = "") { aliasMsg.textContent = text; aliasMsg.className = "alias-msg" + (kind ? " " + kind : ""); }
 const RANKS = ["Normal", "Official", "Uncensored", "Official uncensored"];
 const detectRank = (t) => (/\bofficial\b/i.test(t) ? 1 : 0) + (/\buncensored\b/i.test(t) ? 2 : 0);
@@ -62,8 +62,9 @@ function combo(input, items, onPick) {
 }
 
 function aliasReset() {
-  aliasState.editing = null; aliasForm.reset();
+  aliasState.editing = null; aliasState.editingWatch = false; aliasForm.reset();
   $("#alias-save").textContent = "Add alias"; $("#alias-cancel").hidden = true;
+  showCands([], false);
 }
 function confirmBox(p) {
   if (p.kind === "delete") return `<div class="confirm" role="group" aria-label="Confirm delete"><span>Delete the alias for “${esc(p.title)}”?</span>
@@ -115,7 +116,7 @@ function aliasCard(e, canEdit) {
   if (a) {
     const fromCfg = a.source === "config", eff = a.rank || a.rank_auto || 0, i = e.i;
     line = a.watch ? `<p class="to">No official or uncensored version set. Still processed as normal.</p>`
-      : a.pending ? `<p class="to pend">Kavita source needed. Nothing is moved until you set it.</p>` : `<p class="to"><span aria-hidden="true">→</span> ${esc(a.kavita_name)}</p>`;
+      : a.pending ? `<p class="to pend">Kavita source needed. Nothing is moved until you set it.</p>${(aliasState.similar[a.suwayomi_title] || [])[0] ? `<p class="to sugg">Looks like <b>${esc(aliasState.similar[a.suwayomi_title][0].name)}</b> in Kavita${aliasState.similar[a.suwayomi_title][0].library ? ` (${esc(aliasState.similar[a.suwayomi_title][0].library)})` : ""}</p>` : ""}` : `<p class="to"><span aria-hidden="true">→</span> ${esc(a.kavita_name)}</p>`;
     if (fromCfg) tags += `<span class="src" title="Set in config.yml">config.yml</span>`;
     if (a.overridden) tags += `<span class="src" title="An alias added on the dashboard replaces this one">replaced</span>`;
     if (eff) tags += `<span class="src rank" title="Chapters from this source replace the same chapter from a lower-ranked source">${RANKS[eff]}${a.rank ? "" : " (from the name)"}</span>`;
@@ -172,15 +173,51 @@ async function aliasCall(url, body) {
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
 }
+function showSync() {
+  const el = $("#alias-sync"), y = aliasState.sync;
+  if (!el || !y || !OFFICIAL_ONLY) return;
+  const bits = [];
+  if (y.error) bits.push(`<strong class="bad">Tracking failed: ${esc(y.error)}</strong>`);
+  else {
+    bits.push(`Tracking Suwayomi categories <b>${esc([y.official, ...(y.watch || [])].filter(Boolean).join(", ") || "none")}</b> (change them under Settings > Official versions).`);
+    if (y.added?.length) bits.push(`Just added ${y.added.length}.`);
+    if (y.unmatched?.length) bits.push(`<strong class="bad">No Suwayomi category is named ${esc(y.unmatched.join(", "))}.</strong> Suwayomi has: ${esc((y.categories || []).join(", ") || "no categories")}.`);
+  }
+  el.innerHTML = bits.join(" "); el.hidden = false;
+}
 async function aliasSuggest() {
   if (aliasState.suggested) return;
   aliasState.suggested = true;
   try {
     const s = await aliasCall("/aliases/suggestions");
     aliasState.suwa = s.suwayomi || []; aliasState.kav = s.kavita || []; aliasState.manga = s.manga || [];
+    aliasState.similar = s.similar || {}; aliasState.sync = s.sync || null; showSync();
     aliasRender(await aliasCall("/aliases/data"));   // the lookup may have added aliases for new official manga
   } catch { aliasState.suggested = false; }
 }
+// Similar Kavita series for a Suwayomi title: decorations like (Official) / (Uncensored) are ignored by the server.
+const kavBox = $("#kav-suggest");
+function showCands(cands, prefill) {
+  aliasState.cands = cands;
+  const kav = $("#alias-kav");
+  kavBox.hidden = !cands.length;
+  kavBox.innerHTML = cands.length ? `<span class="hint">Looks like:</span> ` + cands.map((c, i) =>
+    `<button type="button" class="ch" data-cand="${i}" title="${esc(c.library || "")}">${esc(c.name)}${c.library ? ` <small>${esc(c.library)}</small>` : ""} <b>${Math.round(c.score * 100)}%</b></button>`).join(" ") : "";
+  if (prefill && !kav.value && cands[0]?.best) kav.value = cands[0].name;
+}
+let candSeq = 0;
+async function suggestFor(title, prefill = true) {
+  const t = String(title || "").trim(), seq = ++candSeq;
+  if (!t) return showCands([], false);
+  const known = aliasState.similar[t];
+  const items = known || (await aliasCall("/aliases/similar?title=" + encodeURIComponent(t)).catch(() => ({ items: [] }))).items;
+  if (seq === candSeq) showCands(items || [], prefill);
+}
+kavBox.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cand]"); if (!b) return;
+  $("#alias-kav").value = aliasState.cands[Number(b.dataset.cand)].name; $("#alias-kav").focus();
+});
+$("#alias-suwa").addEventListener("change", () => { if (!aliasState.editingWatch) suggestFor($("#alias-suwa").value); });
 async function openAliases(prefill) {
   aliasNote("Loading…"); aliasReset(); aliasState.pending = null; aliasState.suggested = false;   // live lookup on every visit
   try {
@@ -189,6 +226,7 @@ async function openAliases(prefill) {
     if (prefill && !aliasForm.hidden) {   // "Add alias" from the dashboard: ?add=<Suwayomi title>
       $("#alias-suwa").value = prefill; $("#alias-rank").value = String(detectRank(prefill));
       const k = looseKey(prefill), m = k && aliasState.kav.find(x => looseKey(x) === k); if (m) $("#alias-kav").value = m;
+      suggestFor(prefill);
       $("#alias-kav").focus({ preventScroll: true });
     }
   } catch (e) { aliasNote("Couldn’t load the aliases: " + e.message, "error"); }
@@ -200,7 +238,11 @@ combo($("#alias-suwa"), () => aliasState.suwa, (title) => {
   if ($("#alias-rank").value === "0") $("#alias-rank").value = String(detectRank(title));
   kav.focus();
 });
-combo($("#alias-kav"), () => aliasState.kav);
+// candidates (most alike first) come before the plain alphabetical list
+combo($("#alias-kav"), () => {
+  const first = aliasState.cands.map(c => c.name);
+  return [...first, ...aliasState.kav.filter(n => !first.includes(n))];
+});
 $("#alias-search").addEventListener("input", (e) => { aliasState.q = e.target.value; aliasState.limit = 48; aliasRender(); });
 $("#alias-tabs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-filter]"); if (!b) return;
@@ -228,6 +270,7 @@ $("#alias-rows").addEventListener("click", async (e) => {
     const title = btn.dataset.title;
     aliasReset(); $("#alias-suwa").value = title; $("#alias-rank").value = String(detectRank(title));
     const k = looseKey(title), m = k && aliasState.kav.find(x => looseKey(x) === k); if (m) $("#alias-kav").value = m;
+    suggestFor(title);
     aliasForm.scrollIntoView({ block: "start", behavior: "smooth" }); $("#alias-kav").focus({ preventScroll: true }); return;
   }
   const a = aliasState.items[Number(btn.dataset.i)] || (aliasState.pending && aliasState.items[aliasState.pending.i]);
@@ -237,15 +280,17 @@ $("#alias-rows").addEventListener("click", async (e) => {
     if (a.watch) {
       // "No official yet": this manga is the regular version, so it goes in the Kavita field. The official
       // version's Suwayomi title is what the person fills in. Saving replaces the watch entry.
-      aliasState.editing = a.suwayomi_title;
+      aliasState.editing = a.suwayomi_title; aliasState.editingWatch = true;
       $("#alias-suwa").value = ""; $("#alias-kav").value = a.suwayomi_title; $("#alias-rank").value = "0";   // picking the official title sets the source type
-      $("#alias-save").textContent = "Save"; $("#alias-cancel").hidden = false;
+      $("#alias-save").textContent = "Save"; $("#alias-cancel").hidden = false; showCands([], false);
       aliasNote(`Pick the official Suwayomi title for “${a.suwayomi_title}”. The regular one is already filled in as the Kavita series.`);
       aliasForm.scrollIntoView({ block: "start", behavior: "smooth" }); $("#alias-suwa").focus({ preventScroll: true }); return;
     }
     aliasState.editing = a.source === "dashboard" ? a.suwayomi_title : null;
     $("#alias-suwa").value = a.suwayomi_title; $("#alias-kav").value = a.kavita_name; $("#alias-rank").value = String(a.rank || 0);
     $("#alias-save").textContent = "Save"; $("#alias-cancel").hidden = false;
+    if (a.pending) suggestFor(a.suwayomi_title);       // "Set Kavita source": suggest the series it probably is
+    else showCands([], false);
     aliasNote(a.source === "config" ? "This saves a dashboard alias that replaces the one in config.yml." : "");
     aliasForm.scrollIntoView({ block: "start", behavior: "smooth" }); $("#alias-kav").focus({ preventScroll: true }); return;
   }

@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from ..models import Alias, AliasHidden
+from ..categories import glob_matches
 from .comicinfo import stripped_title
 from .preferred import detect_rank
 
@@ -118,8 +119,8 @@ async def sync_aliases(sm, cfg, mangas, dry_run: bool = False) -> list[str]:
     """Add every manga of the official category (pending) and of the no-official categories (watch) to the
     aliases. Nothing existing is changed; untouched "no official yet" entries go away when the manga leaves
     those categories or gets an (Official)/(Uncensored) title. Returns the titles added."""
-    official = (cfg.official_library or "").strip().casefold()
-    watch_cats = _names(cfg.no_official_categories)
+    official = (cfg.official_library or "").strip()
+    watch_cats = [c for c in cfg.no_official_categories if str(c).strip()]
     if not official and not watch_cats:
         return []
     book = await load_alias_book(sm, cfg)
@@ -131,8 +132,8 @@ async def sync_aliases(sm, cfg, mangas, dry_run: bool = False) -> list[str]:
         if not title or key in seen:
             continue
         seen.add(key)
-        cats = _names(manga.categories)
-        if official and official in cats:
+        cats = [c for c in manga.categories if c and c.strip()]
+        if official and any(glob_matches(official, c) for c in cats):
             if key in book.watch:
                 if not dry_run and await promote_watch(sm, manga.title):
                     added.append(manga.title)
@@ -140,7 +141,7 @@ async def sync_aliases(sm, cfg, mangas, dry_run: bool = False) -> list[str]:
             if book.has_alias(manga.title):
                 continue
             kind = "official"
-        elif watch_cats & cats and detect_rank(manga.title) == 0 and base_key(manga.title) not in covered \
+        elif any(glob_matches(w, c) for w in watch_cats for c in cats) and detect_rank(manga.title) == 0 and base_key(manga.title) not in covered \
                 and key not in book.hidden:
             wanted.add(key)
             if book.has_alias(manga.title):

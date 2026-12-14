@@ -54,12 +54,36 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
         return {"message": "caches refreshed", **warmed}
 
     runner.register("refresh-series-cache", refresh_series_cache)
+
+    async def alias_sync_job() -> dict:
+        """Keeps Aliases > No official yet / Missing Kavita source filled without anyone opening the page or a
+        pipeline run having something to move."""
+        from .services.aliases import run_sync
+        state = await run_sync(app)
+        if state["error"]:
+            raise RuntimeError(state["error"])
+        if state["unmatched"]:
+            log.warning("alias sync: no Suwayomi category is named %s", ", ".join(state["unmatched"]))
+        if not state["added"]:
+            return {"idle": True, "message": "nothing to add"}
+        return {"message": f"{len(state['added'])} manga added to the aliases", "added": len(state["added"])}
+
+    async def alias_sync_gate() -> str | None:
+        return None if suwayomi.configured else "Suwayomi is not configured"
+
+    runner.register("alias-sync", alias_sync_job, interval=600, gate=alias_sync_gate, record_idle=False)
     settings_store = SettingsStore(sessionmaker)
+
+    bg: set = set()
 
     def apply_live(values: dict) -> None:
         """Settings that something holds a copy of take effect on save, not at the next restart."""
         if "cache.series_ttl_seconds" in values:
             cache.ttl = max(0.0, float(values["cache.series_ttl_seconds"]))
+        if {"pipeline.official_library", "pipeline.no_official_categories"} & values.keys():
+            task = asyncio.create_task(runner.run("alias-sync"), name="alias-sync-after-save")   # fill the list now
+            bg.add(task)
+            task.add_done_callback(bg.discard)
         if "ui.mature_categories" in values:
             from .ui.frames import install_defaults
             install_defaults(app, values["ui.mature_categories"])

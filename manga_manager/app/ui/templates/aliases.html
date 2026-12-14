@@ -17,6 +17,7 @@
         <button class="combo-btn" type="button" aria-label="Show all Kavita series" tabindex="-1"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
         <ul class="combo-list" id="combo-kav-list" role="listbox" hidden></ul>
       </span></label>
+    <div class="wide kav-suggest" id="kav-suggest" hidden aria-live="polite"></div>
     <label class="wide">Source type
       <select id="alias-rank">
         <option value="0">Normal</option><option value="1">Official</option>
@@ -33,6 +34,7 @@
   <p class="alias-msg" id="alias-msg" role="status" aria-live="polite"></p>
 </section>
 
+<p class="alias-note" id="alias-sync" hidden></p>
 <div class="alias-tools">
   <label class="alias-find"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input id="alias-search" type="search" placeholder="Search manga" aria-label="Search manga in the aliases" autocomplete="off"></label>

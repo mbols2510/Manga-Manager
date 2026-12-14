@@ -9,6 +9,7 @@ from ..pipeline.config import load_config
 from ..pipeline.aliases import sync_aliases
 from ..pipeline.matching import SuwaManga
 from ..pipeline.preferred import RANK_LABELS, detect_rank
+from ..pipeline.similar import similar_series
 
 MAX_TITLE = 300
 
@@ -82,26 +83,60 @@ async def set_hidden(sm, title: str, hide: bool) -> None:
             await s.execute(delete(AliasHidden).where(AliasHidden.title_key == key))
 
 
+async def run_sync(app) -> dict:
+    """Add the manga of the official / no-official categories to the aliases (what the scheduled `alias-sync` job,
+    every pipeline run and the Aliases page do). Never raises: the outcome is kept in app.state.alias_sync and
+    returned, so a failure shows on the page instead of silently leaving the list empty."""
+    from datetime import datetime, timezone
+    from ..categories import glob_matches
+    st = app.state
+    state = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "added": [], "error": None,
+             "official": "", "watch": [], "categories": [], "unmatched": []}
+    try:
+        if not st.suwayomi.configured:
+            state["error"] = "Suwayomi is not configured, so nothing can be tracked."
+        else:
+            mangas = [SuwaManga.from_dict(d) for d in await st.suwayomi.library()]
+            cfg = await load_config(st.settings_store, st.sessionmaker, st.settings.data_dir)
+            names = sorted({c for m in mangas for c in m.categories if c}, key=str.casefold)
+            wanted = [c for c in [cfg.official_library, *cfg.no_official_categories] if str(c).strip()]
+            state.update(official=cfg.official_library, watch=list(cfg.no_official_categories), categories=names,
+                         unmatched=[w for w in wanted if not any(glob_matches(w, n) for n in names)])
+            state["added"] = await sync_aliases(st.sessionmaker, cfg, mangas)
+    except Exception as exc:  # noqa: BLE001
+        state["error"] = f"{type(exc).__name__}: {exc}"
+    st.alias_sync = state
+    return state
+
+
 async def suggestions(app) -> dict:
     """Live Suwayomi titles, Kavita series names and the manga cards (cover id, category, official flag).
     Also runs the alias sync, so a manga that just entered the official / no-official categories gets its entry."""
-    out = {"suwayomi": [], "kavita": [], "manga": []}
+    out = {"suwayomi": [], "kavita": [], "manga": [], "similar": {}}
     st = app.state
+    out["sync"] = await run_sync(app)          # first: a slow or broken Kavita must not stop the tracking
     mangas = []
     if st.suwayomi.configured:
         mangas = [SuwaManga.from_dict(d) for d in await st.suwayomi.library()]
+    kseries = []
     if st.kavita.configured:
-        out["kavita"] = sorted({s["name"] for s in await st.kavita.all_series() if s.get("name")}, key=str.casefold)
+        kseries = [s for s in await st.kavita.all_series() if s.get("name")]
+        out["kavita"] = sorted({s["name"] for s in kseries}, key=str.casefold)
     if mangas:
         cfg = await load_config(st.settings_store, st.sessionmaker, st.settings.data_dir)
-        try:
-            await sync_aliases(st.sessionmaker, cfg, mangas)
-        except Exception:  # noqa: BLE001 - the page works without the sync
-            pass
-        official = (cfg.official_library or "").strip().casefold()
+        official = (cfg.official_library or "").strip()
         out["suwayomi"] = sorted({m.title for m in mangas}, key=str.casefold)
+        from ..categories import glob_matches
         out["manga"] = sorted(
             ({"id": m.id, "title": m.title, "category": m.categories[0] if m.categories else "",
-              "categories": list(m.categories), "official": bool(official) and official in
-              {c.casefold() for c in m.categories}} for m in mangas), key=lambda m: m["title"].casefold())
+              "categories": list(m.categories), "official": bool(official) and any(
+                  glob_matches(official, c) for c in m.categories)} for m in mangas),
+            key=lambda m: m["title"].casefold())
+        if kseries:
+            libs = {l["id"]: l["name"] for l in await st.kavita.libraries()}
+            async with st.sessionmaker() as s:
+                pending = [a.suwayomi_title for a in (await s.execute(select(Alias))).scalars()
+                           if not a.kavita_name.strip()]
+            for title in pending:
+                out["similar"][title] = similar_series(title, kseries, libs)
     return out
