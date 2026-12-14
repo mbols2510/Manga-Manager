@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 
 from .. import __version__
 from .api import discovery, health, jobs, libraries
+from .api import pipeline as pipeline_api
 from .api import settings as settings_api
 from .cache import TTLCache
 from .clients.kavita import AsyncKavitaClient
@@ -17,6 +18,7 @@ from .clients.suwayomi import AsyncSuwayomiClient
 from .config import BootstrapSettings
 from .database import make_engine, make_sessionmaker, run_migrations
 from .models import User
+from .pipeline.jobs import register_pipeline
 from .runner import JobRunner
 from .security import hash_password
 from .settings_store import SettingsStore
@@ -47,6 +49,9 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
         return {"message": "caches refreshed", **warmed}
 
     runner.register("refresh-series-cache", refresh_series_cache)
+    settings_store = SettingsStore(sessionmaker)
+    pipeline_service = register_pipeline(runner, sessionmaker=sessionmaker, kavita=kavita, suwayomi=suwayomi,
+                                         settings=settings_store, data_dir=cfg.data_dir)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -71,11 +76,12 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
     app.state.settings = cfg
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker
-    app.state.settings_store = SettingsStore(sessionmaker)
+    app.state.settings_store = settings_store
+    app.state.pipeline = pipeline_service
     app.state.kavita = kavita
     app.state.suwayomi = suwayomi
     app.state.runner = runner
-    for module in (health, libraries, discovery, settings_api, jobs):
+    for module in (health, libraries, discovery, settings_api, jobs, pipeline_api):
         app.include_router(module.router)
     install_ui(app)
     return app

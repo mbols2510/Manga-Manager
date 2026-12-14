@@ -337,6 +337,9 @@ class Pipeline:
         await asyncio.to_thread(self._cleanup_empty, d.folder.path)
         if existing and cfg.align_series_name:
             await asyncio.to_thread(self._align_series_name, landed, dest, existing.name)
+            for m in moves:          # the archive was rebuilt: undo compares against what is on disk now
+                if m["kind"] == "move" and Path(m["dst"]).exists():
+                    m["size"] = Path(m["dst"]).stat().st_size
         if cfg.covers_write_file:
             await CoverStore(cfg.thumbnails, self.d.suwayomi).write_cover_file(suwa.id, dest, cfg.covers_file_name)
 

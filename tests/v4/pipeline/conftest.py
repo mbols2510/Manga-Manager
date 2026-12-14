@@ -86,6 +86,8 @@ class FakeKavita:
         if path == "/api/Plugin/authenticate":
             self.token_calls += 1
             return httpx.Response(200, json={"token": "t"})
+        if path == "/api/Library/libraries":
+            return httpx.Response(200, json=[])
         if path == "/api/Series/all-v2":
             return httpx.Response(200, json=list(self.series))
         if path == "/api/Library/scan":

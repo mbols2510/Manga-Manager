@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -26,6 +27,17 @@ class ServiceError(Exception):
 
 def _restore(trash_path: Path, target: Path) -> None:
     atomic_move(trash_path, target)
+
+
+def _settle_folder(folder: Path) -> None:
+    """A recreated download folder gets a fresh mtime; give it its newest file's, so the next run does not wait
+    settle_seconds for a download that finished long ago."""
+    try:
+        newest = max((f.stat().st_mtime for f in folder.iterdir()), default=None)
+        if newest is not None:
+            os.utime(folder, (newest, newest))
+    except OSError:
+        pass
 
 
 async def undo_update(p: Pipeline, update_id: int, *, chapters: list[str] | None = None, scan: bool = True,
@@ -95,6 +107,9 @@ async def undo_update(p: Pipeline, update_id: int, *, chapters: list[str] | None
         except Exception as exc:  # noqa: BLE001
             errors.append(f"{target.name}: {exc}")
             left.append(m)
+
+    for folder in {Path(m["src"]).parent for m in entries if m.get("src")}:
+        await asyncio.to_thread(_settle_folder, folder)
 
     # 3. bookkeeping
     remaining = [m for m in row.moves if m not in entries] + left

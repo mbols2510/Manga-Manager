@@ -28,6 +28,10 @@ def tmp_name(dst: Path) -> Path:
     return dst.with_name(f".{dst.name}.{uuid.uuid4().hex[:8]}{TMP_SUFFIX}")
 
 
+def same_device(a: Path, b: Path) -> bool:
+    return os.stat(a).st_dev == os.stat(b).st_dev
+
+
 def atomic_move(src: Path, dst: Path, backup: "callable | None" = None) -> MoveResult:
     """Move src to dst. `backup(dst)` is called (if dst exists) before it is replaced, to keep a copy of the old
     file; it must not remove it. Raises on failure with src untouched and no temp file left behind."""
@@ -36,7 +40,7 @@ def atomic_move(src: Path, dst: Path, backup: "callable | None" = None) -> MoveR
     size = src.stat().st_size
     renamed = False
     try:
-        if os.stat(src).st_dev == os.stat(dst.parent).st_dev:
+        if same_device(src, dst.parent):
             os.rename(src, tmp)
             renamed = True
         else:
