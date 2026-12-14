@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 4.0.0-rc4 (pre-release)
 
 ### Fixed
 - Notifications: covers in Discord embeds and in the ntfy phone app. Notifications now carry signed cover links
