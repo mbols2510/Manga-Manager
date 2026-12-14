@@ -213,7 +213,7 @@ async def test_covers(app, ui, anon, tmp_path, monkeypatch):
     r = await ui.get("/thumb/7.png")
     assert r.status_code == 200 and r.headers["content-type"] == "image/png" and r.content == png
     assert (await ui.get("/thumb/999.png")).status_code == 404
-    assert (await anon.get("/thumb/7.png")).status_code == 303                     # login required
+    assert (await anon.get("/thumb/7.png")).status_code == 404                     # no login, no signature
     await seed(app, tmp_path)
 
     async def cover(series_id):
@@ -361,3 +361,32 @@ async def test_settings_page_backup_ui(app, ui, ui_viewer):
     assert r.status_code == 200 and "Preview" in r.text
     r = await ui.post("/settings/import", headers=H(ui), files={"file": ("b.json", b"nope", "application/json")})
     assert r.status_code == 422 and "not valid JSON" in r.text
+
+
+async def test_signed_cover_links_work_without_a_login(app, anon, tmp_path, monkeypatch):
+    from manga_manager.app import cover_links
+    thumbs = tmp_path / "thumbs"
+    thumbs.mkdir()
+    png = bytes.fromhex("89504e470d0a1a0a") + b"x" * 20
+    (thumbs / "7.png").write_bytes(png)
+    (thumbs / "8.png").write_bytes(png)
+    await app.state.settings_store.set_many({"paths.suwayomi_thumbnails": str(thumbs)})
+    secret = await cover_links.load_secret(app.state.sessionmaker)
+    r = await anon.get(cover_links.path(secret, "thumb", 7))
+    assert r.status_code == 200 and r.content == png and "public" in r.headers["cache-control"]
+    assert (await anon.head(cover_links.path(secret, "thumb", 7))).status_code == 200
+    # a signature is only good for its own id and kind, and a wrong one is a plain 404 (no redirect, no hint)
+    sig7 = cover_links.sign(secret, "thumb", 7)
+    assert (await anon.get(f"/thumb/8.png?s={sig7}")).status_code == 404
+    assert (await anon.get("/thumb/7.png?s=" + "0" * 32)).status_code == 404
+    assert (await anon.get("/thumb/7.png?s=")).status_code == 404
+    assert (await anon.get(f"/kcover/7.png?s={sig7}")).status_code == 404
+    await seed(app, tmp_path)
+
+    async def cover(series_id):
+        return b"IMG", "image/jpeg"
+    monkeypatch.setattr(app.state.kavita, "series_cover", cover)
+    r = await anon.get(cover_links.path(secret, "kcover", 70))
+    assert r.status_code == 200 and r.content == b"IMG"
+    assert (await anon.get(cover_links.path(secret, "kcover", 12345))).status_code == 404   # signed but unknown series
+    assert (await anon.get("/kcover/70.png")).status_code == 404

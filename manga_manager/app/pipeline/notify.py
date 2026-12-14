@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 from sqlalchemy import select
 
+from .. import cover_links
 from ..models import Outbox
 from ..settings_store import SettingsStore
 from .digest import build_digest, in_quiet_hours
@@ -81,6 +82,7 @@ class OutboxService:
                  sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, clock: Callable[[], datetime] = _now):
         self.sm, self.settings = sessionmaker, settings
         self._transport, self._sleep, self._clock = transport, sleep, clock
+        self._secret: str | None = None
 
     async def enqueue_update(self, *, title: str, is_new: bool, category: str, chapters: list[str],
                              suwayomi_id: int | None, replaced: list[str], duplicates: list[str],
@@ -236,14 +238,27 @@ class OutboxService:
             return f"{type(exc).__name__}: {exc}"
         return None if resp.status_code < 400 else explain_http(channel, resp.status_code, resp.text, bool(token_of(cfg)))
 
+    async def _cover_url(self, dash: str, p: dict) -> str:
+        """Signed, login-free cover address for external clients (ntfy phone app, Discord's image proxy); needs the
+        dashboard address (notify.dashboard_url) as the base, empty when that is not set."""
+        if not dash:
+            return ""
+        if p.get("suwayomi_id") is not None and p.get("media") != "novel":
+            kind, item = "thumb", p["suwayomi_id"]
+        elif p.get("kavita_series_id") is not None:
+            kind, item = "kcover", p["kavita_series_id"]
+        else:
+            return ""
+        if self._secret is None:
+            self._secret = await cover_links.load_secret(self.sm)
+        return dash + cover_links.path(self._secret, kind, item)
+
     async def _send(self, http: httpx.AsyncClient, row: Outbox, cfg: dict) -> str | None:
         p = row.payload
         if "raw" in p:
             return await self._send_raw(http, row, cfg)
         dash = cfg["notify.dashboard_url"].rstrip("/")
-        cover = f"{dash}/thumb/{p['suwayomi_id']}.png" if dash and p.get("suwayomi_id") is not None else ""
-        if dash and p.get("kavita_series_id") is not None and p.get("suwayomi_id") is None:
-            cover = f"{dash}/kcover/{p['kavita_series_id']}.png"
+        cover = await self._cover_url(dash, p)
         try:
             if row.channel == "ntfy":
                 url, token = ntfy_target(cfg, p["media"])

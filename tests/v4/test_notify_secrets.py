@@ -147,3 +147,38 @@ async def test_settings_page_shows_token_state_sends_real_tests_and_retries(app,
     r = await c.post("/settings/outbox/retry", headers=H(c))
     assert "0 gave up" in r.text and "1 notification queued again" in r.headers["HX-Trigger"]
     await c.aclose()
+
+
+async def test_covers_in_ntfy_and_discord_are_signed_and_use_the_dashboard_address(sm, schema, no_env):
+    from manga_manager.app import cover_links
+    got = []
+    box = OutboxService(sm, SettingsStore(sm), transport=httpx.MockTransport(
+        lambda r: (got.append((str(r.url), json.loads(r.content))), httpx.Response(200))[1]))
+    await box.settings.set_many({"notify.ntfy_url": "http://ntfy.test", "notify.discord_webhook": "http://d.test/m",
+                                 "notify.dashboard_url": "https://mm.example.org/", "notify.delay_seconds": 0.0})
+    secret = await cover_links.load_secret(sm)
+    await box.enqueue_update(title="M", is_new=True, category="Regular", chapters=["1"], suwayomi_id=7,
+                             replaced=[], duplicates=[])
+    await box.enqueue_update(title="N", is_new=True, category="Novels", chapters=["Vol 1"], suwayomi_id=None,
+                             replaced=[], duplicates=[], media="novel", kavita_series_id=70)
+    await box.deliver_due()
+    bodies = {u: [] for u, _ in got}
+    for u, b in got:
+        bodies[u].append(b)
+    ntfy, discord = bodies["http://ntfy.test"], bodies["http://d.test/m"]
+    want_m = "https://mm.example.org" + cover_links.path(secret, "thumb", 7)
+    want_n = "https://mm.example.org" + cover_links.path(secret, "kcover", 70)
+    assert {b["attach"] for b in ntfy} == {want_m, want_n} and all(b["icon"] == b["attach"] for b in ntfy)
+    assert {b["embeds"][0]["thumbnail"]["url"] for b in discord} == {want_m, want_n}
+    assert "?s=" in want_m and len(want_m.split("?s=")[1]) == cover_links.SIG_LEN
+
+
+async def test_no_cover_without_a_dashboard_address(sm, schema, no_env):
+    got = []
+    box = OutboxService(sm, SettingsStore(sm), transport=httpx.MockTransport(
+        lambda r: (got.append(json.loads(r.content)), httpx.Response(200))[1]))
+    await box.settings.set_many({"notify.ntfy_url": "http://ntfy.test", "notify.delay_seconds": 0.0})
+    await box.enqueue_update(title="M", is_new=True, category="Regular", chapters=["1"], suwayomi_id=7,
+                             replaced=[], duplicates=[])
+    await box.deliver_due()
+    assert "attach" not in got[0]

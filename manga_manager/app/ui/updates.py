@@ -20,7 +20,8 @@ from ..pipeline.notify_text import chapter_ranges
 from ..categories import matches_any
 from .frames import FrameChooser, slug as frame_slug
 from .render import render
-from .session import Session, admin_write, require_login
+from .. import cover_links
+from .session import Session, _secret, admin_write, current_session, require_login
 
 router = APIRouter(include_in_schema=False)
 PAGE = 48
@@ -271,9 +272,23 @@ async def _thumbnails_dir(request: Request):
     return Path(value) if value else PipelineConfig().thumbnails
 
 
-@router.get("/thumb/{manga_id:int}.png")
-async def thumb(manga_id: int, request: Request, _: Session = Depends(require_login)):
-    """The cover as Suwayomi stored it (the .png in the URL is only a name; the real image type is sent)."""
+async def _cover_access(request: Request, kind: str, item_id: int, s: str | None) -> bool:
+    """True for a signed link (no login needed, only that one cover); False for a logged-in browser. Anyone else gets a
+    plain 404 (not a redirect to the login page, and nothing that tells a real id from a wrong one)."""
+    if s is not None:
+        if cover_links.verify(await _secret(request), kind, item_id, s):
+            return True
+        raise HTTPException(404, "no cover")
+    if await current_session(request) is None:
+        raise HTTPException(404, "no cover")
+    return False
+
+
+@router.api_route("/thumb/{manga_id:int}.png", methods=["GET", "HEAD"])
+async def thumb(manga_id: int, request: Request, s: str | None = None):
+    """The cover as Suwayomi stored it (the .png in the URL is only a name; the real image type is sent). Works with a
+    login session or a signed link (?s=...)."""
+    signed = await _cover_access(request, "thumb", manga_id, s)
     store = CoverStore(await _thumbnails_dir(request), request.app.state.suwayomi)
     cover = store.find(manga_id)
     if cover is None:
@@ -283,12 +298,15 @@ async def thumb(manga_id: int, request: Request, _: Session = Depends(require_lo
             cover = await store.fetch(manga_id)
     if cover is None:
         raise HTTPException(404, "no cover")
-    return Response(cover.read(), media_type=cover.mime, headers={"Cache-Control": "private, max-age=3600"})
+    return Response(cover.read(), media_type=cover.mime,
+                    headers={"Cache-Control": "public, max-age=86400" if signed else "private, max-age=3600"})
 
 
-@router.get("/kcover/{series_id:int}.png")
-async def kavita_cover(series_id: int, request: Request, _: Session = Depends(require_login)):
-    """A Kavita series cover (the epub's cover for novels). Only series the dashboard lists are served."""
+@router.api_route("/kcover/{series_id:int}.png", methods=["GET", "HEAD"])
+async def kavita_cover(series_id: int, request: Request, s: str | None = None):
+    """A Kavita series cover (the epub's cover for novels and fanfiction). Only series the dashboard lists are served;
+    a login session or a signed link (?s=...) is needed."""
+    signed = await _cover_access(request, "kcover", series_id, s)
     async with request.app.state.sessionmaker() as s:
         known = (await s.execute(select(Update.id).where(Update.kavita_series_id == series_id).limit(1))
                  ).scalar_one_or_none()
@@ -301,7 +319,8 @@ async def kavita_cover(series_id: int, request: Request, _: Session = Depends(re
             data, mime = await request.app.state.kavita.series_cover(series_id)
     except Exception:  # noqa: BLE001
         raise HTTPException(404, "no cover") from None
-    return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
+    return Response(data, media_type=mime,
+                    headers={"Cache-Control": "public, max-age=86400" if signed else "private, max-age=3600"})
 
 
 @router.get("/frame/{category}/{number:int}")

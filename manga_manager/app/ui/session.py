@@ -12,14 +12,12 @@ from urllib.parse import quote
 
 from fastapi import Depends, HTTPException, Request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
 
-from ..models import Setting, User
+from ..cover_links import load_secret
+from ..models import User
 
 COOKIE = "mm_session"
 MAX_AGE = 30 * 24 * 3600
-_SECRET_KEY = "_ui.session_secret"  # underscore: not in settings_store.DEFAULTS, so never listed or editable
 
 
 async def _secret(request: Request) -> str:
@@ -27,12 +25,8 @@ async def _secret(request: Request) -> str:
     cached = getattr(app.state, "ui_secret", None)
     if cached:
         return cached
-    async with app.state.sessionmaker() as s, s.begin():
-        await s.execute(insert(Setting).values(key=_SECRET_KEY, value=secrets.token_urlsafe(48))
-                        .on_conflict_do_nothing(index_elements=["key"]))
-        value = (await s.execute(select(Setting.value).where(Setting.key == _SECRET_KEY))).scalar_one()
-    app.state.ui_secret = value
-    return value
+    app.state.ui_secret = await load_secret(app.state.sessionmaker)
+    return app.state.ui_secret
 
 
 async def _serializer(request: Request) -> URLSafeTimedSerializer:
