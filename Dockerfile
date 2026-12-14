@@ -21,6 +21,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY manga_manager ./manga_manager
+COPY alembic.ini ./alembic.ini
 COPY config.example.yml /app/config.example.yml
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
