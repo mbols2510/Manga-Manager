@@ -65,6 +65,16 @@ async def undo_update(p: Pipeline, update_id: int, *, chapters: list[str] | None
         if not dst.exists():
             if src.exists():
                 done += 1          # already back (a repeated undo)
+                if m.get("trash_id"):   # an earlier attempt may have failed between the two steps below
+                    item = await p.store.get_trash(m["trash_id"])
+                    if item and not item.restored_at and Path(item.trash_path).exists():
+                        try:
+                            await asyncio.to_thread(_restore, Path(item.trash_path), dst)
+                            await p.store.mark_restored(item.id)
+                            restored += 1
+                        except Exception as exc:  # noqa: BLE001
+                            errors.append(f"{dst.name}: {exc}")
+                            left.append(m)
             else:
                 errors.append(f"{dst.name}: not in the library any more")
                 left.append(m)

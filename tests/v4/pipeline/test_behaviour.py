@@ -1,5 +1,6 @@
 """New in 4.0: idle fast-path, atomic moves, deferred follow-up, outbox, guard requirements, preview, undo."""
 import asyncio
+import errno
 import os
 import time
 from pathlib import Path
@@ -109,8 +110,15 @@ def test_atomic_move_uses_a_temp_name_without_archive_extension(tmp_path):
     assert [p.name for p in (tmp_path / "lib" / "A").iterdir()] == ["1.cbz"]
 
 
+def _exdev(monkeypatch):
+    """Two mounts of one host filesystem: same st_dev, but rename() fails with EXDEV (seen with real Docker volumes)."""
+    def rename(a, b):
+        raise OSError(errno.EXDEV, "Invalid cross-device link")
+    monkeypatch.setattr(os, "rename", rename)
+
+
 def test_atomic_move_across_filesystems_copies_then_removes_source_last(tmp_path, monkeypatch):
-    monkeypatch.setattr(moves, "same_device", lambda a, b: False)
+    _exdev(monkeypatch)
     src = make_cbz(tmp_path / "dl" / "A" / "1.cbz", "A", "1")
     mtime = src.stat().st_mtime
     dst = tmp_path / "lib" / "A" / "1.cbz"
@@ -124,7 +132,8 @@ def test_atomic_move_across_filesystems_copies_then_removes_source_last(tmp_path
 
 def test_atomic_move_failure_leaves_old_file_and_source_untouched(tmp_path, monkeypatch):
     for same in (True, False):
-        monkeypatch.setattr(moves, "same_device", lambda a, b, same=same: same)
+        if not same:
+            _exdev(monkeypatch)
         src = make_cbz(tmp_path / f"dl{same}" / "A" / "1.cbz", "A", "1")
         dst = make_cbz(tmp_path / f"lib{same}" / "A" / "1.cbz", "A", "1")
         old = dst.read_bytes()
@@ -433,6 +442,26 @@ async def test_undo_restores_the_file_a_redownload_overwrote(env):
     assert out["restored"] == 1 and (series_dir / "Chapter 5.cbz").read_bytes() == old_bytes
     assert (env.downloads / "Src" / "Series" / "Chapter 5.cbz").exists()
     assert series_dir.exists(), "an existing series folder stays"
+
+
+async def test_undo_retry_restores_the_backup_after_a_failed_first_attempt(env, monkeypatch):
+    """Real Docker volumes: restoring from the trash failed (EXDEV) after the new file was already moved back;
+    the repeated undo must still bring the old file back instead of calling it 'already undone'."""
+    series_dir = env.libs["Regular"] / "Series"
+    old = make_cbz(series_dir / "Chapter 5.cbz", "Series", "5")
+    old_bytes = old.read_bytes()
+    make_cbz(env.downloads / "Src" / "Series" / "Chapter 5.cbz", "Series", "5", pages=3)
+    env.suwa.mangas = [sm_(1, "Series", ["Regular"], "Src")]
+    env.kavita.series = [ks(7, "Series", 1, False, str(series_dir))]
+    await env.run()
+    u = (await env.updates())[0]
+    real = services._restore
+    monkeypatch.setattr(services, "_restore", lambda a, b: (_ for _ in ()).throw(OSError("boom")))
+    first = await services.undo_update(env.pipe, u.id)
+    assert first["restored"] == 0 and first["errors"] and not (series_dir / "Chapter 5.cbz").exists()
+    monkeypatch.setattr(services, "_restore", real)
+    second = await services.undo_update(env.pipe, u.id)
+    assert second["restored"] == 1 and (series_dir / "Chapter 5.cbz").read_bytes() == old_bytes
 
 
 async def test_undo_brings_back_a_chapter_a_preferred_source_replaced(env):

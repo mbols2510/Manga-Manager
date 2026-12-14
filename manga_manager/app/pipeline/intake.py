@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import errno
 import os
 import shutil
 import time
@@ -33,7 +34,7 @@ from pathlib import Path
 from . import ao3
 from .config import LibraryRule, PipelineConfig, load_config
 from .matching import KavitaIndex, KSeries
-from .moves import same_device, to_trash, unique_in
+from .moves import to_trash, unique_in
 from .scans import ScanCoordinator
 from .store import PipelineStore
 
@@ -360,9 +361,11 @@ class IntakeEngine:
                 size = len(data)
             else:
                 size = src.path.stat().st_size
-                if same_device(src.path, target.parent):
+                try:
                     os.rename(src.path, part)
-                else:
+                except OSError as exc:      # EXDEV: another mount, even when st_dev matches
+                    if exc.errno != errno.EXDEV:
+                        raise
                     shutil.copy2(src.path, part)
                     if part.stat().st_size != size:
                         raise OSError(f"copy of {src.path.name} is {part.stat().st_size} bytes, expected {size}")

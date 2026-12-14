@@ -6,6 +6,7 @@ sees a half-written file (the temp name has no archive extension). The source is
 """
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import time
@@ -40,13 +41,18 @@ def atomic_move(src: Path, dst: Path, backup: "callable | None" = None) -> MoveR
     size = src.stat().st_size
     renamed = False
     try:
-        if same_device(src, dst.parent):
+        try:
+            # st_dev alone is not enough: two bind mounts / volumes of one host filesystem share a st_dev but
+            # rename() across them still fails with EXDEV (seen with the trash in /data and a library volume)
             os.rename(src, tmp)
             renamed = True
-        else:
+        except OSError as exc:
+            if exc.errno != errno.EXDEV:
+                raise
+        if not renamed:
             shutil.copy2(src, tmp)
-            if tmp.stat().st_size != size:
-                raise OSError(f"copy of {src.name} is {tmp.stat().st_size} bytes, expected {size}")
+        if not renamed and tmp.stat().st_size != size:
+            raise OSError(f"copy of {src.name} is {tmp.stat().st_size} bytes, expected {size}")
         overwritten = dst.exists()
         if overwritten and backup is not None:
             backup(dst)

@@ -85,6 +85,24 @@ async def test_novel_new_series_filed_scanned_recorded_notified(ie):
     assert "Light novels" in str(ie.ntfy.received[0][1])
 
 
+async def test_intake_across_mounts_copies_when_rename_fails_with_exdev(ie, monkeypatch):
+    """Two Docker volumes on one host filesystem share st_dev, yet rename() between them fails with EXDEV."""
+    import errno
+    make_epub(ie.novel_in / "Other" / "Vol 1.epub")
+    age(ie.novel_in / "Other")
+    real = os.rename
+
+    def rename(a, b):
+        if str(b).endswith(".part"):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        real(a, b)
+    monkeypatch.setattr(os, "rename", rename)
+    out = await ie.intake.run()
+    assert out["moved"] == 1 and not out["errors"]
+    assert [p.name for p in (ie.novel_lib / "Other").iterdir()] == ["Vol 1.epub"]
+    assert not (ie.novel_in / "Other").exists()
+
+
 async def test_novel_existing_series_reuses_folder_and_scans_series(ie):
     existing = ie.novel_lib / "Kavita Folder"
     make_epub(existing / "Vol 1.epub")
