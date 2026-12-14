@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import (BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text,
-                        func, text)
+from sqlalchemy import (BigInteger, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String,
+                        Text, func, text)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -64,6 +64,7 @@ class Alias(Base):
     suwayomi_title: Mapped[str] = mapped_column(Text, nullable=False)
     kavita_name: Mapped[str] = mapped_column(Text, nullable=False)
     rank: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")  # 0 normal,1 official,2 uncensored,3 both
+    watch: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))  # "no official yet" entry
     updated_by: Mapped[str | None] = mapped_column(String(80))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now(), nullable=False)
@@ -101,6 +102,50 @@ class Update(Base):
     destination: Mapped[str | None] = mapped_column(Text)
     replaced = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
     duplicates = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    # one entry per file: {kind: move|trash, label, src, dst, size, trash_id} - what "undo last move" needs
+    moves = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    status: Mapped[str] = mapped_column(String(10), nullable=False, server_default="active")  # active|undone
+
+
+class AliasHidden(Base):
+    """Manga hidden from the "no official yet" list."""
+    __tablename__ = "alias_hidden"
+    title_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class ChapterSource(Base):
+    """Source rank of every chapter file the pipeline filed (preferred sources)."""
+    __tablename__ = "chapter_sources"
+    series_dir: Mapped[str] = mapped_column(Text, primary_key=True)
+    file_name: Mapped[str] = mapped_column(Text, primary_key=True)
+    chapter_key: Mapped[str] = mapped_column(Text, nullable=False)
+    rank: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    suwayomi_id: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = _now()
+
+
+class CoverUpload(Base):
+    __tablename__ = "cover_uploads"
+    series_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    suwayomi_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    image_mtime: Mapped[float] = mapped_column(Float, nullable=False)
+    uploaded_at: Mapped[datetime] = _now()
+
+
+class TrashItem(Base):
+    """A file moved out of a library (replaced / dropped / overwritten); restorable until purged."""
+    __tablename__ = "trash"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    original_path: Mapped[str] = mapped_column(Text, nullable=False)
+    trash_path: Mapped[str] = mapped_column(Text, nullable=False)
+    series_id: Mapped[int | None] = mapped_column(Integer)
+    series_name: Mapped[str | None] = mapped_column(Text)
+    library_id: Mapped[int | None] = mapped_column(Integer)
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    reason: Mapped[str | None] = mapped_column(Text)
+    deleted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    restored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Outbox(Base):

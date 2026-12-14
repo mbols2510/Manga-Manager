@@ -11,6 +11,7 @@ class BootstrapSettings(BaseSettings):
     database_url: str = Field(default="", validation_alias="DATABASE_URL")
     db_schema: str | None = Field(default=None, validation_alias="MM_DB_SCHEMA")  # tests / side-by-side installs
     auto_migrate: bool = Field(default=True, validation_alias="MM_AUTO_MIGRATE")
+    data_dir: str = Field(default="/data", validation_alias="MM_DATA_DIR")  # trash, run state
 
     kavita_url: str = Field(default="", validation_alias="KAVITA_URL")
     kavita_api_key: str = Field(default="", validation_alias="KAVITA_API_KEY")

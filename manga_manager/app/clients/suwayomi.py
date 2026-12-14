@@ -20,6 +20,11 @@ query Library { mangas(condition: {inLibrary: true}) { nodes {
 """
 
 
+DOWNLOAD_QUEUE_QUERY = """
+query DownloadQueue { downloadStatus { queue { state manga { id title } } } }
+"""
+
+
 class AsyncSuwayomiClient:
     def __init__(self, base_url: str, username: str = "", password: str = "", *, cache: TTLCache | None = None,
                  timeout: float = 30.0, transport: httpx.AsyncBaseTransport | None = None):
@@ -69,3 +74,19 @@ class AsyncSuwayomiClient:
                      "source": (n.get("source") or {}).get("displayName") or "",
                      "categories": [c["name"] for c in (n.get("categories") or {}).get("nodes", [])]} for n in nodes]
         return await self.cache.get("suwayomi:library", load)
+
+    async def ping(self) -> None:
+        await self.graphql("{ __typename }")
+
+    async def download_queue(self) -> list[dict]:
+        """Chapters still queued/downloading: [{state, manga: {id, title}}]. Never cached."""
+        data = await self.graphql(DOWNLOAD_QUEUE_QUERY)
+        return list((data.get("downloadStatus") or {}).get("queue") or [])
+
+    async def download_thumbnail(self, manga_id: int) -> bytes | None:
+        """Cover via Suwayomi's REST endpoint (only when the thumbnail file is not on disk)."""
+        try:
+            resp = await self._http.get(f"{self.base_url}/api/v1/manga/{manga_id}/thumbnail")
+        except httpx.HTTPError:
+            return None
+        return resp.content if resp.status_code < 400 and resp.content else None

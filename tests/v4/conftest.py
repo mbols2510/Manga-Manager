@@ -15,7 +15,8 @@ from manga_manager.app.factory import create_app
 from manga_manager.app.models import User
 from manga_manager.app.security import hash_password
 
-TABLES = "libraries, settings, users, aliases, runs, updates, outbox, carries"
+TABLES = ("libraries, settings, users, aliases, runs, updates, outbox, carries, alias_hidden, chapter_sources, "
+          "cover_uploads, trash")
 
 KAVITA_LIBRARIES = [
     {"id": 1, "name": "Regular", "type": 0, "folders": ["/manga/Regular"]},
