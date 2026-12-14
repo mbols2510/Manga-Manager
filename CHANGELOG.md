@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased (4.0.0-rc2)
+
+### Fixed
+- Doubles: the list, trash and counters reload by themselves when a check or "Process all" finishes (no manual refresh).
+  Missing, Collections and Combine were checked: they already refresh.
+- Login page was unstyled behind the reverse proxy (an old 3.x service worker answered `/static/app.css` from its cache).
+  The login page now carries its own styles, asset URLs are fingerprinted (`?v=`), the service worker installs even when one
+  file fails, and static files have proper cache headers. If a browser still shows the old look once, reload twice.
+- uvicorn trusts `X-Forwarded-*` from the proxy (`FORWARDED_ALLOW_IPS`, default any address; narrow it to your proxy).
+- Updates: links to Kavita use the public address (`kavita.public_url` setting, then `KAVITA_PUBLIC_URL`, then the internal URL).
+  `import-v3` fills it from config.yml / `KAVITA_PUBLIC_URL` and can be re-run; it never overwrites an address saved in 4.x.
+- Decorative cover frames of 3.x are back for the 18+ libraries (`config/frames/<library>/`, `MM_FRAMES_DIR`), random per cover.
+
+### Added
+- Libraries: Ignore / Stop ignoring for unmapped Kavita libraries and Suwayomi categories (migration 0006); the Suwayomi
+  "Default" category starts out ignored.
+- Settings: live status cards (Kavita, Suwayomi, ntfy, Discord, database, folders) with version, answer time and error detail,
+  checked on load and every minute.
+
 ## 4.0.0-rc1 (pre-release)
 
 A rewrite; 3.6.3 data can be imported (see README, "Migrating from 3.6.3").
