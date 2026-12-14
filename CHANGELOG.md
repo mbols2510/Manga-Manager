@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (after 4.0.0-rc2)
+## 4.0.0-rc3 (pre-release)
 
 ### Fixed
 - Tools: the CBZ editor, Collections and Combine tabs are always in the tab bar (it used to probe the route table and they
