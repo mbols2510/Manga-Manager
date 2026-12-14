@@ -269,7 +269,7 @@ async def test_alias_watch_pending_hide(app, client):
 async def test_aliases_page_and_session_endpoints(app, ui, ui_viewer):
     page = (await ui.get("/aliases")).text
     assert "Add or change an alias" in page and "/static/aliases.js" in page and "OFFICIAL_ONLY" in page
-    assert "const BLUR = [&#34;hentai&#34;]" in page or 'const BLUR = ["hentai"]' in page
+    assert "const BLUR = [&#34;hentai*&#34;]" in page or 'const BLUR = ["hentai*"]' in page
     data = (await ui.get("/aliases/data")).json()
     assert data["can_edit"] is True and data["items"] == []
     saved = await ui.post("/aliases/save", headers=H(ui, **{"Content-Type": "application/json"}),
