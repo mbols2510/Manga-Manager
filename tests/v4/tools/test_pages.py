@@ -140,6 +140,26 @@ async def test_scan_now_runs_the_job_and_lists_the_findings(tapp, admin):
     assert runs[0]["job"] == "dc-scan" and runs[0]["status"] == "ok" and runs[0]["details"]["series"] == 1
 
 
+async def test_scan_finishing_tells_the_list_to_reload(tapp, admin):
+    """Regression: 'Check now' found doubles but the list stayed empty until the user reloaded the page."""
+    t = tapp
+    f = lambda n, i: {"id": n * 10 + i, "filePath": t.file(f"B/ch{n}-{i}.cbz", b"x" * (10 + i)), "bytes": 10 + i, "pages": 2}
+    t.kavita.series[1] = {"name": "Berserk", "libraryId": 1, "chapters": [chapter(1, 1, [f(1, 0), f(1, 1)])]}
+    r = await admin.post("/tools/doubles/scan", headers=H(admin))
+    poll = re.search(r'hx-get="([^"]+)"', html.unescape(r.text)).group(1)
+    assert "seen=" in poll and "tries=4" in poll
+    await t.tools.drain()                       # the scan is over before the first poll arrives
+    done = await admin.get(poll, headers=H(admin))
+    assert "dc-changed" in done.headers["HX-Trigger"]
+    assert 'hx-trigger="every 20s, dc-changed from:body"' in done.text      # back to idle polling
+    # an idle bar that has nothing new stays quiet
+    again = await admin.get(re.search(r'hx-get="([^"]+)"', html.unescape(done.text)).group(1), headers=H(admin))
+    assert "HX-Trigger" not in again.headers
+    # the list fragment refreshes the counter next to the heading
+    lst = await admin.get("/tools/doubles/list", headers=H(admin))
+    assert 'id="dc-n"' in lst.text and "Berserk" in lst.text
+
+
 async def test_digest_preview_and_test(tapp, admin):
     await seed_doubles(tapp)
     pre = await admin.get("/tools/doubles/digest/preview", headers=H(admin))

@@ -7,9 +7,9 @@
 {% include "tools/_tabs.html" %}
 <p class="lead">Chapters Kavita lists with more than one file. Keep one; the others go to the trash, where they can be restored until they expire.</p>
 {% include "tools/_dc_status.html" %}
-<section class="sect" aria-labelledby="dc-h"><header><h2 id="dc-h">Doubles</h2><span class="n">{{ rows|length }}</span></header>
+<section class="sect" aria-labelledby="dc-h"><header><h2 id="dc-h">Doubles</h2><span class="n" id="dc-n">{{ rows|length }}</span></header>
   {% include "tools/_dc_list.html" %}</section>
-<section class="sect" aria-labelledby="tr-h"><header><h2 id="tr-h">Trash</h2><span class="n">{{ items|length }}</span></header>
+<section class="sect" aria-labelledby="tr-h"><header><h2 id="tr-h">Trash</h2><span class="n" id="tr-n">{{ items|length }}</span></header>
   {% include "tools/_dc_trash.html" %}</section>
 <section class="sect" aria-labelledby="dg-h"><header><h2 id="dg-h">Weekly digest</h2></header>
   <div class="row" style="margin-bottom:12px"><button class="btn sm" type="button" hx-get="/tools/doubles/digest/preview" hx-target="#dg-out">Preview</button>

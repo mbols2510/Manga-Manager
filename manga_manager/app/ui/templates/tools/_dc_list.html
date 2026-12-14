@@ -11,4 +11,5 @@
   {% else %}
   <div class="empty"><p>No chapter has more than one file.</p></div>
   {% endfor %}
+  {% if oob %}<span class="n" id="dc-n" hx-swap-oob="true">{{ rows|length }}</span>{% endif %}
 </div>

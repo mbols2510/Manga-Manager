@@ -8,4 +8,5 @@
   </tbody></table></div>
   {% if is_admin %}<div class="row" style="margin-top:12px"><button class="btn sm ghost danger" type="button" hx-post="/tools/doubles/trash/purge-all" hx-target="#dc-trash" hx-swap="outerHTML" hx-confirm="Delete every trashed file for good?">Empty the trash</button></div>{% endif %}
   {% else %}<div class="empty"><p>The trash is empty.</p></div>{% endif %}
+  {% if oob %}<span class="n" id="tr-n" hx-swap-oob="true">{{ items|length }}</span>{% endif %}
 </div>

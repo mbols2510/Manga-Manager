@@ -34,12 +34,18 @@ def _series_rows(series: dict, names: dict) -> list[dict]:
 async def _status_ctx(request: Request, tries: int = 0) -> dict:
     """`tries`: extra polls to make after a job was queued, since it may take a moment to actually start."""
     status = await svc(request).status()
-    return {"st": status, "busy": status["scanning"] or status["bulk"]["running"], "tries": max(tries, 0)}
+    return {"st": status, "busy": status["scanning"] or status["bulk"]["running"], "tries": max(tries, 0),
+            "sig": _signature(status)}
+
+
+def _signature(status: dict) -> str:
+    """Changes whenever a check finishes (or fails): the status bar compares it to tell the list to reload."""
+    return f"{status.get('lastScan') or ''}|{status.get('lastError') or ''}"
 
 
 async def _list_ctx(request: Request) -> dict:
     tool = svc(request)
-    return {"rows": _series_rows(await tool.load_series(), await tool.library_names())}
+    return {"rows": _series_rows(await tool.load_series(), await tool.library_names()), "oob": False}
 
 
 async def _trash_ctx(request: Request) -> dict:
@@ -55,13 +61,23 @@ async def doubles_page(request: Request, _: Session = Depends(require_login)):
 
 
 @router.get("/status")
-async def status_fragment(request: Request, tries: int = 0, _: Session = Depends(require_login)):
-    return await render(request, "tools/_dc_status.html", **await _status_ctx(request, tries))
+async def status_fragment(request: Request, tries: int = 0, seen: str | None = None, was: int = 0,
+                          _: Session = Depends(require_login)):
+    """The status bar polls this. When a check or a bulk run has finished since the bar was drawn (`was`: it was
+    busy; `seen`: the signature it showed), tell the list, trash and counters to reload (dc-changed)."""
+    ctx = await _status_ctx(request, tries)
+    finished = not ctx["busy"] and bool(was or (seen is not None and seen != ctx["sig"]))
+    if finished:
+        ctx["tries"] = 0            # the job we were waiting for is done: back to the slow idle poll
+    resp = await render(request, "tools/_dc_status.html", **ctx)
+    if finished:
+        resp.headers["HX-Trigger"] = json.dumps({"dc-changed": True})
+    return resp
 
 
 @router.get("/list")
 async def list_fragment(request: Request, _: Session = Depends(require_login)):
-    return await render(request, "tools/_dc_list.html", **await _list_ctx(request))
+    return await render(request, "tools/_dc_list.html", **{**await _list_ctx(request), "oob": True})
 
 
 @router.post("/scan")
@@ -166,11 +182,11 @@ async def bulk_status(request: Request, _: Session = Depends(require_login)):
 # ------------------------------------------------------------------ trash
 @router.get("/trash")
 async def trash_fragment(request: Request, _: Session = Depends(require_login)):
-    return await render(request, "tools/_dc_trash.html", **await _trash_ctx(request))
+    return await render(request, "tools/_dc_trash.html", **await _trash_ctx(request), oob=True)
 
 
 async def _trash_response(request: Request, message: str, kind: str = "info"):
-    resp = await render(request, "tools/_dc_trash.html", **await _trash_ctx(request))
+    resp = await render(request, "tools/_dc_trash.html", **await _trash_ctx(request), oob=True)
     resp.headers.update(toast(message, kind, **{"dc-changed": True}))
     return resp
 
