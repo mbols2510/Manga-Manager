@@ -31,6 +31,9 @@ DEFAULTS: dict[str, tuple[Any, type]] = {
     "pipeline.skip_recheck_seconds": (3600, int),
     "pipeline.housekeeping_minutes": (360, int),
     "pipeline.keep_days": (14, int),
+    # address in the browser of the person using the dashboard; Kavita links open this one. Empty = KAVITA_PUBLIC_URL,
+    # then the internal KAVITA_URL.
+    "kavita.public_url": ("", str),
     "kavita.align_series_name": (True, bool),
     "kavita.new_series_timeout": (300, int),
     "kavita.scan_delay": (10, int),

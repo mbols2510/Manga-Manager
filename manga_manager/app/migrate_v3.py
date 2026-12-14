@@ -10,7 +10,9 @@ It is idempotent: rows that already exist are skipped, never overwritten, so cha
 
 What is mapped
   aliases (rank, "no official yet" watch entries), hidden titles, update history (with media), the last 500 runs,
-  chapter sources, cover uploads, users (scrypt hashes kept), settings, libraries from config.yml (or the library
+  chapter sources, cover uploads, users (scrypt hashes kept), settings (including kavita.public_url from config.yml,
+  its ${KAVITA_PUBLIC_URL} or the KAVITA_PUBLIC_URL variable: re-run import-v3 to fill it in later; it only fills an empty
+  value, an address saved in 4.x is kept), libraries from config.yml (or the library
   list saved by the 3.x Workflow tab), Collections rules, the Workflow tab's extra steps and its overrides,
   Missing-chapters ignore list.
 What is skipped, and reported as such
@@ -60,6 +62,8 @@ OVERRIDE_MAP = {
     "scan_bulk_enabled": "kavita.scan_bulk_enabled", "scan_bulk_threshold": "kavita.scan_bulk_threshold",
     "covers_enabled": "covers.enabled",
 }
+# settings a re-run may fill in when 4.x holds only an empty value; any other stored value is never touched
+FILL_WHEN_EMPTY = {"kavita.public_url"}
 KV_SKIPPED = {
     ("dc", "series"): "Doubles scan result (a cache; the next scan rebuilds it)",
     ("dc", "meta"): "Doubles scan/digest state (a cache)",
@@ -225,6 +229,11 @@ def config_settings(cfg: dict) -> dict[str, Any]:
         out["pipeline.no_official_categories"] = [str(c) for c in suwa["no_official_categories"]]
     for name in ("align_series_name", "scan_bulk_enabled"):
         put(f"kavita.{name}", kav, name, _bool)
+    # the address Kavita links open in a browser; config.yml (`kavita.public_url`, may be ${KAVITA_PUBLIC_URL}) first,
+    # then the environment the 3.x container ran with
+    put("kavita.public_url", kav, "public_url", lambda v: str(v).strip().rstrip("/"))
+    if "kavita.public_url" not in out and os.environ.get("KAVITA_PUBLIC_URL", "").strip():
+        out["kavita.public_url"] = os.environ["KAVITA_PUBLIC_URL"].strip().rstrip("/")
     for name in ("new_series_timeout", "scan_delay", "scan_bulk_threshold", "scan_poll_interval", "scan_wait_timeout"):
         put(f"kavita.{name}", kav, name, int)
     put("covers.enabled", cov, "enabled", _bool)
@@ -295,8 +304,14 @@ def import_settings(conn, dst: str, v3_settings: dict[str, Any], workflow_overri
         except (SettingsError, ValueError, TypeError) as exc:
             report.warnings.append(f"setting {key} skipped: {exc}")
             continue
-        cur = conn.execute(f"INSERT INTO {_ident(dst)}.settings (key, value) VALUES (%s, %s) "
-                           "ON CONFLICT (key) DO NOTHING", (key, Jsonb(clean)))
+        if key in FILL_WHEN_EMPTY and clean:
+            # a stored empty value means "never set" (saving the form writes ""), so it may still be filled in
+            cur = conn.execute(f"INSERT INTO {_ident(dst)}.settings (key, value) VALUES (%s, %s) "
+                               "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value "
+                               f"WHERE {_ident(dst)}.settings.value = '\"\"'::jsonb", (key, Jsonb(clean)))
+        else:
+            cur = conn.execute(f"INSERT INTO {_ident(dst)}.settings (key, value) VALUES (%s, %s) "
+                               "ON CONFLICT (key) DO NOTHING", (key, Jsonb(clean)))
         report.count("settings").add(cur.rowcount > 0)
 
 

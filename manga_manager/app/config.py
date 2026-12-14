@@ -17,6 +17,7 @@ class BootstrapSettings(BaseSettings):
 
     kavita_url: str = Field(default="", validation_alias="KAVITA_URL")
     kavita_api_key: str = Field(default="", validation_alias="KAVITA_API_KEY")
+    kavita_public_url: str = Field(default="", validation_alias="KAVITA_PUBLIC_URL")
     suwayomi_url: str = Field(default="", validation_alias="SUWAYOMI_URL")
     suwayomi_username: str = Field(default="", validation_alias="SUWAYOMI_USERNAME")
     suwayomi_password: str = Field(default="", validation_alias="SUWAYOMI_PASSWORD")

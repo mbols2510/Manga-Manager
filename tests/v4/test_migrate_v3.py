@@ -230,6 +230,36 @@ def test_second_run_adds_nothing_and_keeps_4x_edits(v3, schema):
     assert _q(v3["url"], schema, "SELECT count(*) AS n FROM runs")[0]["n"] == 500
 
 
+def _public(v3, schema):
+    rows = _q(v3["url"], schema, "SELECT value FROM settings WHERE key='kavita.public_url'")
+    return rows[0]["value"] if rows else None
+
+
+def test_kavita_public_url_is_imported_and_a_rerun_fills_it_without_overwriting(v3, schema, monkeypatch):
+    monkeypatch.delenv("KAVITA_PUBLIC_URL", raising=False)
+    run(v3, schema)
+    assert _public(v3, schema) is None                       # 3.x config states none: nothing invented
+    # later: the address is added to the 3.x config (or KAVITA_PUBLIC_URL) and import-v3 is run again
+    v3["config"].write_text(v3["config"].read_text().replace("kavita: {scan_delay: 3}",
+                            "kavita: {scan_delay: 3, public_url: 'https://kavita.example/'}"))
+    run(v3, schema)
+    assert _public(v3, schema) == "https://kavita.example"
+    # an edit made in 4.x survives another run
+    with psycopg.connect(_url(v3["url"], "postgresql"), autocommit=True) as c:
+        c.execute(f'UPDATE "{schema}".settings SET value=\'"https://mine.example"\' WHERE key=\'kavita.public_url\'')
+    run(v3, schema)
+    assert _public(v3, schema) == "https://mine.example"
+
+
+def test_kavita_public_url_from_the_environment_fills_an_empty_value(v3, schema, monkeypatch):
+    run(v3, schema)
+    with psycopg.connect(_url(v3["url"], "postgresql"), autocommit=True) as c:      # the form saved an empty field
+        c.execute(f"INSERT INTO \"{schema}\".settings (key, value) VALUES ('kavita.public_url', '\"\"')")
+    monkeypatch.setenv("KAVITA_PUBLIC_URL", "https://env.example")
+    run(v3, schema)
+    assert _public(v3, schema) == "https://env.example"
+
+
 def test_existing_4x_user_is_never_replaced(v3, schema):
     with psycopg.connect(_url(v3["url"], "postgresql"), autocommit=True) as c:
         c.execute(f'INSERT INTO "{schema}".users (username, password_hash, role) VALUES (%s,%s,\'viewer\')',

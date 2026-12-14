@@ -65,6 +65,8 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("notify.delay_seconds", "Delay between messages (seconds)", ""),
     ]),
     ("Updates page", [
+        ("kavita.public_url", "Public Kavita address",
+         "Links to series open this address, for example https://kavita.example.com. Empty uses KAVITA_PUBLIC_URL, then the internal address."),
         ("ui.blur_categories", "Blur covers of these libraries", "Comma separated library names; tap a cover to reveal it."),
         ("ui.mature_categories", "Mark these libraries 18+", "Comma separated library names."),
     ]),
@@ -166,6 +168,11 @@ async def save_settings(request: Request, _: Session = Depends(admin_write)):
             errors.append(f"{key} needs a number")
             continue
         if present:
+            if key == "kavita.public_url":
+                value = str(value).strip().rstrip("/")
+                if value and not value.lower().startswith(("http://", "https://")):
+                    errors.append("The public Kavita address must start with http:// or https://")
+                    continue
             changes[key] = value
     if not errors:
         try:

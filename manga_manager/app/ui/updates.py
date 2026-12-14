@@ -85,12 +85,22 @@ def _day(d: datetime) -> tuple[str, str, str]:
     return local.strftime("%Y-%m-%d"), big, small
 
 
+def kavita_link_base(request: Request, values: dict) -> str:
+    """Address Kavita links open in the user's browser: the public address (setting, then KAVITA_PUBLIC_URL), and only
+    when neither is set the internal one the server itself talks to."""
+    kavita = request.app.state.kavita
+    public = (values.get("kavita.public_url") or request.app.state.settings.kavita_public_url or "").strip()
+    if public:
+        return public.rstrip("/")
+    return kavita.base_url if kavita.configured else ""
+
+
 async def _cards(request: Request, rows) -> list[dict]:
     store = request.app.state.settings_store
     values = await store.all()
     blur = {c.casefold() for c in values["ui.blur_categories"]}
     mature = {c.casefold() for c in values["ui.mature_categories"]}
-    kavita_base = request.app.state.kavita.base_url if request.app.state.kavita.configured else ""
+    kavita_base = kavita_link_base(request, values)
     cards = []
     for u, lib_name, kavita_lib in rows:
         category = lib_name or ("Novels" if u.media == "novel" else "Manga")

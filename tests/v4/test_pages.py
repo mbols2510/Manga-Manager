@@ -56,6 +56,30 @@ async def test_updates_page_cards_filters_search(app, ui, tmp_path):
     assert "Spicy" in (await ui.get("/updates/list", params={"q": "zesty"})).text
 
 
+async def test_kavita_links_use_the_public_address(app, ui, tmp_path, monkeypatch):
+    """Regression: the Open in Kavita links used the internal address (http://kavita:5000)."""
+    monkeypatch.setattr(app.state.settings, "kavita_public_url", "")     # whatever a local .env says
+    await seed(app, tmp_path)
+    internal = (await ui.get("/updates")).text
+    assert "http://kavita.test/library/1/series/11" in internal          # nothing public set: internal fallback
+    await app.state.settings_store.set_many({"kavita.public_url": "https://kavita.public.example/"})
+    page = (await ui.get("/updates")).text
+    assert "https://kavita.public.example/library/1/series/11" in page and "kavita.test" not in page
+    # the setting wins over KAVITA_PUBLIC_URL; with the setting empty the variable is used
+    monkeypatch.setattr(app.state.settings, "kavita_public_url", "https://from-env.example")
+    assert "https://kavita.public.example/library/1" in (await ui.get("/updates")).text
+    await app.state.settings_store.set_many({"kavita.public_url": ""})
+    assert "https://from-env.example/library/1/series/11" in (await ui.get("/updates")).text
+    # the field on the Settings page saves it (and rejects an address without a scheme)
+    bad = await ui.post("/settings", data={"present:kavita.public_url": "1", "kavita.public_url": "kavita.x"},
+                        headers=H(ui))
+    assert bad.status_code == 422
+    ok = await ui.post("/settings", data={"present:kavita.public_url": "1", "kavita.public_url": " https://k.example/ "},
+                       headers=H(ui))
+    assert ok.status_code == 200
+    assert await app.state.settings_store.get("kavita.public_url") == "https://k.example"
+
+
 async def test_updates_paging_continues_the_day(app, ui, tmp_path):
     await seed(app, tmp_path, n_extra=60)
     first = (await ui.get("/updates")).text
