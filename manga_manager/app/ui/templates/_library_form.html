@@ -48,6 +48,10 @@
           {% for t in types %}<label><input type="radio" name="type" value="{{ t }}"{% if form.type == t %} checked{% endif %}><span>{{ type_label[t] }}</span></label>{% endfor %}
         </div>
         {% if errors.type %}<span class="err">{{ errors.type }}</span>{% endif %}</div>
+      <div class="field{{ ' bad' if errors.intake_path }}" id="intake-field"><label for="f-intake">Intake folder <span style="font-weight:400">(novel and fanfic only)</span></label>
+        <input type="text" id="f-intake" name="intake_path" value="{{ form.intake_path }}" spellcheck="false" autocapitalize="none" placeholder="/novels/fanfiction">
+        <span class="hint">Where another app drops epubs (novel) or AO3 HTML downloads (fanfic): <code>&lt;intake&gt;/&lt;Series or work&gt;/file</code>. Files are filed into the library folder above.</span>
+        {% if errors.intake_path %}<span class="err" role="alert">{{ errors.intake_path }}</span>{% endif %}</div>
       <div class="field"><label for="f-topic">Notification topic <span style="font-weight:400">(optional)</span></label>
         <input type="text" id="f-topic" name="notify_topic" value="{{ form.notify_topic }}" maxlength="200" autocapitalize="none">
         <span class="hint">The ntfy topic that gets updates for this library. Leave empty for none.</span></div>

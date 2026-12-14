@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from ..models import LIBRARY_TYPES, Library
+from ..validation import check_library_path
 from ..services.libraries import (check_path, discover_unmapped, import_legacy_libraries, legacy_config_path,
                                   rule_matches, suggest_kavita_library)
 from .render import render
@@ -88,7 +89,7 @@ async def unmapped(request: Request, _: Session = Depends(require_admin_session)
 
 def _blank_form(**over) -> dict:
     return {"name": "", "category_rule": "", "kavita_library_id": "", "path": "", "type": "manga",
-            "notify_topic": "", "enabled": True, **over}
+            "notify_topic": "", "intake_path": "", "enabled": True, **over}
 
 
 async def _form_ctx(request: Request, form: dict, errors: dict | None = None, lib_id: int | None = None, **extra):
@@ -123,7 +124,8 @@ async def edit_form(library_id: int, request: Request, _: Session = Depends(requ
         return Response("Library not found", status_code=404)
     form = {"name": lib.name, "category_rule": lib.category_rule,
             "kavita_library_id": "" if lib.kavita_library_id is None else str(lib.kavita_library_id),
-            "path": lib.path, "type": lib.type, "notify_topic": lib.notify_topic or "", "enabled": lib.enabled}
+            "path": lib.path, "type": lib.type, "notify_topic": lib.notify_topic or "", "intake_path": lib.intake_path or "",
+            "enabled": lib.enabled}
     return await render(request, "_library_form.html", **await _form_ctx(request, form, lib_id=library_id))
 
 
@@ -154,10 +156,15 @@ def _parse(form_data) -> tuple[dict, dict]:
     name, rule, path, typ = get("name"), get("category_rule"), get("path"), get("type") or "manga"
     if not name:
         errors["name"] = "Give the library a name."
-    if not rule:
-        errors["category_rule"] = "Enter the Suwayomi category this library takes manga from."
     if typ not in LIBRARY_TYPES:
         errors["type"] = "Pick manga, novel or fanfic."
+    elif typ != "manga" and not rule and name:
+        rule = f"intake:{name}"          # intake libraries have no Suwayomi category; the rule only has to be unique
+    if not rule:
+        errors["category_rule"] = "Enter the Suwayomi category this library takes manga from."
+    intake = get("intake_path")
+    if intake and check_library_path(intake):
+        errors["intake_path"] = check_library_path(intake)[0]
     kid_raw = get("kavita_library_id")
     kid = None
     if kid_raw:
@@ -166,7 +173,8 @@ def _parse(form_data) -> tuple[dict, dict]:
         except ValueError:
             errors["kavita_library_id"] = "The Kavita library id must be a number."
     clean = {"name": name, "category_rule": rule, "kavita_library_id": kid, "path": path, "type": typ,
-             "notify_topic": get("notify_topic") or None, "enabled": form_data.get("enabled") in ("on", "true", "1")}
+             "notify_topic": get("notify_topic") or None,
+             "intake_path": intake if typ != "manga" and intake else None, "enabled": form_data.get("enabled") in ("on", "true", "1")}
     return clean, errors
 
 
@@ -174,6 +182,7 @@ def _shown(form_data) -> dict:
     g = lambda k: form_data.get(k) or ""  # noqa: E731
     return {"name": g("name"), "category_rule": g("category_rule"), "kavita_library_id": g("kavita_library_id"),
             "path": g("path"), "type": g("type") or "manga", "notify_topic": g("notify_topic"),
+            "intake_path": g("intake_path"),
             "enabled": form_data.get("enabled") in ("on", "true", "1")}
 
 

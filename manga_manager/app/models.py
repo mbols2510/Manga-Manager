@@ -32,6 +32,7 @@ class Library(Base):
     path: Mapped[str] = mapped_column(Text, nullable=False)
     type: Mapped[str] = mapped_column(String(10), nullable=False, server_default="manga")
     notify_topic: Mapped[str | None] = mapped_column(String(200))
+    intake_path: Mapped[str | None] = mapped_column(Text)  # novel/fanfic: folder the intake engine watches
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),

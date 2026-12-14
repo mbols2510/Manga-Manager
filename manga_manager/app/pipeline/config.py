@@ -21,6 +21,7 @@ class LibraryRule:
     path: Path
     type: str = "manga"
     notify_topic: str | None = None
+    intake_path: Path | None = None
 
     @property
     def label(self) -> str:
@@ -116,5 +117,6 @@ async def load_config(store: SettingsStore, sessionmaker: async_sessionmaker, da
     async with sessionmaker() as s:
         rows = (await s.execute(select(Library).where(Library.enabled.is_(True)).order_by(Library.id))).scalars()
         cfg.libraries = [LibraryRule(r.id, r.name, r.category_rule, r.kavita_library_id, Path(r.path), r.type,
-                                     r.notify_topic) for r in rows]
+                                     r.notify_topic, Path(r.intake_path) if r.intake_path else None)
+                           for r in rows]
     return cfg

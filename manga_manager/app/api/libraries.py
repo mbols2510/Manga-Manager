@@ -24,6 +24,7 @@ class LibraryIn(BaseModel):
     path: str
     type: LibraryType = "manga"
     notify_topic: str | None = None
+    intake_path: str | None = None
     enabled: bool = True
 
     @field_validator("name", "category_rule")
@@ -42,6 +43,7 @@ class LibraryPatch(BaseModel):
     path: str | None = None
     type: LibraryType | None = None
     notify_topic: str | None = None
+    intake_path: str | None = None
     enabled: bool | None = None
 
 
