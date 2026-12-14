@@ -144,6 +144,16 @@ async def test_library_scan_replaces_individual_scans_of_that_library():
     assert client.calls == [("library", 1), ("series", 2, 20)]
 
 
+async def test_series_with_replaced_files_keeps_its_own_scan_after_the_library_scan():
+    """Real Kavita: a library scan (new series) does not re-read an overwritten file of a known series."""
+    coord, client, _ = make()
+    coord.request_series(1, 10, "A", own_scan=True)
+    coord.request_series(1, 11, "B")
+    coord.request_library(1, "new series")
+    await coord.flush()
+    assert client.calls == [("library", 1), ("series", 1, 10)]
+
+
 async def test_only_libraries_with_requests_are_scanned():
     coord, client, _ = make(library_sizes={1: 5, 2: 1, 3: 9}, bulk_enabled=True, bulk_threshold=0)
     coord.request_series(3, 1, "A")

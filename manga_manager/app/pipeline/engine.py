@@ -258,7 +258,7 @@ class Pipeline:
             else:
                 s = rc.kavita.find(lib.kavita_library_id, i["title"], folder_name=Path(i["destination"]).name)
                 if s:
-                    coord.request_series(s.library_id, s.id, i["title"])
+                    coord.request_series(s.library_id, s.id, i["title"], own_scan=bool(i["replaced"]))
         return coord.planned()
 
     # ------------------------------------------------------------------ decide
@@ -488,5 +488,5 @@ class Pipeline:
         for p in processed:
             s = p.kavita_series
             if not p.is_new and s is not None:
-                coord.request_series(s.library_id, s.id, p.title)
+                coord.request_series(s.library_id, s.id, p.title, own_scan=bool(p.replaced))
         return await coord.flush()

@@ -52,12 +52,18 @@ class ScanCoordinator:
         self.poll_interval, self.wait_timeout, self.dry_run = max(1, poll_interval), wait_timeout, dry_run
         self._libraries: dict[int, str] = {}
         self._series: dict[int, dict[int, str]] = {}
+        self._must: dict[int, set[int]] = {}      # series whose replaced files need their own scan
 
     def request_library(self, library_id: int, reason: str = "") -> None:
         self._libraries.setdefault(library_id, reason)
 
-    def request_series(self, library_id: int, series_id: int, title: str = "") -> None:
+    def request_series(self, library_id: int, series_id: int, title: str = "", *, own_scan: bool = False) -> None:
+        """own_scan: chapter files of this series were replaced. A library scan does not re-read an overwritten
+        file of a series it already knows (real Kavita: the new page count only shows after a series scan), so the
+        series is scanned on its own even when its library gets a scan too."""
         self._series.setdefault(library_id, {}).setdefault(series_id, title)
+        if own_scan:
+            self._must.setdefault(library_id, set()).add(series_id)
 
     def plan(self) -> list[tuple[str, Callable[[], Awaitable[None]]]]:
         steps: list[tuple[str, Callable[[], Awaitable[None]]]] = []
@@ -66,13 +72,19 @@ class ScanCoordinator:
             if lib in self._libraries:
                 reason = f" ({self._libraries[lib]})" if self._libraries[lib] else ""
                 steps.append((f"library {lib}{reason}", lambda lib=lib: self.client.scan_library(lib)))
+                steps += self._own_scans(lib, series)
             elif self.bulk_enabled and len(series) > self.bulk_threshold:
                 steps.append((f"library {lib} ({len(series)} updated series)",
                               lambda lib=lib: self.client.scan_library(lib)))
+                steps += self._own_scans(lib, series)
             else:
                 for sid, title in series.items():
                     steps.append((f"series {sid} ({title})", lambda lib=lib, sid=sid: self.client.scan_series(lib, sid)))
         return steps
+
+    def _own_scans(self, lib: int, series: dict[int, str]) -> list[tuple[str, Callable[[], Awaitable[None]]]]:
+        return [(f"series {sid} ({series[sid]}, replaced files)", lambda lib=lib, sid=sid: self.client.scan_series(lib, sid))
+                for sid in series if sid in self._must.get(lib, ())]
 
     def planned(self) -> list[str]:
         return [what for what, _ in self.plan()]
@@ -82,6 +94,7 @@ class ScanCoordinator:
         steps = self.plan()
         self._libraries.clear()
         self._series.clear()
+        self._must.clear()
         if self.dry_run:
             return [what for what, _ in steps]
         started = []
