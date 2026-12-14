@@ -9,6 +9,8 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    env_file:
+      - .env                                      # NTFY_TOKEN, DISCORD_WEBHOOK_URL ... reach the app like they did in 3.x
     environment:
       DATABASE_URL: ${DATABASE_URL}               # postgresql://user:password@host:5432/database
       MM_DB_SCHEMA: ${MM_DB_SCHEMA:-mm4}          # 4.x tables live here; 3.x used "public", so both can share a database

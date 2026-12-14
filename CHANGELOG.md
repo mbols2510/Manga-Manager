@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased (after 4.0.0-rc2)
+
+### Fixed
+- Tools: the CBZ editor, Collections and Combine tabs are always in the tab bar (it used to probe the route table and they
+  could vanish).
+- Doubles: "Process all" also works for one series (button in the opened series); when it finishes the dialog closes by itself,
+  a toast reports the result and the list reloads.
+- Notifications: `NTFY_TOKEN`, `DISCORD_WEBHOOK_URL`, `NTFY_URL`, `NTFY_ENABLED`, `DISCORD_ENABLED`, the Discord emoji and the
+  `NOVELS_*` variables are used when the Settings page holds no value (`compose.yaml` now passes `.env` to the container, the
+  reason ntfy answered 403 after importing from 3.x). `import-v3` copies them too, fill-only-if-empty. New novels topic /
+  server / webhook and emoji settings.
+- Settings > Notifications: shows whether a token / webhook is set (and where it comes from), "Send a test message" / "Send a
+  test card" post a real message and explain HTTP errors (403 names the missing token), and "Retry failed" requeues
+  notifications that gave up after 8 attempts.
+- Saved settings apply without a restart: audited every pipeline setting (the config is rebuilt per run); the series cache
+  lifetime and the frame folders were the exceptions and now follow a save.
+- Mature / blur categories match by glob or name prefix (`adult*`; a plain `Adult` also covers `ADULT_COMPLETE`); default is
+  `adult*, hentai*`. `import-v3` merges 3.x `web.mature_categories` and `frame.categories`.
+- Aliases: Set Kavita source / Add alias suggest similar Kavita series (decorations like (Official), (Uncensored), [Digital] are
+  ignored, ranked by similarity, best match prefilled, library shown). A scheduled `alias-sync` job (every 10 minutes, and right
+  after saving the category settings) fills Missing Kavita source / No official yet; the page shows what is tracked and warns
+  when no Suwayomi category has the configured name. Category lists accept globs.
+
 ## 4.0.0-rc2 (pre-release)
 
 ### Fixed

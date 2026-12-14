@@ -330,3 +330,41 @@ async def test_import_button_is_admin_only(app, v3):
     r = await c.post("/settings/import-v3", data={"source_schema": v3["schema"]}, headers={"X-CSRF-Token": token})
     assert r.status_code == 403
     await c.aclose()
+
+
+def _setting(v3, schema, key):
+    with psycopg.connect(_url(v3["url"], "postgresql"), autocommit=True, row_factory=dict_row) as c:
+        row = c.execute(f"SELECT value FROM \"{schema}\".settings WHERE key=%s", (key,)).fetchone()
+    return row["value"] if row else None
+
+
+def test_secrets_and_categories_come_from_config_and_environment_fill_only_if_empty(v3, schema, monkeypatch):
+    for var in ("NTFY_TOKEN", "DISCORD_WEBHOOK_URL", "NOVELS_DISCORD_WEBHOOK_URL", "DISCORD_EMOJI_NEW"):
+        monkeypatch.delenv(var, raising=False)
+    v3["config"].write_text(v3["config"].read_text() + """
+discord: {enabled: true, webhook_url: "${DISCORD_WEBHOOK_URL}", emoji_new: "<:mm_new:1>"}
+frame: {categories: [Adult, Hentai]}
+""")
+    v3["config"].write_text(v3["config"].read_text().replace("ntfy: {enabled: true, url: \"https://ntfy.example\", topic: from-config}",
+        "ntfy: {enabled: true, url: \"https://ntfy.example\", topic: from-config, token: \"${NTFY_TOKEN}\"}")
+        .replace("web:\n  blur_categories: [Hentai]", "web:\n  mature_categories: 'Adult, Hentai'\n  blur_categories: [Hentai]"))
+    monkeypatch.setenv("NTFY_TOKEN", "tk_from_env_file")
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", "https://discord.test/hook")
+    monkeypatch.setenv("NOVELS_DISCORD_WEBHOOK_URL", "https://discord.test/novels")
+    run(v3, schema)
+    assert _setting(v3, schema, "notify.ntfy_token") == "tk_secret"       # the 3.x saved token wins over the environment
+    assert _setting(v3, schema, "notify.discord_webhook") == "https://discord.test/hook"
+    assert _setting(v3, schema, "notify.novels_discord_webhook") == "https://discord.test/novels"   # env only
+    assert _setting(v3, schema, "notify.discord_emoji_new") == "<:mm_new:1>"
+    assert _setting(v3, schema, "ui.mature_categories") == ["Adult", "Hentai"]        # web + frame lists merged
+    assert _setting(v3, schema, "pipeline.official_library") == "ADULT_OFFICIAL"
+    assert _setting(v3, schema, "pipeline.no_official_categories") == ["ADULT"]
+    # the form saved empty values in 4.x: a re-run fills them in; a real value is never replaced
+    with psycopg.connect(_url(v3["url"], "postgresql"), autocommit=True) as c:
+        c.execute(f"UPDATE \"{schema}\".settings SET value='\"\"' WHERE key='notify.ntfy_token'")
+        c.execute(f"UPDATE \"{schema}\".settings SET value='[]' WHERE key='pipeline.no_official_categories'")
+        c.execute(f"UPDATE \"{schema}\".settings SET value='\"https://mine.test/hook\"' WHERE key='notify.discord_webhook'")
+    run(v3, schema)
+    assert _setting(v3, schema, "notify.ntfy_token") == "tk_secret"
+    assert _setting(v3, schema, "pipeline.no_official_categories") == ["ADULT"]
+    assert _setting(v3, schema, "notify.discord_webhook") == "https://mine.test/hook"

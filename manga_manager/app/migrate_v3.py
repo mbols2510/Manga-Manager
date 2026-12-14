@@ -36,7 +36,7 @@ from psycopg.types.json import Jsonb
 
 from .database import run_migrations
 from .services.libraries import glob_escape
-from .settings_store import DEFAULTS, SettingsError, SettingsStore
+from .settings_store import DEFAULTS, ENV_FALLBACKS, SettingsError, SettingsStore
 from .validation import check_library_path
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,13 @@ OVERRIDE_MAP = {
     "covers_enabled": "covers.enabled",
 }
 # settings a re-run may fill in when 4.x holds only an empty value; any other stored value is never touched
-FILL_WHEN_EMPTY = {"kavita.public_url"}
+# (an empty string / empty list counts as "never set": saving the Settings form writes those for untouched fields)
+FILL_WHEN_EMPTY = {"kavita.public_url", "notify.ntfy_url", "notify.ntfy_token", "notify.ntfy_topic",
+                   "notify.discord_webhook", "notify.dashboard_url", "notify.discord_emoji_new",
+                   "notify.discord_emoji_replaced", "notify.discord_emoji_duplicate", "notify.novels_ntfy_topic",
+                   "notify.novels_ntfy_url", "notify.novels_ntfy_token", "notify.novels_discord_webhook",
+                   "pipeline.official_library", "pipeline.no_official_categories", "ui.mature_categories",
+                   "ui.blur_categories"}
 KV_SKIPPED = {
     ("dc", "series"): "Doubles scan result (a cache; the next scan rebuilds it)",
     ("dc", "meta"): "Doubles scan/digest state (a cache)",
@@ -204,6 +210,15 @@ def _ensure_tool_settings() -> None:
     collections_settings.register()
 
 
+def _names(value: Any) -> list[str]:
+    """A 3.x list setting: a YAML list or a comma / newline separated string."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = re.split(r"[,\n]", value)
+    return [str(v).strip() for v in value if str(v).strip()]
+
+
 # ------------------------------------------------------------------------------------ the import
 def config_settings(cfg: dict) -> dict[str, Any]:
     """3.x config.yml values that have a 4.x setting. Only what the file actually states."""
@@ -225,8 +240,8 @@ def config_settings(cfg: dict) -> dict[str, Any]:
     put("pipeline.check_download_queue", suwa, "check_download_queue", _bool)
     if "official_library" in suwa and suwa["official_library"] is not None:
         out["pipeline.official_library"] = str(suwa["official_library"]).strip()
-    if isinstance(suwa.get("no_official_categories"), list):
-        out["pipeline.no_official_categories"] = [str(c) for c in suwa["no_official_categories"]]
+    if suwa.get("no_official_categories") is not None:
+        out["pipeline.no_official_categories"] = _names(suwa["no_official_categories"])
     for name in ("align_series_name", "scan_bulk_enabled"):
         put(f"kavita.{name}", kav, name, _bool)
     # the address Kavita links open in a browser; config.yml (`kavita.public_url`, may be ${KAVITA_PUBLIC_URL}) first,
@@ -248,8 +263,21 @@ def config_settings(cfg: dict) -> dict[str, Any]:
     if _bool(discord.get("enabled")):
         put("notify.discord_webhook", discord, "webhook_url", str)
     put("notify.dashboard_url", web, "public_url", lambda v: str(v).rstrip("/"))
-    put("ui.blur_categories", web, "blur_categories", list)
-    put("ui.mature_categories", web, "mature_categories", list)
+    put("ui.blur_categories", web, "blur_categories", _names)
+    if "mature_categories" in web or isinstance(cfg.get("frame"), dict) and "categories" in cfg["frame"]:
+        frame = cfg.get("frame") if isinstance(cfg.get("frame"), dict) else {}
+        # 3.x had two lists (web.mature_categories for the badge, frame.categories for the frame); 4.x has one
+        merged = [*_names(web.get("mature_categories")), *_names(frame.get("categories"))]
+        if merged:
+            out["ui.mature_categories"] = list(dict.fromkeys(merged))
+    for key, name in (("notify.discord_emoji_new", "emoji_new"), ("notify.discord_emoji_replaced", "emoji_replaced"),
+                      ("notify.discord_emoji_duplicate", "emoji_duplicate")):
+        put(key, discord, name, str)
+    novels = cfg.get("novels") or {}
+    put("notify.novels_ntfy_topic", novels, "ntfy_topic", str)
+    put("notify.novels_ntfy_url", novels, "ntfy_url", lambda v: str(v).rstrip("/"))
+    put("notify.novels_ntfy_token", novels, "ntfy_token", str)
+    put("notify.novels_discord_webhook", novels, "discord_webhook_url", str)
     put("pipeline.keep_days", web, "keep_days", int)
     return out
 
@@ -285,6 +313,14 @@ def import_settings(conn, dst: str, v3_settings: dict[str, Any], workflow_overri
             continue
         else:
             report.skipped.append(f"setting {key}: no 4.x equivalent")
+    # the 3.x container got NTFY_TOKEN, DISCORD_WEBHOOK_URL ... from `env_file: .env`: when the importer runs with the
+    # same environment, those values are kept in the database too (fill-only-if-empty, like everything else)
+    off = {g for g, v in enabled.items() if v is not None and not _bool(v)}
+    for var, key in ENV_FALLBACKS.items():
+        raw = os.environ.get(var, "").strip()
+        group = "ntfy" if key.startswith("notify.ntfy") else "discord" if key.startswith("notify.discord") else None
+        if raw and key in FILL_WHEN_EMPTY and not values.get(key) and group not in off:
+            values[key] = raw.rstrip("/") if key.endswith("_url") else raw
     # library id lists: 3.x stored Kavita library ids, 4.x Collections stores ids of the Libraries page
     if "col.library_ids" in values:
         kavita_ids = [int(x) for x in re.findall(r"\d+", str(values["col.library_ids"]))]
@@ -305,10 +341,11 @@ def import_settings(conn, dst: str, v3_settings: dict[str, Any], workflow_overri
             report.warnings.append(f"setting {key} skipped: {exc}")
             continue
         if key in FILL_WHEN_EMPTY and clean:
-            # a stored empty value means "never set" (saving the form writes ""), so it may still be filled in
+            # a stored empty value means "never set" (saving the form writes "" or []), so it may still be filled in
             cur = conn.execute(f"INSERT INTO {_ident(dst)}.settings (key, value) VALUES (%s, %s) "
                                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value "
-                               f"WHERE {_ident(dst)}.settings.value = '\"\"'::jsonb", (key, Jsonb(clean)))
+                               f"WHERE {_ident(dst)}.settings.value IN ('\"\"'::jsonb, '[]'::jsonb, 'null'::jsonb)",
+                               (key, Jsonb(clean)))
         else:
             cur = conn.execute(f"INSERT INTO {_ident(dst)}.settings (key, value) VALUES (%s, %s) "
                                "ON CONFLICT (key) DO NOTHING", (key, Jsonb(clean)))
