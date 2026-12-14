@@ -10,3 +10,4 @@ postgres/
 docker-compose.override.yml
 compose.override.yaml
 _preview/
+dev/samples/
