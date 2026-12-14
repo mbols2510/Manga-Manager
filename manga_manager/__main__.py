@@ -358,7 +358,7 @@ def serve(cfg: Config, db: Database, settings: Settings) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="manga_manager", description="Move Suwayomi downloads into Kavita.")
-    parser.add_argument("command", nargs="?", default="serve", choices=["serve", "run-once", "check", "hash-password", "import-legacy"])
+    parser.add_argument("command", nargs="?", default="serve", choices=["serve", "serve-v4", "run-once", "check", "hash-password", "import-legacy"])
     parser.add_argument("--move-manga", help="import-legacy: old Move Manga history.db (SQLite)")
     parser.add_argument("--double-chapters", help="import-legacy: folder with the old Double Chapters state.json")
     parser.add_argument("--collections", help="import-legacy: folder with the old Collection Manager config.json/history.json")
@@ -366,6 +366,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="log actions without changing anything")
     parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(argv)
+    if args.command == "serve-v4":  # 4.x FastAPI app (strangler: runs next to the 3.x commands)
+        from .app.__main__ import serve
+        return serve()
     if args.command == "hash-password":  # needs no config
         return hash_password_command()
 

@@ -1,0 +1,79 @@
+"""FastAPI app factory."""
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from sqlalchemy import func, select
+
+from .. import __version__
+from .api import discovery, health, jobs, libraries
+from .api import settings as settings_api
+from .cache import TTLCache
+from .clients.kavita import AsyncKavitaClient
+from .clients.suwayomi import AsyncSuwayomiClient
+from .config import BootstrapSettings
+from .database import make_engine, make_sessionmaker, run_migrations
+from .models import User
+from .runner import JobRunner
+from .security import hash_password
+from .settings_store import SettingsStore
+
+log = logging.getLogger(__name__)
+
+
+def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavitaClient | None = None,
+               suwayomi: AsyncSuwayomiClient | None = None) -> FastAPI:
+    cfg = settings or BootstrapSettings()
+    if not cfg.database_url:
+        raise RuntimeError("DATABASE_URL is not set")
+    engine = make_engine(cfg.database_url, cfg.db_schema)
+    sessionmaker = make_sessionmaker(engine)
+    cache = TTLCache(cfg.series_cache_ttl)  # shared by both clients
+    kavita = kavita or AsyncKavitaClient(cfg.kavita_url, cfg.kavita_api_key, cache=cache)
+    suwayomi = suwayomi or AsyncSuwayomiClient(cfg.suwayomi_url, cfg.suwayomi_username, cfg.suwayomi_password,
+                                               cache=cache)
+    runner = JobRunner(sessionmaker)
+
+    async def refresh_series_cache() -> dict:
+        kavita.cache.invalidate()
+        warmed = {}
+        for name, client, attr in (("kavita", kavita, "all_series"), ("suwayomi", suwayomi, "library")):
+            if client.configured:
+                warmed[name] = len(await getattr(client, attr)())
+        return {"message": "caches refreshed", **warmed}
+
+    runner.register("refresh-series-cache", refresh_series_cache)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if cfg.auto_migrate:
+            await asyncio.to_thread(run_migrations, cfg.database_url, cfg.db_schema)
+        if cfg.admin_username and cfg.admin_password:
+            async with sessionmaker() as s, s.begin():
+                if not (await s.execute(select(func.count()).select_from(User))).scalar_one():
+                    s.add(User(username=cfg.admin_username, password_hash=hash_password(cfg.admin_password),
+                               role="admin"))
+                    log.info("created bootstrap admin %s", cfg.admin_username)
+        runner.start()
+        try:
+            yield
+        finally:
+            await runner.stop()
+            await kavita.aclose()
+            await suwayomi.aclose()
+            await engine.dispose()
+
+    app = FastAPI(title="Manga Manager", version=__version__, lifespan=lifespan)
+    app.state.settings = cfg
+    app.state.engine = engine
+    app.state.sessionmaker = sessionmaker
+    app.state.settings_store = SettingsStore(sessionmaker)
+    app.state.kavita = kavita
+    app.state.suwayomi = suwayomi
+    app.state.runner = runner
+    for module in (health, libraries, discovery, settings_api, jobs):
+        app.include_router(module.router)
+    return app
