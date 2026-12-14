@@ -488,3 +488,25 @@ async def test_connection_tests(ui, app, sstate):
     assert "Failed" in r.text and "HTTP 500" in r.text
     app.state.kavita.api_key = ""
     assert "Not set up" in (await ui.post("/settings/test/kavita", headers=H(ui))).text
+
+
+def test_dialog_triggers_never_inherit_an_outerhtml_swap():
+    """Regression: an Edit button inside a list with hx-swap="outerHTML" inherited that swap, which replaced the dialog's
+    .modal-body itself; the next Edit then had no target and nothing loaded until the page was refreshed. Every
+    element that loads into a dialog body must say hx-swap="innerHTML" itself, and the JS guard must exist."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2] / "manga_manager" / "app" / "ui"
+    bodies = set()
+    for p in (root / "templates").rglob("*.html"):
+        bodies |= set(re.findall(r'class="modal-body" id="([\w-]+)"', p.read_text()))
+    assert {"wizard-body", "cbz-dialog-body", "col-dialog-body", "wf-step-body", "bulk-body"} <= bodies
+    bad = []
+    for p in (root / "templates").rglob("*.html"):
+        for tag in re.findall(r"<[a-z]+\b[^<>]*>", p.read_text()):
+            m = re.search(r'hx-target="#([\w-]+)"', tag)
+            if m and m.group(1) in bodies and 'hx-swap="innerHTML"' not in tag:
+                bad.append((p.name, tag[:90]))
+    assert not bad, bad
+    js = (root / "static" / "app.js").read_text()
+    assert 'swapOverride = "innerHTML"' in js

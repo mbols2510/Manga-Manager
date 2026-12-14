@@ -2,13 +2,13 @@
   {% if g.guard_offline %}<p class="wf-warn" role="alert">Offline, so scheduled runs wait: {% for k, v in g.guard_offline.items() %}{{ k }} ({{ v }}){% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
   <section class="wf-stage" aria-label="Collect"><h3>1 · Collect and match</h3>
     <div class="wf-flow">{% for n in g.collect %}{% include "tools/_wf_node.html" %}{% endfor %}
-      {% if is_admin %}<button class="btn sm ghost wf-add" type="button" hx-get="/tools/workflow/steps/new?anchor=before_move" hx-target="#wf-step-body">+ Skip a category</button>{% endif %}</div>
+      {% if is_admin %}<button class="btn sm ghost wf-add" type="button" hx-get="/tools/workflow/steps/new?anchor=before_move" hx-target="#wf-step-body" hx-swap="innerHTML">+ Skip a category</button>{% endif %}</div>
     <div class="wf-libs" style="margin-top:14px">{% for l in g.libraries %}<span class="pill{{ '' if l.enabled else ' mid' }}">{{ l.rule }} → <code>{{ l.path }}</code></span>{% else %}<span class="mapto">No library is mapped yet.</span>{% endfor %}
       <a class="pill" href="/libraries">Edit libraries</a></div></section>
   <section class="wf-stage" aria-label="Land"><h3>2 · Land and tell Kavita</h3>
     <div class="wf-flow">{% for n in g.land %}{% include "tools/_wf_node.html" %}
-      {% if is_admin and n.id == "record" %}<button class="btn sm ghost wf-add" type="button" hx-get="/tools/workflow/steps/new?anchor=after_move" hx-target="#wf-step-body">+ After each manga</button>{% endif %}
-      {% if is_admin and n.id == "scan" %}<button class="btn sm ghost wf-add" type="button" hx-get="/tools/workflow/steps/new?anchor=after_run" hx-target="#wf-step-body">+ End of run</button>{% endif %}{% endfor %}</div></section>
+      {% if is_admin and n.id == "record" %}<button class="btn sm ghost wf-add" type="button" hx-get="/tools/workflow/steps/new?anchor=after_move" hx-target="#wf-step-body" hx-swap="innerHTML">+ After each manga</button>{% endif %}
+      {% if is_admin and n.id == "scan" %}<button class="btn sm ghost wf-add" type="button" hx-get="/tools/workflow/steps/new?anchor=after_run" hx-target="#wf-step-body" hx-swap="innerHTML">+ End of run</button>{% endif %}{% endfor %}</div></section>
   <section class="wf-stage" aria-label="Later"><h3>3 · Deferred jobs</h3>
     <div class="wf-flow">{% for n in g.later %}{% include "tools/_wf_node.html" %}{% endfor %}</div></section>
   {% if is_admin and overridden %}<button class="btn sm ghost" type="button" hx-post="/tools/workflow/reset" hx-target="#wf-graph" hx-swap="outerHTML" hx-confirm="Restore the default settings for every node?">Reset to defaults</button>{% endif %}

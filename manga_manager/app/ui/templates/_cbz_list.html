@@ -7,7 +7,7 @@
     <div class="t-bar">
       <label class="check"><input type="checkbox" data-select-all="#cbz-form"> Select all</label>
       <span class="t-grow"></span>
-      {% if is_admin %}<button class="btn sm" type="button" hx-post="/tools/cbz/bulk/form" hx-include="#cbz-form" hx-target="#cbz-dialog-body">Bulk edit</button>{% endif %}
+      {% if is_admin %}<button class="btn sm" type="button" hx-post="/tools/cbz/bulk/form" hx-include="#cbz-form" hx-target="#cbz-dialog-body" hx-swap="innerHTML">Bulk edit</button>{% endif %}
       <button class="btn sm ghost" type="submit">Download selected</button>
       {% if is_admin %}
       <button class="btn sm ghost danger" type="button" hx-post="/tools/cbz/remove" hx-include="#cbz-form" hx-confirm="Remove the ticked files from this page?">Remove selected</button>
@@ -22,7 +22,7 @@
           <span class="t-meta">{{ (f.size / 1048576)|round(1) }} MB{% if f.fields.Series %} · {{ f.fields.Series }}{% endif %}{% if f.fields.Number %} · No. {{ f.fields.Number }}{% endif %}{% if f.fields.Title %} · {{ f.fields.Title }}{% endif %}</span>
           {% if f.error %}<span class="t-meta warn">{{ f.error }}</span>{% elif not f.has_info %}<span class="t-meta">No ComicInfo yet</span>{% endif %}</div>
         <div class="t-acts">
-          <button class="btn sm" type="button" hx-get="/tools/cbz/f/{{ f.id }}" hx-target="#cbz-dialog-body">{{ "Edit" if is_admin else "View" }}</button>
+          <button class="btn sm" type="button" hx-get="/tools/cbz/f/{{ f.id }}" hx-target="#cbz-dialog-body" hx-swap="innerHTML">{{ "Edit" if is_admin else "View" }}</button>
           <a class="btn sm ghost" href="/tools/cbz/f/{{ f.id }}/download">Download</a>
         </div>
       </li>

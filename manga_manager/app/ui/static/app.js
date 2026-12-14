@@ -22,6 +22,13 @@
     const d = e.detail || {};
     toast(d.message || d.value || "", d.kind);
   });
+  // A dialog's content always goes INSIDE its .modal-body. A trigger inside a list that has hx-swap="outerHTML"
+  // inherits that swap style, which used to replace the .modal-body itself: the next Edit then had no target
+  // ("#wizard-body" gone) and nothing loaded until the page was refreshed.
+  document.body.addEventListener("htmx:beforeSwap", e => {
+    const t = e.detail && e.detail.target;
+    if (t && t.classList && t.classList.contains("modal-body")) e.detail.swapOverride = "innerHTML";
+  });
   document.body.addEventListener("mm-saved", () => document.querySelectorAll("dialog.modal[open]").forEach(d => d.close()));
   document.body.addEventListener("htmx:afterSwap", e => {
     const d = e.target.closest && e.target.closest("dialog.modal");

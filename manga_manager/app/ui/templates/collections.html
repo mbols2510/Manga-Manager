@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block actions %}
 {% if is_admin %}
-<button class="btn ghost" type="button" hx-get="/tools/collections/rules/new" hx-target="#col-dialog-body">Add rule</button>
+<button class="btn ghost" type="button" hx-get="/tools/collections/rules/new" hx-target="#col-dialog-body" hx-swap="innerHTML">Add rule</button>
 <button class="btn ghost" type="button" hx-post="/tools/collections/run" hx-vals='{"dry_run": "1"}' hx-target="#col-status" hx-swap="outerHTML">Dry run</button>
 <button class="btn sig" type="button" hx-post="/tools/collections/run" hx-target="#col-status" hx-swap="outerHTML">Run now</button>
 {% endif %}

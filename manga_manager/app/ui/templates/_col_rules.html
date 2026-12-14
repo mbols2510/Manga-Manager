@@ -8,7 +8,7 @@
           &rarr; {{ titles.get(r.collection_id) or ("collection " ~ r.collection_id) }}</div>
         <div class="chips">{% if not r.enabled %}<span class="pill mid">Disabled</span>{% endif %}{% if r.remove_stale %}<span class="pill">Removes stale series</span>{% endif %}</div></div>
       {% if is_admin %}<div class="t-acts">
-        <button class="btn sm" type="button" hx-get="/tools/collections/rules/{{ r.id }}/edit" hx-target="#col-dialog-body">Edit</button>
+        <button class="btn sm" type="button" hx-get="/tools/collections/rules/{{ r.id }}/edit" hx-target="#col-dialog-body" hx-swap="innerHTML">Edit</button>
         <button class="btn sm ghost" type="button" hx-post="/tools/collections/run" hx-vals='{"rule_id": "{{ r.id }}", "dry_run": "1"}' hx-target="#col-status" hx-swap="outerHTML">Dry run</button>
         <button class="btn sm ghost" type="button" hx-post="/tools/collections/rules/{{ r.id }}/toggle">{{ "Disable" if r.enabled else "Enable" }}</button>
         <button class="btn sm ghost danger" type="button" hx-delete="/tools/collections/rules/{{ r.id }}" hx-confirm="Remove the rule {{ r.name }}? Series stay in the collection.">Remove</button>

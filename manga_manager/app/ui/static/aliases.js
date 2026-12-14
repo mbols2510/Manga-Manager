@@ -276,6 +276,10 @@ $("#alias-rows").addEventListener("click", async (e) => {
   const a = aliasState.items[Number(btn.dataset.i)] || (aliasState.pending && aliasState.items[aliasState.pending.i]);
   if (act === "cancel") { aliasState.pending = null; aliasRender(); aliasNote(""); return; }
   if (act === "edit") {
+    if (!a) return;
+    // Every Edit starts from a clean form: what the previous Edit left (watch mode, suggestions, a pending confirm)
+    // must not leak into this one.
+    aliasReset(); aliasState.pending = null; aliasRender(); aliasNote("");
     // Changing a config.yml alias adds one here that replaces it; config.yml itself is never edited.
     if (a.watch) {
       // "No official yet": this manga is the regular version, so it goes in the Kavita field. The official

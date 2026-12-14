@@ -6,7 +6,7 @@
     {% if n.step.anchor %}<span class="sub">{{ anchors[n.step.anchor] }}</span>{% endif %}
     {% if is_admin %}<div class="row">
       <button class="btn sm ghost" type="button" hx-post="/tools/workflow/steps/{{ n.step.id }}/toggle" hx-target="#wf-graph" hx-swap="outerHTML">{{ "Turn off" if n.step.enabled else "Turn on" }}</button>
-      <button class="btn sm ghost" type="button" hx-get="/tools/workflow/steps/{{ n.step.id }}/edit" hx-target="#wf-step-body">Edit</button>
+      <button class="btn sm ghost" type="button" hx-get="/tools/workflow/steps/{{ n.step.id }}/edit" hx-target="#wf-step-body" hx-swap="innerHTML">Edit</button>
       <button class="btn sm ghost danger" type="button" hx-delete="/tools/workflow/steps/{{ n.step.id }}" hx-target="#wf-graph" hx-swap="outerHTML" hx-confirm="Remove this step?">Remove</button></div>
     {% elif not n.step.enabled %}<span class="pill">Off</span>{% endif %}
   {% elif n.fields %}

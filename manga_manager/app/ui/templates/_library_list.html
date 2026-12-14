@@ -18,7 +18,7 @@
       {% for w in r.warnings %}<p class="note">{{ w }}</p>{% endfor %}
       {% if is_admin %}
       <footer>
-        <button class="btn sm" type="button" hx-get="/libraries/{{ lib.id }}/edit" hx-target="#wizard-body">Edit</button>
+        <button class="btn sm" type="button" hx-get="/libraries/{{ lib.id }}/edit" hx-target="#wizard-body" hx-swap="innerHTML">Edit</button>
         <button class="btn sm ghost" type="button" hx-post="/libraries/{{ lib.id }}/toggle">{{ "Disable" if lib.enabled else "Enable" }}</button>
         <button class="btn sm ghost danger grow" type="button" hx-delete="/libraries/{{ lib.id }}"
           hx-confirm="Remove {{ lib.name }}? Manga already moved stay where they are.">Remove</button>

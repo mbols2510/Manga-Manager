@@ -7,7 +7,7 @@
   <div class="tl-list">
     {% for s in series %}
     <div class="tl-row{{ ' ign' if s.ignored }}"><div class="tl-miss-row">
-      <span class="tl-cover" style="background-image:url('/tools/cover/{{ s.id }}')" role="img" aria-label="Cover of {{ s.name }}"></span>
+      <span class="tl-cover"><img src="/tools/cover/{{ s.id }}" alt="" width="44" height="62" loading="lazy" decoding="async" onerror="this.remove()"></span>
       <span><h3>{{ s.name }}</h3><span class="tl-miss">Missing {{ s.text }}</span> <span class="sub">· {{ s.count }} chapter{{ "s" if s.count != 1 }}</span></span>
       {% if is_admin %}{% if s.ignored %}<button class="btn sm" type="button" hx-delete="/tools/missing/ignore/{{ s.id }}?ignored={{ 1 if show_ignored else 0 }}" hx-target="#miss-list" hx-swap="outerHTML">Stop ignoring</button>
       {% else %}<button class="btn sm ghost" type="button" hx-post="/tools/missing/ignore/{{ s.id }}?ignored={{ 1 if show_ignored else 0 }}" hx-target="#miss-list" hx-swap="outerHTML">Ignore</button>{% endif %}{% endif %}

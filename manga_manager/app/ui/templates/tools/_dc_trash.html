@@ -1,5 +1,6 @@
-<div id="dc-trash" hx-get="/tools/doubles/trash" hx-trigger="dc-changed from:body" hx-swap="outerHTML">
-  {% if items %}
+<div id="dc-trash" hx-get="/tools/doubles/trash" hx-trigger="{% if items is none %}load, {% endif %}dc-changed from:body" hx-swap="outerHTML">
+  {% if items is none %}<p class="mapto">Loading the trash…</p>
+  {% elif items %}
   <div class="tl-scroll"><table class="tl"><thead><tr><th>File</th><th>Series</th><th>Size</th><th>Trashed</th>{% if is_admin %}<th></th>{% endif %}</tr></thead><tbody>
     {% for t in items %}<tr><td>{{ t.originalPath.rsplit("/", 1)[-1] }}<div class="mapto">{{ t.reason or "" }}</div></td><td>{{ t.seriesName or "" }}</td><td>{{ size(t.size) }}</td>
       <td>{{ t.deletedAt[:10] }}{% if t.expiresAt %}<div class="mapto">purged {{ t.expiresAt[:10] }}</div>{% endif %}</td>
