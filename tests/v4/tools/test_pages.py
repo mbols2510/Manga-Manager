@@ -301,10 +301,10 @@ async def test_a_running_bulk_job_keeps_the_dialog_open(tapp, admin):
 
 
 async def test_every_nav_link_of_the_tool_pages_is_a_registered_reachable_route(tapp, admin, viewer):
-    registered = {getattr(r, "path", None) for r in tapp.app.routes}
+    # (the old tab bar probed app.routes for these paths; with included routers that probe finds nothing, which is
+    # why the tabs vanished, so reachability is what counts)
     for c in (admin, viewer):
         page = await c.get("/tools/doubles")
         nav = re.search(r'<nav class="tl-tabs".*?</nav>', page.text, re.S).group(0)
         for href in re.findall(r'href="([^"]+)"', nav):
-            assert href in registered, href
             assert (await c.get(href)).status_code == 200, href

@@ -303,9 +303,13 @@ async def test_connection(target: str, request: Request, _: Session = Depends(ad
             return f"Connected. PostgreSQL {version}."
         result = await _timed(go())
     elif target in ("ntfy", "discord"):
-        result = await _timed(_test_message(app, target))
-        if result["ok"] is False and not result["detail"]:
-            result["detail"] = "Failed"
+        from ..pipeline.notify import discord_hook, ntfy_target
+        cfg = await app.state.settings_store.all()
+        if not (ntfy_target(cfg)[0] if target == "ntfy" else discord_hook(cfg)):
+            what = "ntfy URL" if target == "ntfy" else "Discord webhook"
+            result = {"ok": None, "detail": f"No {what} set (or it is switched off). Save one above, then test.", "ms": 0}
+        else:
+            result = await _timed(_test_message(app, target))
     else:
         return Response("Unknown connection", status_code=404)
     return await render(request, "_test_result.html", result=result, target=target)
