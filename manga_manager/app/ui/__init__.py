@@ -53,6 +53,10 @@ def install(app: FastAPI) -> None:
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers.setdefault("Referrer-Policy", "same-origin")
+        if request.url.path.startswith("/static/"):
+            # a URL with ?v=<fingerprint> never changes; without it the browser must revalidate (the ETag makes that cheap)
+            resp.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if "v" in request.query_params
+                                             else "no-cache")
         if _is_ui(request) and "text/html" in resp.headers.get("content-type", ""):
             resp.headers.setdefault("Cache-Control", "no-store")
         return resp

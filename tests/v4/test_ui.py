@@ -104,6 +104,32 @@ async def test_pwa_and_static(anon):
     assert "googleapis" not in login and "unpkg" not in login and "cdn" not in login.lower()
 
 
+async def test_login_page_does_not_depend_on_app_css(anon):
+    """Regression: behind the proxy the login page showed up unstyled (a stale app.css from an old service worker)."""
+    page = (await anon.get("/login")).text
+    assert "app.css" not in page and "<style>" in page and "lg-card" in page
+    assert "/static/fonts/dela.woff2" in page
+
+
+async def test_asset_urls_are_fingerprinted_and_cacheable(anon, ui):
+    import re
+    from manga_manager.app.ui.render import ASSET_V
+    home = (await ui.get("/libraries")).text
+    assert f"/static/app.css?v={ASSET_V}" in home and f"/static/pages.css?v={ASSET_V}" in home
+    sw = (await anon.get("/service-worker.js")).text
+    assert f"/static/app.css?v={ASSET_V}" in sw.replace("\\/", "/") and ASSET_V in sw
+    assert "immutable" in (await anon.get(f"/static/app.css?v={ASSET_V}")).headers["cache-control"]
+    assert (await anon.get("/static/app.css")).headers["cache-control"] == "no-cache"
+    assert re.fullmatch(r"[0-9a-f]{10}", ASSET_V)
+
+
+async def test_proxy_headers_are_trusted_from_the_proxy():
+    import inspect
+    from manga_manager.app import __main__ as entry
+    src = inspect.getsource(entry.serve)
+    assert "proxy_headers=True" in src and "FORWARDED_ALLOW_IPS" in src and '"*"' in src
+
+
 async def test_placeholders_and_nav(ui):
     for page in ("updates", "aliases"):
         r = await ui.get(f"/{page}")

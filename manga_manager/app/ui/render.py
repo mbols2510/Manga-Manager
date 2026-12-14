@@ -1,6 +1,7 @@
 """Jinja2 environment and the render helper shared by UI routers."""
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from fastapi import Request
@@ -12,6 +13,21 @@ from .session import current_session
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(HERE / "templates"))
 templates.env.globals["version"] = __version__
+
+
+def _asset_version() -> str:
+    """Short fingerprint of the files under static/: part of every asset URL (?v=) and of the service worker's cache
+    name, so a new build is never served from a browser, proxy or service-worker copy of the old stylesheet."""
+    h = hashlib.sha1(__version__.encode())
+    for path in sorted((HERE / "static").rglob("*")):
+        if path.is_file():
+            st = path.stat()
+            h.update(f"{path.relative_to(HERE / 'static')}:{st.st_size}:{int(st.st_mtime)}".encode())
+    return h.hexdigest()[:10]
+
+
+ASSET_V = _asset_version()
+templates.env.globals["asset_v"] = ASSET_V
 
 NAV = [  # key, label, href, icon path(s)
     ("updates", "Updates", "/updates", '<path d="M4 11 12 4l8 7v9H4z"/>'),

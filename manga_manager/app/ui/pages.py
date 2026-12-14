@@ -11,7 +11,7 @@ from ..models import User
 from ..models import Library
 from ..security import _DUMMY, verify_password
 from ..services.libraries import discover_unmapped
-from .render import render
+from .render import ASSET_V, render
 from .session import (COOKIE, Session, clear_failures, csrf_protect, current_session, make_cookie,
                       record_failure, require_login, safe_next, set_cookie, throttled)
 
@@ -100,10 +100,11 @@ async def manifest():
 
 @router.get("/service-worker.js")
 async def service_worker(request: Request):
-    assets = [f"/static/{n}" for n in ("app.css", "pages.css", "htmx.min.js", "app.js", "pwa.js", "icons/icon-180.png",
-                                       "icons/icon-192.png", "icons/icon-512.png", "fonts/dela.woff2",
-                                       "fonts/zen-400.woff2", "fonts/zen-700.woff2", "fonts/zen-900.woff2")]
-    resp = await render(request, "service-worker.js", assets=assets, user=None)
+    assets = [f"/static/{n}?v={ASSET_V}" for n in ("app.css", "pages.css", "htmx.min.js", "app.js", "pwa.js")]
+    assets += [f"/static/{n}" for n in ("icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png",
+                                        "fonts/dela.woff2", "fonts/zen-400.woff2", "fonts/zen-700.woff2",
+                                        "fonts/zen-900.woff2")]
+    resp = await render(request, "service-worker.js", assets=assets, user=None, asset_v=ASSET_V)
     resp.media_type = "application/javascript"
     resp.headers["content-type"] = "application/javascript"
     resp.headers["Cache-Control"] = "no-store"

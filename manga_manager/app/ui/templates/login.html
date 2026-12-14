@@ -9,22 +9,57 @@
 <title>Log in · Manga Manager</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23e4002b'/><text x='50' y='72' font-size='64' text-anchor='middle' font-family='sans-serif' font-weight='900' fill='white'>M</text></svg>">
-<link rel="stylesheet" href="/static/app.css">
+{# The login page carries its own styles on purpose: it is the one page every visitor sees first, and it must
+   look right even when a proxy, a browser or an old service worker serves a stale or missing app.css. #}
+<style>
+@font-face { font-family: "Dela Gothic One"; font-weight: 400; font-display: swap; src: url(/static/fonts/dela.woff2) format("woff2"); }
+@font-face { font-family: "Zen Kaku Gothic New"; font-weight: 400; font-display: swap; src: url(/static/fonts/zen-400.woff2) format("woff2"); }
+@font-face { font-family: "Zen Kaku Gothic New"; font-weight: 700; font-display: swap; src: url(/static/fonts/zen-700.woff2) format("woff2"); }
+.lg { --ground: #08080a; --surface: #131317; --raise: #1b1b21; --ink: #f4f4f7; --ink-soft: #9b9bab; --rule: #25252c;
+  --signal: #e4002b; --warn: #ff8a80; --focus: #8c9eff;
+  --display: "Dela Gothic One", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --text: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", "Segoe UI", system-ui, sans-serif; }
+.lg, .lg *, .lg *::before, .lg *::after { box-sizing: border-box; }
+html { background: #08080a; color-scheme: dark; }
+body.lg { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px;
+  background: var(--ground); color: var(--ink); font: 16px/1.5 var(--text); position: relative; overflow-x: hidden; }
+.lg::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 320px; color: #fff; opacity: .07; pointer-events: none;
+  background: radial-gradient(currentColor 1.4px, transparent 1.8px) 0 0 / 8px 8px; -webkit-mask: linear-gradient(#000, transparent); mask: linear-gradient(#000, transparent); }
+.lg-card { position: relative; width: 100%; max-width: 400px; margin: 0 auto; text-align: left; background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 16px; padding: 32px 28px 28px; box-shadow: 0 24px 60px rgba(0, 0, 0, .55); }
+.lg-brand { display: flex; align-items: center; gap: 14px; margin: 0 0 22px; }
+.lg-mark { width: 48px; height: 48px; flex: none; border-radius: 12px; background: var(--signal); color: #fff; display: grid; place-items: center;
+  font: 400 1.5rem/1 var(--display); transform: rotate(-4deg); }
+.lg-card h1 { margin: 0; font: 400 1.5rem/1.1 var(--display); }
+.lg-lead { margin: 0 0 22px; color: var(--ink-soft); font-size: .9375rem; }
+.lg-err { margin: 0 0 18px; padding: 10px 12px; border: 1px solid var(--warn); border-left-width: 4px; border-radius: 8px; background: var(--ground); font-size: .9375rem; }
+.lg-field { display: grid; gap: 6px; margin: 0 0 16px; }
+.lg-field label { font-size: .8125rem; font-weight: 700; color: var(--ink-soft); }
+.lg-field input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 10px; background: var(--ground);
+  color: var(--ink); font: inherit; font-size: 1rem; }
+.lg-field input:hover { border-color: #3a3a44; }
+.lg-field input:focus { outline: 2px solid var(--focus); outline-offset: 1px; border-color: transparent; }
+.lg-btn { width: 100%; height: 50px; margin-top: 6px; border: 0; border-radius: 999px; background: var(--signal); color: #fff; font: 700 1rem var(--text); cursor: pointer; }
+.lg-btn:hover { filter: brightness(1.12); }
+.lg-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.lg-foot { margin: 18px 0 0; text-align: center; color: var(--ink-soft); font-size: .75rem; }
+</style>
 </head>
-<body class="auth">
-<main>
-  <div class="mk" aria-hidden="true">M</div>
-  <h1>Manga Manager</h1>
-  <p class="lead" style="margin-bottom:16px">Log in to see your libraries and updates.</p>
-  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<body class="lg">
+<main class="lg-card">
+  <div class="lg-brand"><div class="lg-mark" aria-hidden="true">M</div><h1>Manga Manager</h1></div>
+  <p class="lg-lead">Log in to see your libraries and updates.</p>
+  {% if error %}<p class="lg-err" role="alert">{{ error }}</p>{% endif %}
   <form method="post" action="/login">
     <input type="hidden" name="next" value="{{ next }}">
-    <div class="field"><label for="username">Username</label>
-      <input type="text" id="username" name="username" value="{{ username }}" autocomplete="username" autocapitalize="none" required autofocus></div>
-    <div class="field"><label for="password">Password</label>
+    <div class="lg-field"><label for="username">Username</label>
+      <input type="text" id="username" name="username" value="{{ username }}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></div>
+    <div class="lg-field"><label for="password">Password</label>
       <input type="password" id="password" name="password" autocomplete="current-password" required></div>
-    <button class="btn sig" type="submit">Log in</button>
+    <button class="lg-btn" type="submit">Log in</button>
   </form>
+  <p class="lg-foot">Version {{ version }}</p>
 </main>
+<script defer src="/static/pwa.js?v={{ asset_v }}" data-worker="/service-worker.js" data-scope="/"></script>
 </body>
 </html>
