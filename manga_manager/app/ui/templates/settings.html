@@ -1,24 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
 <p class="lead">Connections come from <code>.env</code>. Everything else is stored in the database and applies on the next run.{% if not is_admin %} You have read-only access.{% endif %}</p>
-<section class="card" aria-labelledby="conn-h">
-  <h2 id="conn-h">Connections</h2>
-  {% for c in connections %}
-  <div class="conn">
-    <div><h3>{{ c.name }}</h3><div class="meta">{% if c.configured %}{{ c.url }}{% if c.extra %} · {{ c.extra }}{% endif %}{% else %}Not configured{% endif %}</div></div>
-    {% if is_admin %}<button class="btn sm" type="button" hx-post="/settings/test/{{ c.key }}" hx-target="#out-{{ c.key }}" hx-swap="innerHTML" hx-disabled-elt="this">Test</button>{% endif %}
-    <div class="out" id="out-{{ c.key }}" aria-live="polite"></div>
-  </div>
-  {% endfor %}
-  <div class="conn">
-    <div><h3>ntfy</h3><div class="meta">{{ ntfy_url or "No server URL saved" }}</div></div>
-    {% if is_admin %}<button class="btn sm" type="button" hx-post="/settings/test/ntfy" hx-target="#out-ntfy" hx-swap="innerHTML" hx-disabled-elt="this">Test</button>{% endif %}
-    <div class="out" id="out-ntfy" aria-live="polite"></div>
-  </div>
-  <div class="conn">
-    <div><h3>Database</h3><div class="meta">PostgreSQL, set with <code>DATABASE_URL</code></div></div>
-    {% if is_admin %}<button class="btn sm" type="button" hx-post="/settings/test/db" hx-target="#out-db" hx-swap="innerHTML" hx-disabled-elt="this">Test</button>{% endif %}
-    <div class="out" id="out-db" aria-live="polite"></div>
+<section class="sect" aria-labelledby="conn-h">
+  <header><h2 id="conn-h">Connections</h2>
+    <button class="btn sm ghost" type="button" onclick="htmx.trigger(document.body, 'recheck')">Check all again</button></header>
+  <div class="sc-grid">
+    {% for c in cards %}{% set loading = true %}{% include "_status_card.html" %}{% endfor %}
   </div>
 </section>
 {% include "_backup.html" %}

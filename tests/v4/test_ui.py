@@ -427,6 +427,51 @@ async def test_settings_validation_error(ui, client):
     assert (await client.get("/api/settings")).json()["run.interval_minutes"] == 15
 
 
+async def test_settings_page_has_lazy_status_cards(ui, ui_viewer):
+    for c in (ui, ui_viewer):
+        page = (await c.get("/settings")).text
+        for key in ("kavita", "suwayomi", "ntfy", "discord", "db", "paths"):
+            assert f'id="sc-{key}"' in page and f'hx-get="/settings/status/{key}"' in page
+        assert page.count('hx-trigger="load, every 60s') == 6      # checked on load, then every minute
+        assert "Check all again" in page and ">Test<" not in page
+
+
+async def test_status_cards_report_state_latency_version_and_errors(ui, ui_viewer, app, sstate, tmp_path, monkeypatch):
+    ok = (await ui_viewer.get("/settings/status/kavita")).text
+    assert "is-ok" in ok and "Connected" in ok and "Answered in" in ok and "http://kavita.test" in ok
+    assert "is-ok" in (await ui.get("/settings/status/suwayomi")).text
+    db = (await ui.get("/settings/status/db")).text
+    assert "is-ok" in db and "PostgreSQL" in db and "Schema" in db
+    assert "is-off" in (await ui.get("/settings/status/ntfy")).text and "is-off" in (await ui.get("/settings/status/discord")).text
+    assert (await ui.get("/settings/status/nope")).status_code == 404
+
+    sstate["status"] = 500
+    app.state.suwayomi.cache.invalidate()
+    down = (await ui.get("/settings/status/suwayomi")).text
+    assert "is-down" in down and "Not working" in down and "HTTP 500" in down and "Check again" in down
+    app.state.kavita.api_key = ""
+    assert "is-off" in (await ui.get("/settings/status/kavita")).text
+
+    await app.state.settings_store.set_many({"notify.ntfy_url": "http://127.0.0.1:9",
+                                             "notify.discord_webhook": "http://127.0.0.1:9/api/webhooks/1/SECRETTOKEN"})
+    assert "is-down" in (await ui.get("/settings/status/ntfy")).text
+    hook = (await ui.get("/settings/status/discord")).text
+    assert "is-down" in hook and "SECRETTOKEN" not in hook            # the webhook address is a secret
+
+    # folders: the downloads folder, every enabled library and the data folder
+    (tmp_path / "dl").mkdir()
+    (tmp_path / "lib").mkdir()
+    monkeypatch.setattr(app.state.settings, "data_dir", str(tmp_path))
+    await app.state.settings_store.set_many({"paths.suwayomi_downloads": str(tmp_path / "dl")})
+    await ui.post("/libraries", headers=H(ui), data={"name": "Reg", "category_rule": "Regular", "path": str(tmp_path / "lib"),
+                                                      "kavita_library_id": "1", "type": "manga", "enabled": "on"})
+    good = (await ui.get("/settings/status/paths")).text
+    assert "is-ok" in good and "All 3 folders" in good and "Library Reg" in good
+    (tmp_path / "lib").rmdir()
+    bad = (await ui.get("/settings/status/paths")).text
+    assert "is-down" in bad and "1 of 3 folders" in bad and "folder not found" in bad
+
+
 async def test_connection_tests(ui, app, sstate):
     r = await ui.post("/settings/test/kavita", headers=H(ui))
     assert "Works" in r.text and "2 libraries visible" in r.text

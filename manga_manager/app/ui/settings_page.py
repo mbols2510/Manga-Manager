@@ -10,6 +10,7 @@ from fastapi.responses import Response
 from sqlalchemy import text
 
 from ..settings_store import DEFAULTS, SECRET_KEYS, SettingsError
+from . import health
 from .render import render
 from .session import Session, admin_write, require_admin_session, require_login
 
@@ -111,22 +112,20 @@ def _item(key: str, label: str, hint: str, values: dict) -> dict:
             "value": None if kind == "secret" else value, "set": bool(value) if kind == "secret" else None}
 
 
-async def _connections(request: Request) -> list[dict]:
-    cfg = request.app.state.settings
-    kav, swy = request.app.state.kavita, request.app.state.suwayomi
-    return [
-        {"key": "kavita", "name": "Kavita", "url": kav.base_url, "configured": kav.configured,
-         "extra": "API key set" if kav.api_key else "API key missing"},
-        {"key": "suwayomi", "name": "Suwayomi", "url": swy.base_url, "configured": swy.configured,
-         "extra": "signed in as " + cfg.suwayomi_username if cfg.suwayomi_username else "no login"},
-    ]
+@router.get("/status/{target}")
+async def status_card(target: str, request: Request, _: Session = Depends(require_login)):
+    """One status card (htmx loads each lazily, so a slow service never holds up the others)."""
+    status = await health.run_check(request, target)
+    if status is None:
+        return Response("Unknown connection", status_code=404)
+    return await render(request, "_status_card.html", c=status, loading=False)
 
 
 @router.get("")
 async def settings_page(request: Request, sess: Session = Depends(require_login)):
     values = await request.app.state.settings_store.all()
     return await render(request, "settings.html", active="settings", page_title="Settings",
-                        groups=_groups(values), connections=await _connections(request),
+                        groups=_groups(values), cards=health.placeholders(),
                         ntfy_url=values.get("notify.ntfy_url", ""), saved=False)
 
 
