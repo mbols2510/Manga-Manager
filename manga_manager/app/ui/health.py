@@ -100,7 +100,10 @@ async def check_ntfy(app) -> dict:
         _, ms = await _timed(go())
     except Exception as exc:  # noqa: BLE001
         return _result("ntfy", "down", "Can't reach ntfy", _err(exc), address=base)
-    return _result("ntfy", "ok", "Healthy", ms=ms, address=base)
+    values = await app.state.settings_store.all()
+    token = ("Access token set." if values["notify.ntfy_token"] else
+             "No access token set: a server that needs a login will answer 403 when publishing. Set NTFY_TOKEN or save one below.")
+    return _result("ntfy", "ok", "Healthy", token, ms=ms, address=base)
 
 
 async def check_discord(app) -> dict:

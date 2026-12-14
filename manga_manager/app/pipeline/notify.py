@@ -29,6 +29,53 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def ntfy_target(cfg: dict, media: str = "manga") -> tuple[str, str]:
+    """(server URL, access token) for a message. Novels may use their own server; the manga token is only sent
+    along when they share the manga server. Empty URL = ntfy is off (or disabled)."""
+    if not cfg.get("notify.ntfy_enabled", True) and not (media == "novel" and cfg.get("notify.novels_ntfy_url")):
+        return "", ""
+    if media == "novel" and cfg.get("notify.novels_ntfy_url"):
+        return cfg["notify.novels_ntfy_url"].rstrip("/"), cfg.get("notify.novels_ntfy_token", "")
+    token = cfg.get("notify.ntfy_token", "")
+    if media == "novel" and cfg.get("notify.novels_ntfy_token"):
+        token = cfg["notify.novels_ntfy_token"]
+    return cfg["notify.ntfy_url"].rstrip("/"), token
+
+
+def discord_hook(cfg: dict, media: str = "manga") -> str:
+    if not cfg.get("notify.discord_enabled", True):
+        return ""
+    if media == "novel" and cfg.get("notify.novels_discord_webhook", "").strip():
+        return cfg["notify.novels_discord_webhook"].strip()
+    return cfg["notify.discord_webhook"].strip()
+
+
+def token_of(cfg: dict) -> str:
+    return ntfy_target(cfg)[1]
+
+
+def emoji_icons(cfg: dict) -> dict:
+    return {"new": cfg.get("notify.discord_emoji_new", ""), "replaced": cfg.get("notify.discord_emoji_replaced", ""),
+            "duplicate": cfg.get("notify.discord_emoji_duplicate", "")}
+
+
+def ntfy_headers(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
+def explain_http(channel: str, status: int, body: str, token_set: bool = True) -> str:
+    """One clear sentence for a failed delivery, with the likely fix."""
+    text = f"HTTP {status}: {body[:200]}"
+    if channel == "ntfy" and status in (401, 403):
+        hint = ("the server needs an access token and none is set. Set NTFY_TOKEN in .env or paste one under "
+                "Settings > Notifications" if not token_set else
+                "the access token was refused or may not publish to this topic. Check the token and the topic's access rules")
+        return f"ntfy refused the message ({text}). Token problem: {hint}."
+    if channel == "discord" and status in (401, 403, 404):
+        return f"Discord refused the message ({text}). The webhook address is wrong or was deleted."
+    return text
+
+
 class OutboxService:
     def __init__(self, sessionmaker, settings: SettingsStore, *, transport: httpx.AsyncBaseTransport | None = None,
                  sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, clock: Callable[[], datetime] = _now):
@@ -46,9 +93,10 @@ class OutboxService:
         if kavita_series_id is not None:
             payload["kavita_series_id"] = kavita_series_id     # novels: the cover is Kavita's own
         rows = []
-        if cfg["notify.ntfy_url"]:
-            rows.append(Outbox(channel="ntfy", target=topic or cfg["notify.ntfy_topic"], payload=payload))
-        if cfg["notify.discord_webhook"]:
+        if ntfy_target(cfg, media)[0]:
+            default_topic = (cfg["notify.novels_ntfy_topic"] if media == "novel" else "") or cfg["notify.ntfy_topic"]
+            rows.append(Outbox(channel="ntfy", target=topic or default_topic, payload=payload))
+        if discord_hook(cfg, media):
             rows.append(Outbox(channel="discord", target="discord", payload=payload))
         async with self.sm() as s, s.begin():
             s.add_all(rows)
@@ -59,15 +107,33 @@ class OutboxService:
         """Queue a ready-made message ({title, message, tags, priority, actions, click}), e.g. a tool's digest.
         Returns the outbox id, or None when that channel is not configured."""
         cfg = await self.settings.all()
-        if channel == "ntfy" and not cfg["notify.ntfy_url"]:
+        if channel == "ntfy" and not ntfy_target(cfg)[0]:
             return None
-        if channel == "discord" and not cfg["notify.discord_webhook"]:
+        if channel == "discord" and not discord_hook(cfg):
             return None
         row = Outbox(channel=channel, target=target, payload={"raw": message})
         async with self.sm() as s, s.begin():
             s.add(row)
             await s.flush()
             return row.id
+
+    async def retry_failed(self) -> int:
+        """Put every notification that gave up back in the queue (attempts reset, due now). Returns how many."""
+        async with self.sm() as s, s.begin():
+            rows = list((await s.execute(select(Outbox).where(Outbox.status == "failed"))).scalars())
+            for r in rows:
+                r.status, r.attempts, r.next_attempt_at, r.last_error = "pending", 0, self._clock(), None
+        return len(rows)
+
+    async def summary(self) -> dict:
+        """{pending, failed, sent, last_error} for the Settings page."""
+        from sqlalchemy import func
+        async with self.sm() as s:
+            counts = dict((await s.execute(select(Outbox.status, func.count()).group_by(Outbox.status))).all())
+            last = (await s.execute(select(Outbox.last_error).where(Outbox.last_error.is_not(None))
+                                    .order_by(Outbox.id.desc()).limit(1))).scalar_one_or_none()
+        return {"pending": counts.get("pending", 0), "failed": counts.get("failed", 0),
+                "sent": counts.get("sent", 0), "last_error": last}
 
     async def pending_count(self) -> int:
         async with self.sm() as s:
@@ -151,16 +217,15 @@ class OutboxService:
         dash = cfg["notify.dashboard_url"].rstrip("/")
         try:
             if channel == "ntfy":
-                url = cfg["notify.ntfy_url"].rstrip("/")
+                url, token = ntfy_target(cfg)
                 if not url:
                     return "ntfy is no longer configured"
                 body = {"topic": target, "title": title, "message": message}
                 if dash:
                     body["click"] = dash
-                headers = {"Authorization": f"Bearer {cfg['notify.ntfy_token']}"} if cfg["notify.ntfy_token"] else {}
-                resp = await http.post(url, json=body, headers=headers)
+                resp = await http.post(url, json=body, headers=ntfy_headers(token))
             else:
-                hook = cfg["notify.discord_webhook"].strip()
+                hook = discord_hook(cfg)
                 if not hook:
                     return "Discord is no longer configured"
                 resp = await http.post(hook, json={"username": "Manga updates", "embeds": [
@@ -169,7 +234,7 @@ class OutboxService:
                     return f"Discord rate limited (retry after {resp.headers.get('retry-after', '?')}s)"
         except httpx.HTTPError as exc:
             return f"{type(exc).__name__}: {exc}"
-        return None if resp.status_code < 400 else f"HTTP {resp.status_code}: {resp.text[:200]}"
+        return None if resp.status_code < 400 else explain_http(channel, resp.status_code, resp.text, bool(token_of(cfg)))
 
     async def _send(self, http: httpx.AsyncClient, row: Outbox, cfg: dict) -> str | None:
         p = row.payload
@@ -181,7 +246,7 @@ class OutboxService:
             cover = f"{dash}/kcover/{p['kavita_series_id']}.png"
         try:
             if row.channel == "ntfy":
-                url = cfg["notify.ntfy_url"].rstrip("/")
+                url, token = ntfy_target(cfg, p["media"])
                 if not url:
                     return "ntfy is no longer configured"
                 text = chapter_text(p["chapters"], p["replaced"], p["duplicates"], p["media"])
@@ -192,13 +257,12 @@ class OutboxService:
                     body["click"] = dash
                 if cover:
                     body.update(icon=cover, attach=cover, filename="cover.png")
-                headers = {"Authorization": f"Bearer {cfg['notify.ntfy_token']}"} if cfg["notify.ntfy_token"] else {}
-                resp = await http.post(url, json=body, headers=headers)
+                resp = await http.post(url, json=body, headers=ntfy_headers(token))
             elif row.channel == "discord":
-                hook = cfg["notify.discord_webhook"].strip()
+                hook = discord_hook(cfg, p["media"])
                 if not hook:
                     return "Discord is no longer configured"
-                embed = build_embed(title=p["title"], is_new=p["is_new"], category=p["category"],
+                embed = build_embed(icons=emoji_icons(cfg), title=p["title"], is_new=p["is_new"], category=p["category"],
                                     chapters=p["chapters"], replaced=p["replaced"], duplicates=p["duplicates"],
                                     dashboard_url=dash, cover_url=cover, media=p["media"])
                 resp = await http.post(hook, json={"username": "Novel updates" if p["media"] == "novel"
@@ -209,13 +273,14 @@ class OutboxService:
                 return f"unknown channel {row.channel}"
         except httpx.HTTPError as exc:
             return f"{type(exc).__name__}: {exc}"
-        return None if resp.status_code < 400 else f"HTTP {resp.status_code}: {resp.text[:200]}"
+        return None if resp.status_code < 400 else explain_http(
+            row.channel, resp.status_code, resp.text, bool(ntfy_target(cfg, p["media"])[1]))
 
     async def _send_raw(self, http: httpx.AsyncClient, row: Outbox, cfg: dict) -> str | None:
         m = row.payload["raw"]
         try:
             if row.channel == "ntfy":
-                url = cfg["notify.ntfy_url"].rstrip("/")
+                url, token = ntfy_target(cfg)
                 if not url:
                     return "ntfy is no longer configured"
                 body = {"topic": row.target, "title": m.get("title", ""), "message": m.get("message", ""),
@@ -223,10 +288,9 @@ class OutboxService:
                 for key in ("tags", "actions", "click"):
                     if m.get(key):
                         body[key] = m[key]
-                headers = {"Authorization": f"Bearer {cfg['notify.ntfy_token']}"} if cfg["notify.ntfy_token"] else {}
-                resp = await http.post(url, json=body, headers=headers)
+                resp = await http.post(url, json=body, headers=ntfy_headers(token))
             elif row.channel == "discord":
-                hook = cfg["notify.discord_webhook"].strip()
+                hook = discord_hook(cfg)
                 if not hook:
                     return "Discord is no longer configured"
                 resp = await http.post(hook, json={"username": "Manga updates", "embeds": [{
@@ -237,4 +301,5 @@ class OutboxService:
                 return f"unknown channel {row.channel}"
         except httpx.HTTPError as exc:
             return f"{type(exc).__name__}: {exc}"
-        return None if resp.status_code < 400 else f"HTTP {resp.status_code}: {resp.text[:200]}"
+        return None if resp.status_code < 400 else explain_http(row.channel, resp.status_code, resp.text,
+                                                                bool(ntfy_target(cfg)[1]))

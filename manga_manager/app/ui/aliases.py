@@ -28,7 +28,7 @@ async def aliases_page(request: Request, _: Session = Depends(require_login)):
     values = await request.app.state.settings_store.all()
     return await render(
         request, "aliases.html", active="aliases", page_title="Aliases",
-        blur=[c.lower() for c in values["ui.blur_categories"]], mature=[c.lower() for c in values["ui.mature_categories"]],
+        blur=list(values["ui.blur_categories"]), mature=list(values["ui.mature_categories"]),
         official_only=bool((values["pipeline.official_library"] or "").strip() or values["pipeline.no_official_categories"]))
 
 

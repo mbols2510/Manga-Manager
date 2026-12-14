@@ -8,6 +8,8 @@
     {% for c in cards %}{% set loading = true %}{% include "_status_card.html" %}{% endfor %}
   </div>
 </section>
+<section class="sect" aria-labelledby="notif-h"><header><h2 id="notif-h">Notifications</h2></header>
+  {% include "_notify_panel.html" %}</section>
 {% include "_backup.html" %}
 {% include "_migrate_v3.html" %}
 {% include "_settings_form.html" %}

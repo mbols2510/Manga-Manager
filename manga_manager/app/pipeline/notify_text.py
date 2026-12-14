@@ -3,10 +3,12 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from ..categories import matches_any
+
 GOLD, RED, GREEN = 0xF5C542, 0xE4002B, 0x4CC38A
 LABELS = {"new": "New", "replaced": "Replaced", "duplicate": "Duplicate"}
 FALLBACK_ICONS = {"new": "\U0001F7E9", "replaced": "\U0001F7E7", "duplicate": "\U0001F7EA"}   # green/orange/purple square
-MATURE = ("Adult", "Hentai")
+MATURE = ("adult*", "hentai*")
 
 
 def _number(text: str) -> float | None:
@@ -43,7 +45,7 @@ def build_embed(*, title: str, is_new: bool, category: str, chapters: list[str],
     novel = media == "novel"
     rows = [f"{icons[k]} **{LABELS[k]}** · {', '.join(v) if novel else 'Ch. ' + chapter_ranges(v)}"
             for k, v in groups.items() if v]
-    mature = category in MATURE or (novel and "18" in category)
+    mature = matches_any(MATURE, category) or (novel and "18" in category)
     color = GOLD if is_new else RED if mature else GREEN
     stamp = (when or datetime.now()).strftime("%d %b %H:%M")
     head = f"{'NEW SERIES · ' if is_new else ''}{category.upper() or ('NOVEL' if novel else 'MANGA')}{' · 18+' if mature and "18" not in category else ''} · {stamp}"
@@ -80,7 +82,8 @@ _LINES = {
 def render_message(*, is_new: bool, category: str, title: str, chapter_text: str) -> tuple[str, str]:
     """(title, message) exactly as the MangaUpdates template would produce them."""
     new = "Yes" if is_new else "No"
-    cat = category if category in ("Regular", "Adult", "Hentai") else None
+    cat = ("Adult" if matches_any(("adult*",), category) else "Hentai" if matches_any(("hentai*",), category)
+           else category if category in ("Regular", "Adult", "Hentai") else None)
     message = _LINES[(new, cat)].format(t=title)
     if chapter_text:
         message += "\n\nCHAPTERS:\n" + chapter_text

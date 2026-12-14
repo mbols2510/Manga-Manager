@@ -55,6 +55,16 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
 
     runner.register("refresh-series-cache", refresh_series_cache)
     settings_store = SettingsStore(sessionmaker)
+
+    def apply_live(values: dict) -> None:
+        """Settings that something holds a copy of take effect on save, not at the next restart."""
+        if "cache.series_ttl_seconds" in values:
+            cache.ttl = max(0.0, float(values["cache.series_ttl_seconds"]))
+        if "ui.mature_categories" in values:
+            from .ui.frames import install_defaults
+            install_defaults(app, values["ui.mature_categories"])
+
+    settings_store.on_change(apply_live)
     pipeline_service = register_pipeline(runner, sessionmaker=sessionmaker, kavita=kavita, suwayomi=suwayomi,
                                          settings=settings_store, data_dir=cfg.data_dir)
 
@@ -71,6 +81,12 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
                     s.add(User(username=cfg.admin_username, password_hash=hash_password(cfg.admin_password),
                                role="admin"))
                     log.info("created bootstrap admin %s", cfg.admin_username)
+        try:
+            stored = await settings_store.stored()
+            if "cache.series_ttl_seconds" in stored:      # a saved value replaces SERIES_CACHE_TTL
+                cache.ttl = max(0.0, float(stored["cache.series_ttl_seconds"]))
+        except Exception:  # noqa: BLE001
+            log.warning("could not read the saved cache lifetime", exc_info=True)
         try:
             from .ui.frames import install_defaults
             await asyncio.to_thread(install_defaults, app, (await settings_store.get("ui.mature_categories")))

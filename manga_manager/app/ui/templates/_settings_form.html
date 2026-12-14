@@ -10,9 +10,9 @@
         {% if i.kind == "bool" %}
         <label class="check"><input type="checkbox" name="{{ i.key }}"{% if i.value %} checked{% endif %}> {{ i.label }}</label>
         {% elif i.kind == "secret" %}
-        <label for="s-{{ loop.index }}-{{ g.title|length }}-{{ i.key }}">{{ i.label }} <span class="pill {{ 'ok' if i.set else '' }}">{{ "saved" if i.set else "not set" }}</span></label>
+        <label for="s-{{ loop.index }}-{{ g.title|length }}-{{ i.key }}">{{ i.label }} <span class="pill {{ 'ok' if i.set else '' }}">{{ ("from .env" if i.source == "env" else "saved") if i.set else "not set" }}</span></label>
         <input type="password" id="s-{{ loop.index }}-{{ g.title|length }}-{{ i.key }}" name="{{ i.key }}" placeholder="{{ 'Type a new value to replace it' if i.set else 'Paste the value' }}" autocomplete="new-password">
-        {% if i.set %}<label class="check"><input type="checkbox" name="clear:{{ i.key }}"> Remove the saved value</label>{% endif %}
+        {% if i.set and i.source != "env" %}<label class="check"><input type="checkbox" name="clear:{{ i.key }}"> Remove the saved value</label>{% endif %}
         {% else %}
         <label for="s-{{ i.key }}">{{ i.label }}</label>
         <input id="s-{{ i.key }}" name="{{ i.key }}" value="{{ i.value }}"

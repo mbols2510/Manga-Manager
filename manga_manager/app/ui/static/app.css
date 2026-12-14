@@ -211,3 +211,9 @@ footer.pg { color: var(--ink-soft); font-size: .8125rem; padding: 18px 0 0; text
   #toasts { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Settings > Notifications panel */
+.np { display: grid; gap: 10px; }
+.np-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.np-row b { min-width: 4.5rem; }
+.np .bad { color: var(--sig, #e4002b); }

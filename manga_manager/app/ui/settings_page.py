@@ -1,6 +1,7 @@
 """Settings page: DB-backed settings (secrets are write-only) and connection tests."""
 from __future__ import annotations
 
+import json
 import time
 from urllib.parse import urlsplit
 
@@ -29,11 +30,15 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("pipeline.wait_for_whole_manga", "Wait for the whole manga", "Move a manga in one go once its download is complete."),
         ("pipeline.check_download_queue", "Respect the Suwayomi download queue", "Wait while chapters are still queued."),
         ("pipeline.extensions", "File extensions", "Comma separated, for example .cbz, .epub."),
-        ("pipeline.official_library", "Official library category", "Manga in this Suwayomi category are added to aliases with an empty Kavita source."),
-        ("pipeline.no_official_categories", "No-official-yet categories", "Comma separated Suwayomi categories tracked as a to-do list."),
         ("pipeline.skip_recheck_seconds", "Recheck skipped folders after (seconds)", ""),
         ("pipeline.housekeeping_minutes", "Housekeeping interval (minutes)", ""),
         ("pipeline.keep_days", "Keep updates for (days)", ""),
+    ]),
+    ("Official versions", [
+        ("pipeline.official_library", "Official library category",
+         "Manga in this Suwayomi category (for example ADULT_OFFICIAL) are added to Aliases with an empty Kavita source. Names are not case sensitive; * matches anything."),
+        ("pipeline.no_official_categories", "No-official-yet categories",
+         "Comma separated Suwayomi categories (for example ADULT, ADULT_COMPLETE; globs like ADULT* work) whose manga are tracked under Aliases > No official yet until an official version is set."),
     ]),
     ("Kavita scans", [
         ("kavita.align_series_name", "Align series names", "Write Kavita's series name into new chapters so they join the existing series."),
@@ -58,8 +63,17 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
     ("Notifications", [
         ("notify.ntfy_url", "ntfy server URL", "For example https://ntfy.example.com. Topics are set per library."),
         ("notify.ntfy_topic", "Default ntfy topic", "Used by libraries without their own topic."),
-        ("notify.ntfy_token", "ntfy access token", "Write-only: stored, never shown again."),
-        ("notify.discord_webhook", "Discord webhook", "Write-only: stored, never shown again."),
+        ("notify.ntfy_enabled", "Send ntfy messages", "Turn off to keep the settings but stop sending."),
+        ("notify.ntfy_token", "ntfy access token", "Needed when your ntfy server requires a login (HTTP 403 otherwise). Write-only. Falls back to NTFY_TOKEN from .env."),
+        ("notify.discord_enabled", "Send Discord cards", ""),
+        ("notify.discord_webhook", "Discord webhook", "Write-only. Falls back to DISCORD_WEBHOOK_URL from .env."),
+        ("notify.discord_emoji_new", "Discord emoji: new", "A custom emoji code like <:mm_new:123…>; empty uses a green square."),
+        ("notify.discord_emoji_replaced", "Discord emoji: replaced", "Empty uses an orange square."),
+        ("notify.discord_emoji_duplicate", "Discord emoji: duplicate", "Empty uses a purple square."),
+        ("notify.novels_ntfy_topic", "Novels: ntfy topic", "Light novels and fanfiction without a library topic. Empty uses the default topic."),
+        ("notify.novels_ntfy_url", "Novels: ntfy server", "Only when novels go to another server."),
+        ("notify.novels_ntfy_token", "Novels: ntfy access token", "Only for that other server."),
+        ("notify.novels_discord_webhook", "Novels: Discord webhook", "Empty uses the manga webhook. Falls back to NOVELS_DISCORD_WEBHOOK_URL."),
         ("notify.dashboard_url", "Dashboard link in messages", "The address notifications link back to."),
         ("notify.digest", "Send a digest instead of one message per update", ""),
         ("notify.quiet_hours", "Quiet hours", "For example 22:00-07:00. Messages wait until the window ends."),
@@ -68,8 +82,8 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
     ("Updates page", [
         ("kavita.public_url", "Public Kavita address",
          "Links to series open this address, for example https://kavita.example.com. Empty uses KAVITA_PUBLIC_URL, then the internal address."),
-        ("ui.blur_categories", "Blur covers of these libraries", "Comma separated library names; tap a cover to reveal it."),
-        ("ui.mature_categories", "Mark these libraries 18+", "Comma separated library names. Their covers also get a decorative frame: put your own in config/frames/<library>/, one is picked at random."),
+        ("ui.blur_categories", "Blur covers of these libraries", "Comma separated names or patterns, for example hentai*; tap a cover to reveal it."),
+        ("ui.mature_categories", "Mark these libraries 18+", "Comma separated names or patterns, not case sensitive: adult* also matches ADULT_COMPLETE, a plain name also matches name_... Their covers also get a decorative frame: put your own in config/frames/<library>/, one is picked at random."),
     ]),
     ("Paths and cache", [
         ("paths.suwayomi_downloads", "Suwayomi downloads folder",
@@ -87,29 +101,30 @@ def _kind(key: str) -> str:
     return {bool: "bool", int: "int", float: "float", list: "list"}.get(typ, "text")
 
 
-def _groups(values: dict) -> list[dict]:
+def _groups(values: dict, sources: dict | None = None) -> list[dict]:
     seen, out = set(), []
     for title, fields in GROUPS:
         items = []
         for key, label, hint in fields:
             if key in DEFAULTS:
                 seen.add(key)
-                items.append(_item(key, label, hint, values))
+                items.append(_item(key, label, hint, values, sources))
         if items:
             out.append({"title": title, "items": items})
-    rest = [_item(k, k, "", values) for k in DEFAULTS if k not in seen]
+    rest = [_item(k, k, "", values, sources) for k in DEFAULTS if k not in seen]
     if rest:
         out.append({"title": "Other", "items": rest})
     return out
 
 
-def _item(key: str, label: str, hint: str, values: dict) -> dict:
+def _item(key: str, label: str, hint: str, values: dict, sources: dict | None = None) -> dict:
     kind = _kind(key)
     value = values.get(key)
     if kind == "list":
         value = ", ".join(str(v) for v in (value or []))
     return {"key": key, "label": label, "hint": hint, "kind": kind,
-            "value": None if kind == "secret" else value, "set": bool(value) if kind == "secret" else None}
+            "value": None if kind == "secret" else value, "set": bool(value) if kind == "secret" else None,
+            "source": (sources or {}).get(key, "saved")}
 
 
 @router.get("/status/{target}")
@@ -123,10 +138,12 @@ async def status_card(target: str, request: Request, _: Session = Depends(requir
 
 @router.get("")
 async def settings_page(request: Request, sess: Session = Depends(require_login)):
-    values = await request.app.state.settings_store.all()
+    store = request.app.state.settings_store
+    values = await store.all()
     return await render(request, "settings.html", active="settings", page_title="Settings",
-                        groups=_groups(values), cards=health.placeholders(),
-                        ntfy_url=values.get("notify.ntfy_url", ""), saved=False)
+                        groups=_groups(values, await store.sources()), cards=health.placeholders(),
+                        ntfy_url=values.get("notify.ntfy_url", ""), saved=False,
+                        **await _notify_ctx(request, values))
 
 
 def _coerce(item_kind: str, key: str, form) -> tuple[bool, object]:
@@ -179,8 +196,68 @@ async def save_settings(request: Request, _: Session = Depends(admin_write)):
         except SettingsError as exc:
             errors.append(str(exc))
     values = await store.all()
-    resp = await render(request, "_settings_form.html", groups=_groups(values), errors=errors,
+    resp = await render(request, "_settings_form.html", groups=_groups(values, await store.sources()), errors=errors,
                         saved=not errors, status_code=422 if errors else 200)
+    return resp
+
+
+# ------------------------------------------------------------------ notifications
+async def _notify_ctx(request: Request, values: dict) -> dict:
+    out = request.app.state.pipeline.outbox
+    sources = await request.app.state.settings_store.sources()
+    def state(key: str) -> str:
+        if not values.get(key):
+            return "not set"
+        return "set (from the environment)" if sources.get(key) == "env" else "set (saved)"
+    return {"outbox": await out.summary(),
+            "tokens": {"ntfy": state("notify.ntfy_token"), "discord": state("notify.discord_webhook")},
+            "ntfy_on": bool(values["notify.ntfy_url"]) and values["notify.ntfy_enabled"],
+            "discord_on": bool(values["notify.discord_webhook"]) and values["notify.discord_enabled"]}
+
+
+async def _test_message(app, target: str) -> str:
+    """Send a REAL test message and say what the server answered. Raises with a readable reason on failure."""
+    from ..pipeline.notify import discord_hook, explain_http, ntfy_headers, ntfy_target
+    cfg = await app.state.settings_store.all()
+    async with httpx.AsyncClient(timeout=15, transport=getattr(app.state, "notify_transport", None)) as http:
+        if target == "ntfy":
+            url, token = ntfy_target(cfg)
+            if not url:
+                raise RuntimeError("No ntfy URL is set (or ntfy is switched off). Save one above, then test.")
+            topic = cfg["notify.ntfy_topic"] or "Manga_Updates"
+            try:
+                resp = await http.post(url, json={"topic": topic, "title": "Manga Manager test",
+                                                  "message": "If you can read this, ntfy notifications work."},
+                                       headers=ntfy_headers(token))
+            except httpx.HTTPError as exc:
+                raise RuntimeError(f"Could not reach ntfy: {type(exc).__name__}: {exc}") from None
+            if resp.status_code >= 400:
+                raise RuntimeError(explain_http("ntfy", resp.status_code, resp.text, bool(token)))
+            return f"Test message published to topic “{topic}” (HTTP {resp.status_code})."
+        hook = discord_hook(cfg)
+        if not hook:
+            raise RuntimeError("No Discord webhook is set (or Discord is switched off). Save one above, then test.")
+        try:
+            resp = await http.post(hook, json={"username": "Manga updates", "embeds": [{
+                "title": "Manga Manager test", "description": "If you can read this, Discord notifications work.",
+                "color": 0xF5C542}]})
+        except httpx.HTTPError as exc:
+            raise RuntimeError(f"Could not reach Discord: {type(exc).__name__}") from None
+        if resp.status_code >= 400:
+            raise RuntimeError(explain_http("discord", resp.status_code, resp.text).replace(hook, "the webhook"))
+        return f"Test card posted to Discord (HTTP {resp.status_code})."
+
+
+@router.post("/outbox/retry")
+async def retry_failed(request: Request, _: Session = Depends(admin_write)):
+    svc = request.app.state.pipeline
+    n = await svc.outbox.retry_failed()
+    if n:
+        svc.trigger("outbox")
+    values = await request.app.state.settings_store.all()
+    resp = await render(request, "_notify_panel.html", **await _notify_ctx(request, values))
+    resp.headers["HX-Trigger"] = json.dumps({"mm-toast": {
+        "message": f"{n} notification{'s' if n != 1 else ''} queued again." if n else "Nothing failed.", "kind": "info"}})
     return resp
 
 
@@ -225,21 +302,10 @@ async def test_connection(target: str, request: Request, _: Session = Depends(ad
                 version = (await s.execute(text("SHOW server_version"))).scalar_one()
             return f"Connected. PostgreSQL {version}."
         result = await _timed(go())
-    elif target == "ntfy":
-        url = (await app.state.settings_store.get("notify.ntfy_url")).strip()
-        if not url:
-            result = {"ok": None, "detail": "No ntfy URL saved yet. Save one above, then test.", "ms": 0}
-        else:
-            parts = urlsplit(url)
-            base = f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else url
-
-            async def go():
-                async with httpx.AsyncClient(timeout=10) as http:
-                    resp = await http.get(base.rstrip("/") + "/v1/health")
-                if resp.status_code != 200 or not resp.json().get("healthy", True):
-                    raise RuntimeError(f"ntfy answered HTTP {resp.status_code}")
-                return "Connected. The ntfy server reports healthy."
-            result = await _timed(go())
+    elif target in ("ntfy", "discord"):
+        result = await _timed(_test_message(app, target))
+        if result["ok"] is False and not result["detail"]:
+            result["detail"] = "Failed"
     else:
         return Response("Unknown connection", status_code=404)
     return await render(request, "_test_result.html", result=result, target=target)

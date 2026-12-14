@@ -1,0 +1,15 @@
+<div id="notify-panel" class="np">
+  <div class="np-row"><b>ntfy</b>
+    <span class="pill {{ 'ok' if ntfy_on else 'mid' }}">{{ "on" if ntfy_on else "off" }}</span>
+    <span class="mapto">Access token: {{ tokens.ntfy }}</span>
+    {% if is_admin %}<button class="btn sm" type="button" hx-post="/settings/test/ntfy" hx-target="#np-result" hx-disabled-elt="this">Send a test message</button>{% endif %}</div>
+  <div class="np-row"><b>Discord</b>
+    <span class="pill {{ 'ok' if discord_on else 'mid' }}">{{ "on" if discord_on else "off" }}</span>
+    <span class="mapto">Webhook: {{ tokens.discord }}</span>
+    {% if is_admin %}<button class="btn sm" type="button" hx-post="/settings/test/discord" hx-target="#np-result" hx-disabled-elt="this">Send a test card</button>{% endif %}</div>
+  <div id="np-result" aria-live="polite"></div>
+  <div class="np-row"><b>Queue</b>
+    <span class="mapto">{{ outbox.pending }} waiting · {{ outbox.sent }} sent · <span{% if outbox.failed %} class="bad"{% endif %}>{{ outbox.failed }} gave up</span></span>
+    {% if is_admin and outbox.failed %}<button class="btn sm sig" type="button" hx-post="/settings/outbox/retry" hx-target="#notify-panel" hx-swap="outerHTML" hx-disabled-elt="this">Retry failed</button>{% endif %}</div>
+  {% if outbox.last_error %}<p class="why bad">Last error: {{ outbox.last_error }}</p>{% endif %}
+</div>

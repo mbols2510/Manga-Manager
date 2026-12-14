@@ -5,6 +5,15 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
 };
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+// same rule as app/categories.py: case-insensitive glob; a plain name also matches "<name>_..." / "<name> ..."
+function catMatch(patterns, name) {
+  const n = String(name || "").trim().toLowerCase();
+  return !!n && patterns.some(raw => {
+    const p = String(raw).trim().toLowerCase(); if (!p) return false;
+    if (/[*?[]/.test(p)) return new RegExp("^" + p.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$").test(n);
+    return n === p || (n.startsWith(p) && "_- .".includes(n[p.length]));
+  });
+}
 function catClass(c) { return "cat-" + String(c).toLowerCase().replace(/[^a-z0-9]+/g, "-"); }
 
 const csrfToken = () => { try { return JSON.parse(document.body.getAttribute("hx-headers"))["X-CSRF-Token"]; } catch { return ""; } };
@@ -93,8 +102,8 @@ function aliasEntries() {
 }
 function aliasCard(e, canEdit) {
   const { a, m } = e, cat = String(m?.category || "");
-  const blurred = !!m && BLUR.includes(cat.toLowerCase()) && !$("#areveal")?.checked;
-  const mature = MATURE.includes(cat.toLowerCase());
+  const blurred = !!m && catMatch(BLUR, cat) && !$("#areveal")?.checked;
+  const mature = catMatch(MATURE, cat);
   const img = m ? `<img src="/thumb/${encodeURIComponent(m.id)}.png" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : "";
   const cover = `<div class="cover${blurred ? " blurred" : ""}" data-blur="${blurred ? 1 : 0}" aria-label="${esc(e.title)}">
       <span class="plate" aria-hidden="true"><span>${esc(e.title)}</span></span>${img}

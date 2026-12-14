@@ -17,6 +17,7 @@ from ..pipeline import services
 from ..pipeline.config import PipelineConfig
 from ..pipeline.covers import CoverStore
 from ..pipeline.notify_text import chapter_ranges
+from ..categories import matches_any
 from .frames import FrameChooser, slug as frame_slug
 from .render import render
 from .session import Session, admin_write, require_login
@@ -99,8 +100,7 @@ def kavita_link_base(request: Request, values: dict) -> str:
 async def _cards(request: Request, rows) -> list[dict]:
     store = request.app.state.settings_store
     values = await store.all()
-    blur = {c.casefold() for c in values["ui.blur_categories"]}
-    mature = {c.casefold() for c in values["ui.mature_categories"]}
+    blur_patterns, mature_patterns = values["ui.blur_categories"], values["ui.mature_categories"]
     kavita_base = kavita_link_base(request, values)
     frames = FrameChooser(request, values["ui.mature_categories"])
     cards = []
@@ -119,9 +119,9 @@ async def _cards(request: Request, rows) -> list[dict]:
             "id": u.id, "title": u.title, "category": category, "cat_class": "cat-" + _slug(category),
             "media": u.media, "is_new": u.is_new, "groups": _group_text(u), "thumb": thumb, "url": url,
             "time": u.created_at.astimezone().strftime("%H:%M"), "day": key, "day_big": big, "day_small": small,
-            "created": u.created_at, "status": u.status, "blur": category.casefold() in blur,
-            "mature": category.casefold() in mature,
-            "frame": frames.pick(category) if category.casefold() in mature else None, "undoable": u.status == "active" and bool(u.moves),
+            "created": u.created_at, "status": u.status, "blur": matches_any(blur_patterns, category),
+            "mature": matches_any(mature_patterns, category),
+            "frame": frames.pick(category) if matches_any(mature_patterns, category) else None, "undoable": u.status == "active" and bool(u.moves),
             "added_alias": u.media == "manga"})
     return cards
 
@@ -308,7 +308,10 @@ async def kavita_cover(series_id: int, request: Request, _: Session = Depends(re
 async def frame_image(category: str, number: int, request: Request, _: Session = Depends(require_login)):
     """One frame image of a mature category (the number is its place in FrameChooser's list for that category)."""
     mature = await request.app.state.settings_store.get("ui.mature_categories")
-    name = next((c for c in mature if frame_slug(c) == category), None)
+    async with request.app.state.sessionmaker() as s:
+        names = [n for (n,) in (await s.execute(select(Library.name))).all()]
+    candidates = [*names, "Manga", "Novels", *[str(p).replace("*", "").replace("?", "") for p in mature]]
+    name = next((c for c in candidates if c and frame_slug(c) == category and matches_any(mature, c)), None)
     options = FrameChooser(request, mature).store.frames_for(name) if name else []
     if number < 0 or number >= len(options):
         raise HTTPException(404, "no such frame")
