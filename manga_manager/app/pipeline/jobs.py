@@ -13,12 +13,14 @@ from .config import load_config
 from .engine import Deps, Hooks, Pipeline
 from .followup import FollowUp
 from .guard import ConnectionGuard
+from .intake import IntakeEngine
 from .notify import OutboxService
 
 log = logging.getLogger(__name__)
 TICK_SECONDS = 60          # pipeline gate ticks; run.interval_minutes decides which tick actually runs
 FOLLOWUP_SECONDS = 120
 OUTBOX_SECONDS = 60
+INTAKE_SECONDS = 60
 
 
 @dataclass
@@ -28,6 +30,7 @@ class PipelineService:
     outbox: OutboxService
     guard: ConnectionGuard
     runner: JobRunner
+    intake: IntakeEngine | None = None
 
     def trigger(self, job: str) -> None:
         """Start a job in the background (a no-op when it is already running)."""
@@ -56,7 +59,8 @@ def register_pipeline(runner: JobRunner, *, sessionmaker, kavita, suwayomi, sett
             raise FileNotFoundError("missing: " + ", ".join(missing))
 
     guard = ConnectionGuard({"suwayomi": suwayomi.ping, "kavita": kavita.ping, "paths": paths_ok})
-    service = PipelineService(pipeline, followup, outbox, guard, runner)
+    intake = IntakeEngine(deps)
+    service = PipelineService(pipeline, followup, outbox, guard, runner, intake)
     deps.on_followup = lambda: service.trigger("pipeline-followup")
     deps.on_outbox = lambda: service.trigger("outbox")
     last = {"started": None}
@@ -96,5 +100,15 @@ def register_pipeline(runner: JobRunner, *, sessionmaker, kavita, suwayomi, sett
     runner.register("pipeline", pipeline_job, interval=TICK_SECONDS, gate=pipeline_gate)
     runner.register("pipeline-followup", followup_job, interval=FOLLOWUP_SECONDS, gate=gate_for("pipeline-followup"),
                     record_idle=False)
+
+    async def intake_job() -> dict:
+        return await intake.run()
+
+    async def intake_gate() -> str | None:
+        if not await intake.has_ready():
+            return "nothing ready in the intake folders"
+        return await gate_for("intake")()
+
+    runner.register("intake", intake_job, interval=INTAKE_SECONDS, gate=intake_gate, record_idle=False)
     runner.register("outbox", outbox_job, interval=OUTBOX_SECONDS, record_idle=False)
     return service

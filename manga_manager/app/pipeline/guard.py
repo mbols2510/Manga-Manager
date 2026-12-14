@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Callable
 REQUIREMENTS: dict[str, tuple[str, ...]] = {
     "pipeline": ("suwayomi", "kavita", "paths"),
     "pipeline-followup": ("kavita", "suwayomi"),
+    "intake": ("kavita",),
     "outbox": (),
 }
 

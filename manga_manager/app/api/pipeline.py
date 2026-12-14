@@ -24,7 +24,11 @@ def _svc(request: Request):
 @router.get("/preview")
 async def preview(request: Request, _=Depends(require_viewer)):
     """Simulate the next run: what would be moved, skipped or waits, and why. Changes nothing."""
-    return await _svc(request).pipeline.preview()
+    svc = _svc(request)
+    out = await svc.pipeline.preview()
+    if svc.intake is not None:          # light novels / fanfiction waiting in their intake folders
+        out["intake"] = await svc.intake.preview()
+    return out
 
 
 @router.get("/status")

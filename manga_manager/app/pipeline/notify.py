@@ -37,11 +37,14 @@ class OutboxService:
 
     async def enqueue_update(self, *, title: str, is_new: bool, category: str, chapters: list[str],
                              suwayomi_id: int | None, replaced: list[str], duplicates: list[str],
-                             media: str = "manga", topic: str | None = None) -> list[int]:
+                             media: str = "manga", topic: str | None = None,
+                             kavita_series_id: int | None = None) -> list[int]:
         """Queue one notification per configured channel (ntfy, Discord). Returns the outbox ids."""
         cfg = await self.settings.all()
         payload = {"title": title, "is_new": is_new, "category": category, "chapters": chapters,
                    "suwayomi_id": suwayomi_id, "replaced": replaced, "duplicates": duplicates, "media": media}
+        if kavita_series_id is not None:
+            payload["kavita_series_id"] = kavita_series_id     # novels: the cover is Kavita's own
         rows = []
         if cfg["notify.ntfy_url"]:
             rows.append(Outbox(channel="ntfy", target=topic or cfg["notify.ntfy_topic"], payload=payload))
@@ -174,6 +177,8 @@ class OutboxService:
         cover = f"{dash}/thumb/{p['suwayomi_id']}.png" if dash and p.get("suwayomi_id") is not None else ""
         try:
             if row.channel == "ntfy":
+        if dash and p.get("kavita_series_id") is not None and p.get("suwayomi_id") is None:
+            cover = f"{dash}/kcover/{p['kavita_series_id']}.png"
                 url = cfg["notify.ntfy_url"].rstrip("/")
                 if not url:
                     return "ntfy is no longer configured"
