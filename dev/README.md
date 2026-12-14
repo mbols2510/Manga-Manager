@@ -30,13 +30,20 @@ The v4 tests create a throwaway Postgres schema per session, so they coexist wit
 Copy them into the stack's named volumes if you want something to scan, e.g.
 `docker cp dev/samples/manga/. mm4-dev-kavita-1:/manga/`.
 
-## Manual steps for the `full` profile
+## Setup of the `full` profile (automated)
 
-Kavita (http://127.0.0.1:25000): create the admin account, add libraries pointing at `/manga/...` and `/books/...`,
-then Admin > Users > API key (Settings > Account) for `kavita.api_key`.
+    docker compose -f dev/compose.test.yml --profile full up -d kavita suwayomi ntfy
+    python3 dev/make_samples.py
+    python3 dev/setup_stack.py                      # Kavita admin + libraries + scan, Suwayomi library/categories, dev/.app.env
+    docker compose -f dev/compose.test.yml --profile full up -d --build app    # the v4 app on http://127.0.0.1:28090
 
-Suwayomi (http://127.0.0.1:24567): add a few manga to the library, create categories (for example Regular, Novels),
-assign manga to them. Nothing else is required; auth is off unless you enable it.
+`setup_stack.py` registers the Kavita admin (`mmdev` / `Mmdev-test-1234`), creates the libraries Regular, Adult (manga,
+`/manga/...`), Light novels and Fanfiction (books, `/books/...`) and writes `dev/.app.env` with the API key. Suwayomi's
+*local source* is real: the sample series are copied into `Tachidesk/local`, added to its library and categorised through
+GraphQL. Suwayomi cannot download from real sources, so downloads are emulated by copying CBZ files into
+`/manga/_dl/mangas/Local source/<Series>/` (same volume as the Kavita libraries, so moves are renames).
+The app logs in as `admin` / `admin-test-only`; set `paths.suwayomi_downloads=/manga/_dl/mangas` and approve the libraries
+on the Libraries page (or `POST /api/libraries`), intake folders are `/books/_intake/{Novels,Fanfic}`.
 
 Tear down: `docker compose -f dev/compose.test.yml --profile full --profile test down -v`.
 
