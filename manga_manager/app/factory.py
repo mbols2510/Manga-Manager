@@ -23,6 +23,7 @@ from .models import User
 from .pipeline.jobs import register_pipeline
 from .runner import JobRunner
 from .security import hash_password
+from .tools.cbz_setup import register_cbz_tools
 from .tools.setup import install_routes as install_tool_routes
 from .tools.setup import register_tools
 from .settings_store import SettingsStore
@@ -91,6 +92,8 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
     app.state.tools = tools_service
     for module in (health, libraries, discovery, settings_api, jobs, pipeline_api, aliases_api, backup_api):
         app.include_router(module.router)
+    register_cbz_tools(app, runner, sessionmaker=sessionmaker, kavita=kavita, settings=settings_store,
+                       outbox=pipeline_service.outbox, data_dir=cfg.data_dir)
     install_tool_routes(app)      # before the UI: /tools/* replaces the placeholder page
     install_ui(app)
     return app
