@@ -59,7 +59,10 @@ class CombineService:
         async with self.sm() as s:
             rows = (await s.execute(select(Library).where(Library.type == "manga", Library.enabled.is_(True))
                                     .order_by(Library.name))).scalars()
-            return [l for l in rows if os.path.isdir(l.path)]
+            libs = list(rows)
+        # isdir on a network share can stall: keep it off the event loop, and all libraries in parallel
+        ok = await asyncio.gather(*(asyncio.to_thread(os.path.isdir, l.path) for l in libs))
+        return [l for l, present in zip(libs, ok) if present]
 
     async def library(self, library_id: int) -> Library:
         for l in await self.libraries():

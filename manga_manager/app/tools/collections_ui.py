@@ -33,8 +33,10 @@ async def _kavita_collections(request: Request) -> list[dict]:
     k = request.app.state.kavita
     if not k.configured:
         return []
+    # page renders never wait long on Kavita: a cached (even stale) list at once, else at most 1.5 s, else the ids
+    raw = await k.cache.get_soft("kavita:collections", lambda: kavita_collections(k), 1.5, [])
     try:
-        return [{"id": int(c["id"]), "title": c.get("title") or f"#{c['id']}"} for c in await kavita_collections(k)]
+        return [{"id": int(c["id"]), "title": c.get("title") or f"#{c['id']}"} for c in raw or []]
     except Exception:  # noqa: BLE001 - the form falls back to a number field
         return []
 

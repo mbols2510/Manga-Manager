@@ -63,13 +63,16 @@ class AsyncKavitaClient:
             raise KavitaError(f"Kavita {method} {path} failed: HTTP {resp.status_code} {resp.text[:300]}")
         return resp
 
-    async def libraries(self) -> list[dict]:
-        """[{id, name, type, folders: [path]}] (cached)."""
+    async def libraries(self, *, wait: float | None = None) -> list[dict]:
+        """[{id, name, type, folders: [path]}] (cached). `wait`: for page renders, give up after that many seconds
+        (or serve the stale list at once) and return [] instead of blocking the page on a slow Kavita."""
         async def load():
             raw = (await self.request("GET", "/api/Library/libraries")).json()
             return [{"id": int(d["id"]), "name": d.get("name", ""),
                      "type": LIBRARY_TYPES.get(d.get("type"), str(d.get("type"))),
                      "folders": list(d.get("folders") or [])} for d in raw]
+        if wait is not None:
+            return await self.cache.get_soft("kavita:libraries", load, wait, [])
         return await self.cache.get("kavita:libraries", load)
 
     async def all_series(self) -> list[dict]:

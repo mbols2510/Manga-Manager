@@ -1,6 +1,8 @@
 """Workflow tab pages and htmx fragments. Reads are open to every signed-in user, writes are admin-only."""
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 
@@ -23,7 +25,7 @@ async def _graph_ctx(request: Request) -> dict:
     values = await w.override_values()
     guard = None
     try:
-        guard = await svc.guard.status(("suwayomi", "kavita"))
+        guard = await asyncio.wait_for(svc.guard.status(("suwayomi", "kavita")), 0.8)
     except Exception:  # noqa: BLE001 - the graph is useful without the connection state
         pass
     graph = build_graph(values, await w.load_steps(), await w.libraries(), await w.last_run(), guard,

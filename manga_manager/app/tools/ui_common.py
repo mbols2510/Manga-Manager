@@ -1,6 +1,7 @@
 """Shared pieces of the tool tabs' pages: the tab bar, rendering, toasts and the Kavita cover proxy."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 
@@ -40,6 +41,7 @@ def human_size(n: int | None) -> str:
     return ""
 
 
+_cover_slots = asyncio.Semaphore(4)
 router = APIRouter(prefix="/tools", include_in_schema=False)
 
 
@@ -56,8 +58,9 @@ async def cover(series_id: int, request: Request, _: Session = Depends(require_l
         return Response(status_code=404)
 
     async def load():
-        resp = await kavita.request("GET", "/api/image/series-cover",
-                                    params={"seriesId": series_id, "apiKey": kavita.api_key})
+        async with _cover_slots:          # a list of 100 series must not open 100 requests to Kavita at once
+            resp = await kavita.request("GET", "/api/image/series-cover",
+                                        params={"seriesId": series_id, "apiKey": kavita.api_key})
         return resp.content, resp.headers.get("content-type", "image/png")
     try:
         data, mime = await kavita.cache.get(f"tools:cover:{series_id}", load)

@@ -19,7 +19,8 @@
 .tl-row > summary::-webkit-details-marker { display: none; }
 .tl-row[open] > summary { border-bottom: 1px solid var(--rule); }
 .tl-row summary:hover { background: var(--raise); }
-.tl-cover { width: 44px; height: 62px; border-radius: 6px; background: var(--raise) center / cover no-repeat; border: 1px solid var(--rule); }
+.tl-cover { width: 44px; height: 62px; border-radius: 6px; background: var(--raise); border: 1px solid var(--rule); overflow: hidden; display: block; }
+.tl-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tl-row h3 { font: 700 1rem/1.3 var(--text); margin: 0; overflow-wrap: anywhere; }
 .tl-row .sub { color: var(--ink-soft); font-size: .8125rem; overflow-wrap: anywhere; }
 .tl-body { padding: 14px; display: grid; gap: 14px; }
@@ -74,3 +75,13 @@ table.tl td { padding: 10px; border-bottom: 1px solid var(--rule); vertical-alig
   .tl-row > summary, .tl-miss-row { grid-template-columns: 44px minmax(0, 1fr); }
   .tl-row > summary .btn, .tl-miss-row .btn { grid-column: 1 / -1; }
 }
+
+/* Doubles: chapters the bulk run did not take, each with its exact reason */
+.dc-skipped { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 12px; }
+.dc-skipped h3 { font-size: .95rem; margin: 0 0 4px; }
+.dc-skip-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; max-height: 40vh; overflow: auto; }
+.dc-skip-list li { border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; }
+.dc-skip-list .pill { margin-left: 8px; font-size: .7rem; }
+.dc-force { display: block; margin-top: 8px; font-size: .85rem; line-height: 1.5; }
+.dc-force select { max-width: 100%; background: var(--ground); color: var(--ink); border: 1px solid var(--rule); border-radius: 8px; height: 34px; }
+.dc-note { margin: 0 0 8px; font-size: .82rem; color: var(--amber); }

@@ -87,3 +87,33 @@ async def test_suwayomi_errors():
         lambda r: httpx.Response(200, json={"errors": [{"message": "x"}]})))
     with pytest.raises(SuwayomiError, match="GraphQL error"):
         await c.categories()
+
+
+async def test_get_soft_never_blocks_a_page_on_a_slow_upstream():
+    now = [0.0]
+    cache = TTLCache(10, clock=lambda: now[0])
+    gate = asyncio.Event()
+    calls = []
+
+    async def slow():
+        calls.append(1)
+        await gate.wait()
+        return "fresh"
+    t0 = asyncio.get_running_loop().time()
+    assert await cache.get_soft("k", slow, wait=0.05, default="fallback") == "fallback"     # gave up after 50 ms
+    assert asyncio.get_running_loop().time() - t0 < 1
+    gate.set()
+    await asyncio.sleep(0.05)                                                             # the load kept going
+    assert await cache.get_soft("k", slow, wait=0.05) == "fresh" and len(calls) == 1
+    now[0] = 11                                                                           # stale: served at once...
+    gate.clear()
+    assert await cache.get_soft("k", slow, wait=0.05) == "fresh"
+    gate.set()
+    await asyncio.sleep(0.05)
+    assert await cache.get_soft("k", slow, wait=0.05) == "fresh" and len(calls) == 2      # ...and refreshed behind it
+
+    async def broken():
+        raise RuntimeError("down")
+    assert await cache.get_soft("other", broken, wait=0.05, default=[]) == []
+    off = TTLCache(0)
+    assert await off.get_soft("k", slow, wait=0.5) == "fresh"

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import time
 import logging
 from contextlib import asynccontextmanager
 
@@ -30,6 +32,8 @@ from .settings_store import SettingsStore
 from .ui import install as install_ui
 
 log = logging.getLogger(__name__)
+req_log = logging.getLogger("manga_manager.requests")
+SLOW_MS = float(os.environ.get("MM_SLOW_REQUEST_MS", "800"))
 
 
 def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavitaClient | None = None,
@@ -129,6 +133,20 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
 
     app = FastAPI(title="Manga Manager", version=__version__, lifespan=lifespan)
     app.state.settings = cfg
+
+    @app.middleware("http")
+    async def timing(request, call_next):
+        """How long every page took: a Server-Timing header on each response, INFO for /tools pages and WARNING for
+        anything over MM_SLOW_REQUEST_MS (default 800), so a slow tab shows up in `docker logs`."""
+        started = time.perf_counter()
+        response = await call_next(request)
+        ms = (time.perf_counter() - started) * 1000
+        response.headers["Server-Timing"] = f"app;dur={ms:.0f}"
+        path = request.url.path
+        if not path.startswith(("/static/", "/ui/badge", "/health")):
+            level = logging.WARNING if ms >= SLOW_MS else logging.INFO if path.startswith("/tools") else logging.DEBUG
+            req_log.log(level, "%s %s -> %d in %.0f ms", request.method, path, response.status_code, ms)
+        return response
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker
     app.state.settings_store = settings_store
