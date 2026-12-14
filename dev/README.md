@@ -39,3 +39,16 @@ Suwayomi (http://127.0.0.1:24567): add a few manga to the library, create catego
 assign manga to them. Nothing else is required; auth is off unless you enable it.
 
 Tear down: `docker compose -f dev/compose.test.yml --profile full --profile test down -v`.
+
+## Intake (novels, fanfiction), digest, backup
+
+- Give a library of type `novel` or `fanfic` an *Intake folder* (Libraries > edit). The `intake` job (every 60 s, silent when
+  nothing is waiting) files `<intake>/<Series>/*.epub` into the library; for `fanfic` it also converts AO3 HTML saved by the
+  AO3-track-reader userscript into a valid EPUB (metadata read from the HTML; originals go to `<intake>/.converted/`,
+  unusable files to `<intake>/.failed/`). Files are written as `.part` and renamed, and only after they stopped changing
+  for `settle_seconds`. Dry-run: Updates > Simulate next run.
+- Notifications: `notify.digest` merges several due messages per channel into one; `notify.quiet_hours` (`22:00-07:00`, server
+  time) holds delivery until the window ends.
+- Settings > Backup (or `GET /api/backup/export`, `POST /api/backup/import?dry_run=true`) exports aliases, hidden titles,
+  libraries and settings as JSON; secrets (ntfy token, Discord webhook) are never exported and never imported.
+- Tests: pass the pytest args with `-e PYTEST_ARGS="tests/v4 -q"` to `docker compose run`.
