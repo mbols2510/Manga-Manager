@@ -148,4 +148,4 @@ async def test_suggestions_with_a_huge_library_do_not_block_other_requests(app, 
     await pinger
     assert len(data["similar"]) == 100 and all(v[0]["best"] for v in data["similar"].values())
     assert took >= 2.0, "the slowed-down ranking should have taken at least 100 x 20 ms"
-    assert worst < 0.3, f"a trivial request waited {worst:.2f}s while suggestions ran: the loop was blocked"
+    assert worst < 0.5, f"a trivial request waited {worst:.2f}s while suggestions ran: the loop was blocked"

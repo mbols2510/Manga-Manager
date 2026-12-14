@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import asyncio
 import os
 import time
 from dataclasses import dataclass
@@ -193,4 +194,10 @@ async def tapp(database_url, schema, tmp_path):
             s.add(User(username="viewer", password_hash=hash_password("viewerpw"), role="viewer"))
             s.add(Library(name="Regular", category_rule="Regular*", kavita_library_id=1, path=str(root)))
         await app.state.settings_store.set_many({"kavita.scan_delay": 0})
+
+        async def no_wait(_seconds):         # the tools poll Kavita with real sleeps (1.5 s x 10 per chapter): ~110 s of the suite
+            await asyncio.sleep(0)
+        for tool in (app.state.tools.doubles, getattr(app.state.tools, "combine", None)):
+            if tool is not None and hasattr(tool, "sleep"):
+                tool.sleep = no_wait
         yield TApp(app, kavita, ntfy, root, data)
