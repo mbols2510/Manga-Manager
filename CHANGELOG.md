@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 4.0.0-rc5 (pre-release)
 
 ### Faster
 - Moving an alias manga across two mounts (for example `/suwayomi/downloads` and `/manga` bind-mounted separately from one NFS
