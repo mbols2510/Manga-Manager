@@ -1,0 +1,5 @@
+<div id="col-status"{% if state.running %} hx-get="/tools/collections/status?was=1" hx-trigger="every 1500ms" hx-swap="outerHTML"{% endif %} aria-live="polite">
+  {% if state.running %}<p class="card"><span class="status running"><span class="dot"></span></span> Running: {{ state.progress or "starting" }}</p>
+  {% elif last %}<p class="mapto">Last run {{ last.started_at.strftime("%Y-%m-%d %H:%M") }}{% if last.dry_run %} (dry run){% endif %}: <span class="pill {{ 'ok' if last.status == 'ok' else 'bad' }}">{{ last.status }}</span>{% if last.error %} {{ last.error }}{% endif %}</p>
+  {% else %}<p class="mapto">No runs yet.</p>{% endif %}
+</div>

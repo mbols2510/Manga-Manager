@@ -92,6 +92,8 @@ class FakeKavita:
             c = self.collections.get(int(q["collectionId"]))
             return httpx.Response(200, json=[{"id": i} for i in sorted(c["series"])] if c else [])
         if path == "/api/Collection/update-for-series":
+            if body["collectionTagId"] not in self.collections:
+                return httpx.Response(404, text="no such collection")
             self.collections[body["collectionTagId"]]["series"] |= set(body["seriesIds"])
             return httpx.Response(200)
         if path == "/api/Collection/update-series":

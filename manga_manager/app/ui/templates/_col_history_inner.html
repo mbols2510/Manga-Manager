@@ -1,0 +1,15 @@
+<header><h2>Run history</h2></header>
+{% if history %}<div class="runs">
+{% for h in history %}
+  <div class="run">
+    <div class="row"><span class="pill {{ 'ok' if h.status == 'ok' else 'bad' }}">{{ h.status }}</span>
+      <strong>{{ h.started_at.strftime("%Y-%m-%d %H:%M") }}</strong>
+      <span class="t-meta">{{ h.trigger }}{% if h.dry_run %}, dry run{% endif %}, {{ h.series_scanned }} series, {{ h.duration_s }}s</span></div>
+    {% if h.error %}<p class="t-meta warn">{{ h.error }}</p>{% endif %}
+    <ul>{% for r in h.results %}
+      <li>{{ r.rule }}: {{ r.matched }} matched, {{ r.added|length }} {{ "would be " if h.dry_run }}added{% if r.removed %}, <span class="rm">{{ r.removed|length }} {{ "would be " if h.dry_run }}removed</span>{% endif %}{% if r.error %}, <span class="t-meta warn">{{ r.error }}</span>{% endif %}
+        {% if r.added or r.removed %}<span class="t-meta">({% for s in r.added %}{{ s.name }}{{ ", " if not loop.last or r.removed }}{% endfor %}{% for s in r.removed %}-{{ s.name }}{{ ", " if not loop.last }}{% endfor %})</span>{% endif %}</li>
+    {% endfor %}</ul>
+  </div>
+{% endfor %}</div>
+{% else %}<div class="empty"><p>Nothing has run yet.</p></div>{% endif %}

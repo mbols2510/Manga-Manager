@@ -1,0 +1,18 @@
+<div class="modal-head"><h2>{{ "Edit rule" if rule_id else "New rule" }}</h2><button class="btn sm ghost" type="button" data-close>Close</button></div>
+<form hx-post="{{ "/tools/collections/rules/" ~ rule_id if rule_id else "/tools/collections/rules" }}" hx-target="#col-dialog-body" hx-swap="innerHTML">
+  {% if error %}<p class="formerr" role="alert">{{ error }}</p>{% endif %}
+  <div class="field"><label for="r-name">Name</label><input id="r-name" type="text" name="name" value="{{ form.name }}" required></div>
+  <div class="field"><label for="r-col">Collection</label>
+    {% if collections %}<select id="r-col" name="collection_id" required><option value="">Choose a collection</option>
+      {% for c in collections %}<option value="{{ c.id }}"{% if form.collection_id|string == c.id|string %} selected{% endif %}>{{ c.title }}</option>{% endfor %}</select>
+    {% else %}<input id="r-col" type="number" name="collection_id" value="{{ form.collection_id }}" required><span class="hint">Kavita's collection list is unavailable; enter the collection id.</span>{% endif %}</div>
+  <div class="field"><span class="lbl">Look in</span>
+    <div class="seg">{% for f in fields %}<label><input type="checkbox" name="fields" value="{{ f }}"{% if f in form.fields %} checked{% endif %}><span>{{ field_label[f] }}</span></label>{% endfor %}</div></div>
+  <div class="field"><span class="lbl">Match</span>
+    <div class="seg">{% for m in matches %}<label><input type="radio" name="match" value="{{ m }}"{% if form.match == m %} checked{% endif %}><span>{{ match_label[m] }}</span></label>{% endfor %}</div></div>
+  <div class="field"><label for="r-kw">Keywords</label><textarea id="r-kw" name="keywords" rows="4" style="min-height:90px" required>{{ form.keywords }}</textarea>
+    <span class="hint">One per line or comma separated. A series matches when any keyword matches. Regular expressions are case-insensitive.</span></div>
+  <label class="check"><input type="checkbox" name="enabled"{% if form.enabled %} checked{% endif %}> Rule is on</label>
+  <label class="check" style="margin-top:10px"><input type="checkbox" name="remove_stale"{% if form.remove_stale %} checked{% endif %}> Take series out again when they stop matching (only ones this rule added)</label>
+  <div class="modal-foot"><button class="btn sig" type="submit">Save rule</button></div>
+</form>
