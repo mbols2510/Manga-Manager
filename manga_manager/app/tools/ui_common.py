@@ -10,15 +10,15 @@ from fastapi.responses import RedirectResponse, Response
 from ..ui.render import render
 from ..ui.session import Session, require_login
 
-# key, label, href. The CBZ editor and Collections tabs appear as soon as their pages are installed.
-CORE_TABS = [("doubles", "Doubles", "/tools/doubles"), ("missing", "Missing", "/tools/missing"),
-             ("workflow", "Workflow", "/tools/workflow")]
-OPTIONAL_TABS = [("cbz", "CBZ editor", "/tools/cbz"), ("collections", "Collections", "/tools/collections"), ("combine", "Combine CBZ", "/tools/combine")]
+# key, label, href. Every tool tab is always present for a logged-in user: whether a page is installed is not something
+# the tab bar should second-guess (it used to probe the route table, and tabs silently vanished).
+TABS = [("doubles", "Doubles", "/tools/doubles"), ("missing", "Missing", "/tools/missing"),
+        ("cbz", "CBZ editor", "/tools/cbz"), ("collections", "Collections", "/tools/collections"),
+        ("combine", "Combine CBZ", "/tools/combine"), ("workflow", "Workflow", "/tools/workflow")]
 
 
-def tabs_for(request: Request) -> list[tuple[str, str, str]]:
-    paths = {getattr(r, "path", None) for r in request.app.routes}
-    return [*CORE_TABS, *(t for t in OPTIONAL_TABS if t[2] in paths)]
+def tabs_for(request: Request | None = None) -> list[tuple[str, str, str]]:
+    return list(TABS)
 
 
 async def page(request: Request, template: str, tab: str, title: str, status_code: int = 200, **ctx):

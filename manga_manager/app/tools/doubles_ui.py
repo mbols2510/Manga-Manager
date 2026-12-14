@@ -130,12 +130,19 @@ async def remediate(series_id: int, chapter_id: int, request: Request, sess: Ses
 @router.post("/bulk/preview")
 async def bulk_preview(request: Request, sess: Session = Depends(admin_write)):
     tool = svc(request)
+    raw = request.query_params.get("series_id")
+    if raw is not None and not raw.isdigit():
+        raise HTTPException(400, "Invalid series")
+    sid = int(raw) if raw is not None else None
     try:
-        plan = await tool.bulk.preview()
+        plan = await tool.bulk.preview(sid)
     except Busy as exc:
         raise HTTPException(409, str(exc)) from None
-    token = (await _signer(request)).dumps({"fp": plan["fingerprint"], "u": sess.user.id})
-    return await render(request, "tools/_dc_preview.html", plan=plan, token=token, size=human_size)
+    token = (await _signer(request)).dumps({"fp": plan["fingerprint"], "u": sess.user.id, "sid": sid})
+    scope = None
+    if sid is not None:
+        scope = ((await tool.load_series()).get(str(sid)) or {}).get("name") or f"Series {sid}"
+    return await render(request, "tools/_dc_preview.html", plan=plan, token=token, size=human_size, scope=scope)
 
 
 @router.post("/bulk/apply")
@@ -162,7 +169,8 @@ async def bulk_apply(request: Request, sess: Session = Depends(admin_write)):
             except ValueError:
                 raise HTTPException(400, "Invalid chapter choice") from None
     try:
-        await tool.bulk.start(data.get("fp"), selections if selections else None, actor=sess.user.username)
+        await tool.bulk.start(data.get("fp"), selections if selections else None, actor=sess.user.username,
+                              series_id=data.get("sid"))
     except Busy as exc:
         raise HTTPException(409, str(exc)) from None
     except ValueError as exc:
@@ -173,9 +181,20 @@ async def bulk_apply(request: Request, sess: Session = Depends(admin_write)):
 @router.get("/bulk/status")
 async def bulk_status(request: Request, _: Session = Depends(require_login)):
     tool = svc(request)
-    resp = await render(request, "tools/_dc_bulk_status.html", b=tool.bulk.status())
+    b = tool.bulk.status()
+    resp = await render(request, "tools/_dc_bulk_status.html", b=b)
     if not tool.bulk.running:
-        resp.headers["HX-Trigger"] = json.dumps({"dc-changed": True})
+        # finished: close the dialog, say how it went in a toast, and have the list, trash and counters reload
+        moved, failed = b["moved"], b["failed"]
+        message = f"Processed: {moved} file{'s' if moved != 1 else ''} moved to the trash"
+        if failed or b["errors"]:
+            message += f", {failed} chapter{'s' if failed != 1 else ''} failed"
+            if b["errors"]:
+                message += f" ({b['errors'][0][:160]})"
+        elif b["warnings"]:
+            message += f". {b['warnings'][0][:160]}"
+        resp.headers.update(toast(message, "error" if failed or b["errors"] else "info",
+                                  **{"dc-changed": True, "mm-saved": True}))
     return resp
 
 

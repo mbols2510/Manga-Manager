@@ -1,4 +1,4 @@
-<div class="modal-head"><h2>Process all</h2>
+<div class="modal-head"><h2>{% if scope %}Process {{ scope }}{% else %}Process all{% endif %}</h2>
   <button class="btn sm ghost icon" type="button" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <div class="tl-sum"><span><b>{{ plan.chapterCount }}</b>chapters</span><span><b>{{ plan.seriesCount }}</b>series</span><span><b>{{ plan.fileCount }}</b>files to trash</span><span><b>{{ size(plan.bytes) }}</b>freed after {{ plan.trashRetentionDays or "∞" }} days</span></div>
 <p class="lead" style="margin-bottom:12px">The official file is kept, else the newest. Pick another file per chapter if you disagree. Nothing is deleted for good yet: files wait in the trash.</p>

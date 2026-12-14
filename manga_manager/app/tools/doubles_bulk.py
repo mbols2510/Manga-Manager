@@ -105,30 +105,33 @@ class BulkProcessor:
                        "warnings": [], "phase": "Ready"}
         self.task: asyncio.Task | None = None
 
-    async def preview(self) -> dict:
+    async def preview(self, series_id: int | None = None) -> dict:
+        """Plan for every flagged chapter, or only for one series (`series_id`)."""
         if self.running or self.tool.scanning:
             raise Busy("A scan or bulk operation is running. Wait for it to finish.")
-        return await self._preview()
+        return await self._preview(series_id)
 
-    async def _preview(self) -> dict:
+    async def _preview(self, series_id: int | None = None) -> dict:
         tool = self.tool
         mapper = await tool.mapper()
         series_map = await tool.load_series()
+        if series_id is not None:
+            series_map = {k: v for k, v in series_map.items() if str(v.get("id")) == str(series_id)}
         safe, skipped = await asyncio.to_thread(build_preview, series_map, mapper)
         meta = await tool.meta()
         data = {"chapters": safe, "skipped": skipped, "seriesCount": len({p["seriesId"] for p in safe}),
                 "chapterCount": len(safe), "fileCount": sum(len(p["trash"]) for p in safe),
                 "bytes": sum(f["bytes"] for p in safe for f in p["trash"]),
                 "trashRetentionDays": int(await tool.settings.get("dc.trash_retention_days") or 0),
-                "lastScan": meta.get("lastScan")}
+                "lastScan": meta.get("lastScan"), "scopeSeriesId": series_id}
         data["fingerprint"] = fingerprint(data)
         return data
 
-    async def start(self, fp: str, selections=None, *, actor: str = "system") -> dict:
+    async def start(self, fp: str, selections=None, *, actor: str = "system", series_id: int | None = None) -> dict:
         tool = self.tool
         if self.running or tool.scanning:
             raise Busy("A scan or bulk operation is already running.")
-        plan = await self._preview()
+        plan = await self._preview(series_id)
         if plan["fingerprint"] != fp:
             raise Busy("The files or scan changed. Open a new preview before applying.")
         if not plan["chapters"]:

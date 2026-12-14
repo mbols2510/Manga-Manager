@@ -1,5 +1,6 @@
 """The three tabs as pages: reads for everyone, writes for admins only, htmx fragments."""
 import html
+import json
 import re
 from pathlib import Path
 
@@ -252,3 +253,58 @@ async def test_jobs_are_registered_and_the_hooks_are_wired(tapp):
     assert hooks.skip_category and hooks.after_move and hooks.after_run
     for job in ("dc-trash", "dc-digest"):
         assert isinstance(await tapp.app.state.runner.run(job), int)
+
+
+async def test_every_tool_tab_is_always_in_the_tab_bar(tapp, admin, viewer):
+    """The CBZ editor, Collections and Combine tabs used to depend on a route-table probe and could go missing."""
+    expected = ["/tools/doubles", "/tools/missing", "/tools/cbz", "/tools/collections", "/tools/combine",
+                "/tools/workflow"]
+    for c in (admin, viewer):
+        for path in expected:
+            page = await c.get(path)
+            assert page.status_code == 200, path
+            tabs = re.search(r'<nav class="tl-tabs".*?</nav>', page.text, re.S).group(0)
+            assert re.findall(r'href="([^"]+)"', tabs) == expected, path
+            assert "CBZ editor" in tabs and "Collections" in tabs and "Combine CBZ" in tabs
+
+
+async def test_process_all_for_one_series_and_the_dialog_closes_when_done(tapp, admin):
+    await seed_doubles(tapp)
+    body = await admin.get("/tools/doubles/series/1")
+    assert "/tools/doubles/bulk/preview?series_id=1" in body.text      # the per-series button
+    pre = await admin.post("/tools/doubles/bulk/preview?series_id=1", headers=H(admin))
+    assert pre.status_code == 200 and "First manga" in pre.text and "official-new.cbz" in pre.text
+    assert "unofficial.cbz" not in pre.text                              # series 2 is not part of this preview
+    assert "Process First manga" in pre.text
+    token = re.search(r'name="token" value="([^"]+)"', html.unescape(pre.text)).group(1)
+    r = await admin.post("/tools/doubles/bulk/apply", data={"token": token, "keep:1:11": "2"}, headers=H(admin))
+    assert r.status_code == 200 and "dc-bulk" in r.text
+    await tapp.tools.doubles.bulk.task
+    assert (tapp.root / "fan-newest.cbz").exists() and not (tapp.root / "official-new.cbz").exists()
+    assert (tapp.root / "unofficial.cbz").exists() and (tapp.root / "newest.cbz").exists()    # series 2 untouched
+    done = await admin.get("/tools/doubles/bulk/status", headers=H(admin))
+    trigger = json.loads(done.headers["HX-Trigger"])
+    assert trigger["mm-saved"] is True and trigger["dc-changed"] is True        # dialog closes, list reloads
+    assert "1 file moved to the trash" in trigger["mm-toast"]["message"] and trigger["mm-toast"]["kind"] == "info"
+    bad = await admin.post("/tools/doubles/bulk/preview?series_id=abc", headers=H(admin))
+    assert bad.status_code == 400
+
+
+async def test_a_running_bulk_job_keeps_the_dialog_open(tapp, admin):
+    await seed_doubles(tapp)
+    tapp.tools.doubles.bulk.running = True
+    try:
+        r = await admin.get("/tools/doubles/bulk/status", headers=H(admin))
+    finally:
+        tapp.tools.doubles.bulk.running = False
+    assert "HX-Trigger" not in r.headers
+
+
+async def test_every_nav_link_of_the_tool_pages_is_a_registered_reachable_route(tapp, admin, viewer):
+    registered = {getattr(r, "path", None) for r in tapp.app.routes}
+    for c in (admin, viewer):
+        page = await c.get("/tools/doubles")
+        nav = re.search(r'<nav class="tl-tabs".*?</nav>', page.text, re.S).group(0)
+        for href in re.findall(r'href="([^"]+)"', nav):
+            assert href in registered, href
+            assert (await c.get(href)).status_code == 200, href
