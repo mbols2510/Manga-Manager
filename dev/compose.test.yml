@@ -70,7 +70,33 @@ services:
     ports:
       - "127.0.0.1:28080:80"
 
+  app:
+    profiles: ["full"]
+    build: ..
+    image: mm4-dev-app:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://mm:mm-test-only@postgres:5432/mm_test
+      MM_DB_SCHEMA: mm4
+      MM_DATA_DIR: /data
+      KAVITA_URL: http://kavita:5000
+      SUWAYOMI_URL: http://suwayomi:4567
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: admin-test-only
+    env_file:
+      - path: .app.env     # KAVITA_API_KEY=... written by dev/setup_stack.py (git-ignored)
+        required: false
+    ports:
+      - "127.0.0.1:28090:8080"
+    volumes:
+      - app-data:/data
+      - samples-manga:/manga
+      - samples-books:/books
+
 volumes:
+  app-data:
   pgdata:
   pipcache:
   kavita-config:

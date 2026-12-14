@@ -43,8 +43,11 @@ def make_epub(path: Path, title: str) -> None:
                    '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">'
                    f'<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">sample-{title}</dc:identifier>'
                    f"<dc:title>{title}</dc:title><dc:language>en</dc:language></metadata>"
-                   '<manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest>'
+                   '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+                   '<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest>'
                    '<spine><itemref idref="c1"/></spine></package>')
+        z.writestr("nav.xhtml", "<html xmlns='http://www.w3.org/1999/xhtml' xmlns:epub='http://www.idpf.org/2007/ops'><body>"
+                   "<nav epub:type='toc'><ol><li><a href='c1.xhtml'>Start</a></li></ol></nav></body></html>")
         z.writestr("c1.xhtml", f"<html xmlns='http://www.w3.org/1999/xhtml'><body><p>{title}</p></body></html>")
 
 
