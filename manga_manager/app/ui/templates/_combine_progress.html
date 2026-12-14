@@ -1,0 +1,8 @@
+<div id="combine-progress"{% if state.running %} hx-get="/tools/combine/progress?was=1" hx-trigger="every 1500ms" hx-swap="outerHTML"{% endif %} aria-live="polite">
+  {% if state.running %}
+  <div class="card"><p><strong>Combining {{ state.done }} of {{ state.total }}</strong>{% if state.current %} <span class="t-meta">{{ state.current }}</span>{% endif %}</p>
+    <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="{{ state.total }}" aria-valuenow="{{ state.done }}"><i style="width: {{ (100 * state.done / state.total) if state.total else 0 }}%"></i></div></div>
+  {% elif state.message %}
+  <p class="result">{{ state.message }}</p>
+  {% endif %}
+</div>

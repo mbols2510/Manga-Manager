@@ -1,0 +1,20 @@
+{% if error %}<p class="formerr" role="alert">{{ error }}</p>{% elif g %}
+<article class="cmb{% if g.blocked %} blocked{% endif %}{% if g.state == 'done' %} done{% endif %}" id="g-{{ g.id }}">
+  <header><h3>{{ g.series_name }}</h3><span class="where">{{ g.library_name }}</span>
+    {% if g.state == "done" %}<span class="pill">Combined</span>{% elif g.state == "failed" %}<span class="pill bad">Failed</span>{% elif g.blocked %}<span class="pill bad">Refused</span>{% else %}<span class="pill ok">Ready</span>{% endif %}
+    {% if g.kind == "manual" %}<span class="pill">Picked by hand</span>{% endif %}</header>
+  <div class="into">
+    <ul class="parts">{% for p in g.parts %}<li><span>{{ p.name }}</span><span class="pg">{{ p.pages if p.pages is not none else "?" }} pages</span></li>{% endfor %}</ul>
+    <span class="arrow" aria-hidden="true">&rarr;</span>
+    <div class="result-name"><strong>{{ g.dest_name }}</strong>
+      <span class="t-meta">{{ g.total_pages }} pages, ComicInfo Number {{ g.number or "?" }}, PageCount {{ g.total_pages }}</span></div>
+  </div>
+  {% if g.state != "new" and g.outcome %}<p class="t-meta {{ 'warn' if g.state == 'failed' }}">{{ g.outcome }}</p>{% endif %}
+  {% if g.blocked and g.state == "new" %}<ul class="why">{% for b in g.blocked %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
+  {% if g.notes %}<ul class="note">{% for n in g.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+  {% if is_admin and g.ready %}
+  <footer><button class="btn sm sig" type="button" hx-post="/tools/combine/approve" hx-vals='{"ids": "{{ g.id }}"}' hx-target="#combine-progress" hx-swap="outerHTML"
+    hx-confirm="Combine {{ g.parts|length }} files into {{ g.dest_name }}? The parts go to the trash.">Approve</button></footer>
+  {% endif %}
+</article>
+{% endif %}
