@@ -79,7 +79,8 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
     def apply_live(values: dict) -> None:
         """Settings that something holds a copy of take effect on save, not at the next restart."""
         if "cache.series_ttl_seconds" in values:
-            cache.ttl = max(0.0, float(values["cache.series_ttl_seconds"]))
+            for c in (cache, kavita.cache, suwayomi.cache):
+                c.ttl = max(0.0, float(values["cache.series_ttl_seconds"]))
         if {"pipeline.official_library", "pipeline.no_official_categories"} & values.keys():
             task = asyncio.create_task(runner.run("alias-sync"), name="alias-sync-after-save")   # fill the list now
             bg.add(task)
@@ -108,7 +109,8 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
         try:
             stored = await settings_store.stored()
             if "cache.series_ttl_seconds" in stored:      # a saved value replaces SERIES_CACHE_TTL
-                cache.ttl = max(0.0, float(stored["cache.series_ttl_seconds"]))
+                for c in (cache, kavita.cache, suwayomi.cache):
+                    c.ttl = max(0.0, float(stored["cache.series_ttl_seconds"]))
         except Exception:  # noqa: BLE001
             log.warning("could not read the saved cache lifetime", exc_info=True)
         try:
