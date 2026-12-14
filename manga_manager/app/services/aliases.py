@@ -1,6 +1,8 @@
 """Alias management shared by the JSON API and the Aliases page (ported from the 3.x dashboard)."""
 from __future__ import annotations
 
+import asyncio
+
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
@@ -9,7 +11,7 @@ from ..pipeline.config import load_config
 from ..pipeline.aliases import sync_aliases
 from ..pipeline.matching import SuwaManga
 from ..pipeline.preferred import RANK_LABELS, detect_rank
-from ..pipeline.similar import similar_series
+from ..pipeline.similar import similar_many
 
 MAX_TITLE = 300
 
@@ -137,6 +139,6 @@ async def suggestions(app) -> dict:
             async with st.sessionmaker() as s:
                 pending = [a.suwayomi_title for a in (await s.execute(select(Alias))).scalars()
                            if not a.kavita_name.strip()]
-            for title in pending:
-                out["similar"][title] = similar_series(title, kseries, libs)
+            if pending:       # CPU bound (titles x series): a thread, or every other request waits for it
+                out["similar"] = await asyncio.to_thread(similar_many, pending, kseries, libs)
     return out

@@ -23,6 +23,7 @@ from .config import BootstrapSettings
 from .database import make_engine, make_sessionmaker, run_migrations
 from .models import User
 from .pipeline.jobs import register_pipeline
+from . import loop_watch
 from .runner import JobRunner
 from .security import hash_password
 from .tools.cbz_setup import register_cbz_tools
@@ -123,9 +124,11 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
         except Exception:  # noqa: BLE001 - decoration only
             log.warning("cover frames could not be prepared", exc_info=True)
         runner.start()
+        watchdog = asyncio.create_task(loop_watch.watch(), name="loop-watch")
         try:
             yield
         finally:
+            watchdog.cancel()
             await runner.stop()
             await kavita.aclose()
             await suwayomi.aclose()

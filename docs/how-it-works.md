@@ -192,6 +192,43 @@ off**; an official file is exempt. These (`much_smaller`, `fewer_pages`) can be 
 from the list on the next check (the disk wins over what Kavita still lists) and Kavita is asked to rescan; each series has a
 **Recheck** button that does this for one series.
 
+## Moving chapters: rename or copy
+
+Each chapter is moved by `atomic_move` (`pipeline/moves.py`): it is renamed (or copied) to a hidden temp name inside the
+library folder and then swapped in with `os.replace`, so Kavita never sees a half-written file and the source is only
+deleted after the destination is complete.
+
+* **Same mount**: `os.rename`, instant. If the series name must change (alias, see Renamed series) the temp file is rewritten
+  once before the swap.
+* **Different mounts** (`EXDEV`, for example `/suwayomi/downloads` and `/manga` bind-mounted separately from one NFS share):
+  the file is copied. When the series name must change this is done in **one streaming pass**: every page is copied as the
+  raw compressed bytes (no decompress/recompress, no CRC pass) and only `ComicInfo.xml` is rewritten. The result is checked
+  cheaply (central directory readable, same entries and sizes, the rewritten entry decompresses with a good CRC) before it is
+  swapped in. In 4.0.0-rc4 and earlier this was copy, read ComicInfo, rebuild the archive, full `testzip`, about five passes over each
+  file over the network.
+* Up to `pipeline.move_workers` (default 4, Settings > Moving chapters) chapters of a manga are moved at once, because network
+  latency, not bandwidth, dominates.
+* **Put both folders under one mount** (for example `- /mnt/nas/books:/nas`, downloads at `/nas/suwayomi/downloads`, libraries
+  at `/nas/manga`) and every move is a rename. At the start of a run that has chapters to move the app compares the mounts
+  (`/proc/self/mountinfo`, since two bind mounts of one share report the same device number) and logs a warning with this advice.
+
+Every run logs a timing line, and the run result (`timings`) carries the same numbers:
+
+```
+Run timings: 85 file(s): 0 renamed, 85 copied, 1275 MB at 41.3 MB/s per stream, align 0.0s (85 done while copying), 31.2s wall; decide+move 33.0s; Kavita scan wait 12.0s
+```
+
+`copy_mb_s` is per stream (copy time summed over chapters); with four workers the wall time is roughly a quarter of it.
+`scan wait` is the time spent waiting for Kavita to be free for the scans. `dev/bench_move.py` reproduces the comparison with
+synthetic archives.
+
+## Event loop
+
+The dashboard is one asyncio loop; CPU-heavy or blocking work in a handler stalls every other request (a trivial
+`/service-worker.js` took 4 s while `/aliases/suggestions` ranked 75 aliases against every Kavita series). That ranking now
+runs in a thread over an index built once per series list (`pipeline/similar.py`), and a watchdog logs
+`Event loop was blocked for N s` when anything blocks the loop for more than a second.
+
 ## Timing
 
 Every response carries a `Server-Timing: app;dur=<ms>` header; `/tools/*` requests are logged at INFO and anything slower

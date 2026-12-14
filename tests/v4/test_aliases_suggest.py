@@ -71,3 +71,81 @@ async def test_sync_job_runs_on_schedule_and_reports_unmatched_categories(app, u
                 break
     async with app.state.sessionmaker() as s:
         assert (await s.execute(select(Alias.suwayomi_title))).scalars().all() == ["Fresh"]
+
+
+# ------------------------------------------------------------------ performance: 5000 series x 100 aliases
+import random
+import time
+
+
+def _big_library(n=5000):
+    rnd = random.Random(7)
+    words = ("blade dragon love school night academy hero witch cooking sword maid demon boss office time wife husband "
+             "secret contract king queen cat dog world garden river moon star iron glass paper winter summer").split()
+    return [{"id": i, "name": " ".join(rnd.choice(words).title() for _ in range(rnd.randint(2, 5))) + f" {i}",
+             "libraryId": 1 + i % 3} for i in range(n)]
+
+
+def test_similar_series_handles_a_big_library_fast_and_keeps_the_right_answer():
+    from manga_manager.app.pipeline import similar
+    series = _big_library()
+    titles = [f"{series[i * 37]['name']} (Uncensored)" for i in range(100)]
+    similar._cache = None
+    t = time.perf_counter()
+    got = similar.similar_many(titles, series, {1: "A"})
+    cold = time.perf_counter() - t
+    assert all(got[t_][0]["name"] == series[i * 37]["name"] and got[t_][0]["best"] for i, t_ in enumerate(titles))
+    assert cold < 1.0, f"100 titles x 5000 series took {cold:.2f}s (was ~19s with one difflib run per pair)"
+    t = time.perf_counter()
+    similar.similar_many(titles, series, {1: "A"})      # same list, same titles: index and answers reused
+    assert time.perf_counter() - t < 0.1
+
+
+async def test_suggestions_with_a_huge_library_do_not_block_other_requests(app, ui, kstate, sstate, monkeypatch):
+    series = _big_library()
+    library = [{"id": 100 + i, "title": f"{series[i * 37]['name']} (Uncensored)", "categories": ["ADULT_OFFICIAL"],
+                "source": "", "thumbnail_url": None} for i in range(100)]
+
+    async def all_series():
+        return series
+
+    async def libs():
+        return [{"id": 1, "name": "Regular", "type": 0, "folders": []}]
+
+    async def suwa_library():
+        return library
+    monkeypatch.setattr(app.state.kavita, "all_series", all_series)
+    monkeypatch.setattr(app.state.kavita, "libraries", libs)
+    monkeypatch.setattr(app.state.suwayomi, "library", suwa_library)
+    from manga_manager.app.pipeline import similar
+    similar._cache = None
+    real_query = similar.SimilarIndex._query
+
+    def slow_query(self, title, limit):          # make the work long enough that running it on the loop is obvious
+        time.sleep(0.02)
+        return real_query(self, title, limit)
+    monkeypatch.setattr(similar.SimilarIndex, "_query", slow_query)
+    await ui.get("/service-worker.js")                           # warm up the route
+
+    worst = 0.0
+    stop = asyncio.Event()
+
+    async def ping():
+        nonlocal worst
+        while not stop.is_set():
+            t = time.perf_counter()
+            assert (await ui.get("/service-worker.js")).status_code == 200
+            worst = max(worst, time.perf_counter() - t)
+            t = time.perf_counter()
+            await asyncio.sleep(0.01)
+            worst = max(worst, time.perf_counter() - t - 0.01)      # how late the loop woke us: it was blocked
+
+    pinger = asyncio.create_task(ping())
+    t = time.perf_counter()
+    data = (await ui.get("/aliases/suggestions")).json()
+    took = time.perf_counter() - t
+    stop.set()
+    await pinger
+    assert len(data["similar"]) == 100 and all(v[0]["best"] for v in data["similar"].values())
+    assert took >= 2.0, "the slowed-down ranking should have taken at least 100 x 20 ms"
+    assert worst < 0.3, f"a trivial request waited {worst:.2f}s while suggestions ran: the loop was blocked"

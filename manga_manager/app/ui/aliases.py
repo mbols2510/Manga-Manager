@@ -1,6 +1,8 @@
 """Aliases page: cover cards, tabs, official / No-official-yet, hide, move chapters (reprocess), preferred preview."""
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
@@ -58,7 +60,7 @@ async def similar(title: str, request: Request, _: Session = Depends(require_log
         libs = {l["id"]: l["name"] for l in await kav.libraries()}
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"items": [], "error": str(exc)})
-    return JSONResponse({"items": similar_series(title, series, libs)})
+    return JSONResponse({"items": await asyncio.to_thread(similar_series, title, series, libs)})
 
 
 async def _write(request: Request, sess: Session, action):
