@@ -1,9 +1,11 @@
 """Helpers for reading ComicInfo.xml from CBZ files and for fuzzy title matching."""
 from __future__ import annotations
 
+import copy
 import logging
 import os
 import re
+import struct
 import unicodedata
 import zipfile
 from dataclasses import dataclass
@@ -134,39 +136,126 @@ def stripped_title(title: str | None) -> str:
     return key or normalize_title(title)
 
 
-def set_series_name(path: Path, series: str) -> bool:
-    """Rewrite <Series> in a CBZ's ComicInfo.xml. Returns True when the file was changed.
+_LOCAL_HEADER = struct.Struct("<4s5H3L2H")        # local file header, 30 bytes
+_CHUNK = 1024 * 1024
 
-    The archive is rebuilt next to the original and swapped in atomically, keeping every
-    other entry (and its compression) as it was.
+
+def _comicinfo_name(zf: zipfile.ZipFile) -> str | None:
+    return next((n for n in zf.namelist() if n.lower().rsplit("/", 1)[-1] == "comicinfo.xml"), None)
+
+
+def _with_series(zf: zipfile.ZipFile, name: str, series: str) -> bytes | None:
+    """New ComicInfo.xml bytes carrying `series`, or None when it already does."""
+    root = ElementTree.fromstring(_read_capped(zf, name))
+    el = root.find("Series")
+    if el is not None and (el.text or "").strip() == series:
+        return None
+    if el is None:
+        el = ElementTree.SubElement(root, "Series")
+    el.text = series
+    return b'<?xml version="1.0" encoding="utf-8"?>\n' + ElementTree.tostring(root, encoding="utf-8")
+
+
+def _raw_entry(src_fp, info: zipfile.ZipInfo) -> int:
+    """Position of an entry's compressed data in the archive; checks the local header belongs to the entry."""
+    src_fp.seek(info.header_offset)
+    head = src_fp.read(_LOCAL_HEADER.size)
+    fields = _LOCAL_HEADER.unpack(head)
+    if fields[0] != b"PK\x03\x04":
+        raise zipfile.BadZipFile(f"bad local header for {info.filename}")
+    name = src_fp.read(fields[9])
+    flags = fields[2]
+    if name != info.filename.encode("utf-8" if flags & 0x800 else "cp437"):
+        raise zipfile.BadZipFile(f"local header name mismatch for {info.filename}")
+    return info.header_offset + _LOCAL_HEADER.size + fields[9] + fields[10]
+
+
+def _strip_zip64_extra(extra: bytes) -> bytes:
+    out, i = b"", 0
+    while i + 4 <= len(extra):
+        tag, size = struct.unpack("<HH", extra[i:i + 4])
+        if tag != 0x0001:
+            out += extra[i:i + 4 + size]
+        i += 4 + size
+    return out
+
+
+def copy_with_series(src: Path, dst: Path, series: str) -> bool:
+    """Copy a CBZ to `dst` in ONE streaming pass, setting <Series> in ComicInfo.xml on the way.
+
+    Every other entry is copied as the raw compressed bytes (no decompress, no recompress, no CRC pass), only the
+    ComicInfo entry is rewritten. Returns True when `dst` was written with the new name; False (and `dst` not
+    written) when there is nothing to change: no ComicInfo.xml, or it already has this series. Raises on a
+    damaged source or a copy that fails its cheap verification (central directory readable, same entries and
+    sizes, the rewritten entry's CRC); the caller removes `dst`.
     """
+    with zipfile.ZipFile(src) as zf:
+        name = _comicinfo_name(zf)
+        if not name:
+            return False
+        new_xml = _with_series(zf, name, series)
+        if new_xml is None:
+            return False
+        infos = zf.infolist()
+        with open(src, "rb") as src_fp, open(dst, "wb") as dst_fp, zipfile.ZipFile(dst_fp, "w") as out:
+            for info in infos:
+                if info.filename == name:
+                    ninfo = zipfile.ZipInfo(info.filename, info.date_time)
+                    ninfo.external_attr, ninfo.create_system = info.external_attr, info.create_system
+                    out.writestr(ninfo, new_xml, compress_type=info.compress_type or zipfile.ZIP_DEFLATED)
+                    continue
+                data_at = _raw_entry(src_fp, info)
+                ninfo = copy.copy(info)
+                ninfo.flag_bits &= ~0x08               # sizes and CRC go into the header, no data descriptor
+                ninfo.extra = _strip_zip64_extra(info.extra)
+                ninfo.header_offset = dst_fp.tell()
+                dst_fp.write(ninfo.FileHeader(info.file_size > zipfile.ZIP64_LIMIT
+                                              or info.compress_size > zipfile.ZIP64_LIMIT))
+                src_fp.seek(data_at)
+                left = info.compress_size
+                while left:
+                    chunk = src_fp.read(min(_CHUNK, left))
+                    if not chunk:
+                        raise zipfile.BadZipFile(f"{info.filename} is truncated")
+                    dst_fp.write(chunk)
+                    left -= len(chunk)
+                out.filelist.append(ninfo)
+                out.NameToInfo[ninfo.filename] = ninfo
+                out.start_dir = dst_fp.tell()
+        _verify_copy(dst, infos, name)
+    return True
+
+
+def _verify_copy(dst: Path, source_infos: list[zipfile.ZipInfo], rewritten: str) -> None:
+    """Cheap check of a rewritten archive: readable central directory, same entries and sizes, the rewritten
+    entry decompresses with a good CRC. (The other entries are byte copies, a full CRC pass is not repeated.)"""
+    with zipfile.ZipFile(dst) as chk:
+        got = chk.infolist()
+        if [i.filename for i in got] != [i.filename for i in source_infos]:
+            raise zipfile.BadZipFile("rebuilt archive lists different entries")
+        for a, b in zip(source_infos, got):
+            if a.filename != rewritten and (a.CRC, a.compress_size, a.file_size) != (b.CRC, b.compress_size, b.file_size):
+                raise zipfile.BadZipFile(f"rebuilt archive differs at {a.filename}")
+        chk.read(rewritten)
+
+
+def set_series_name(path: Path, series: str) -> bool:
+    """Rewrite <Series> in a CBZ's ComicInfo.xml in place. Returns True when the file was changed.
+
+    One streaming pass into a temp file next to the original (raw copy of the other entries, see
+    copy_with_series), a cheap verification, then an atomic swap.
+    """
+    tmp = path.with_name(path.name + ".tmp")
     try:
-        with zipfile.ZipFile(path) as zf:
-            name = next((n for n in zf.namelist() if n.lower().rsplit("/", 1)[-1] == "comicinfo.xml"), None)
-            if not name:
-                return False
-            root = ElementTree.fromstring(_read_capped(zf, name))
-            el = root.find("Series")
-            if el is not None and (el.text or "").strip() == series:
-                return False
-            if el is None:
-                el = ElementTree.SubElement(root, "Series")
-            el.text = series
-            new_xml = b'<?xml version="1.0" encoding="utf-8"?>\n' + ElementTree.tostring(root, encoding="utf-8")
-            tmp = path.with_name(path.name + ".tmp")
-            with zipfile.ZipFile(tmp, "w") as out:
-                for info in zf.infolist():
-                    data = new_xml if info.filename == name else zf.read(info.filename)
-                    out.writestr(info, data, compress_type=info.compress_type)
-        with zipfile.ZipFile(tmp) as check:      # the original is only replaced by a verified archive
-            if check.testzip() is not None:
-                raise zipfile.BadZipFile("rebuilt archive failed its CRC check")
+        if not copy_with_series(path, tmp, series):
+            tmp.unlink(missing_ok=True)
+            return False
         os.replace(tmp, path)
         return True
-    except (zipfile.BadZipFile, ElementTree.ParseError, OSError) as exc:
+    except (zipfile.BadZipFile, ElementTree.ParseError, OSError, struct.error) as exc:
         log.warning("Could not update the series name in %s: %s", path.name, exc)
         try:
-            path.with_name(path.name + ".tmp").unlink(missing_ok=True)
+            tmp.unlink(missing_ok=True)
         except OSError:
             pass
         return False

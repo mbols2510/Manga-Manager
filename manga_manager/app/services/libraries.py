@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from ..models import IgnoredItem, Library
+from ..pipeline.mounts import LAYOUT_HINT, different_mounts
 from ..validation import check_library_path
 
 
@@ -49,13 +50,11 @@ def check_path(path: str, source: str = "", other_paths: list[str] | None = None
             break
     source = (source or "").strip()
     if source and os.path.isdir(source):
-        try:
-            rep.same_filesystem = os.stat(source).st_dev == os.stat(path).st_dev
-        except OSError:
-            rep.same_filesystem = None
-        if rep.same_filesystem is False:
-            rep.warnings.append("this folder is on a different filesystem than the Suwayomi downloads; moves will "
-                                "copy instead of renaming, which is slower and not atomic")
+        diff = different_mounts(source, path)
+        rep.same_filesystem = None if diff is None else not diff
+        if diff:
+            rep.warnings.append("this folder is on a different mount than the Suwayomi downloads; moves will "
+                                "copy instead of renaming, which is slower. " + LAYOUT_HINT)
     return rep
 
 

@@ -41,8 +41,17 @@ Tables are created in the schema `MM_DB_SCHEMA` (default `mm4`) on start. For a 
 | `/data` | trash, run state, logs |
 | `/config` | optional `config.yml`, only read by the 3.x import |
 | `/suwayomi/downloads` | Suwayomi's download folder |
-| `/manga` | the Kavita library folders (keep them on the same filesystem as the downloads so moves are renames) |
+| `/manga` | the Kavita library folders (keep them on the same *mount* as the downloads so moves are renames, see below) |
 | `/novels` | optional intake folders for novels / fanfiction |
+
+**Mount the share once.** `rename()` between two bind mounts fails with `EXDEV` even when both come from the same NFS/SMB
+share, so every chapter is then *copied* over the network (and, for an alias, rewritten): 85 chapters of 15 MB took over five
+minutes. Mount the parent folder once and put the downloads and the libraries below it, for example
+`- /mnt/nas/books:/nas` with Suwayomi's downloads at `/nas/suwayomi/downloads` and Kavita's libraries at `/nas/manga`; set
+*Settings > Suwayomi downloads folder* and the library folders to those paths. Moves are then instant renames. Manga Manager
+checks this on every run that has chapters to move and logs a warning naming both mounts when they differ; the
+*Libraries* page shows the same hint. Copies still work (one streaming pass, `pipeline.move_workers` chapters at a time),
+they are just slower.
 
 Environment: `DATABASE_URL` (or `POSTGRES_HOST/USER/PASSWORD/DB`), `MM_DB_SCHEMA`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`,
 `KAVITA_URL`, `KAVITA_API_KEY`, `SUWAYOMI_URL`, `SUWAYOMI_USERNAME`, `SUWAYOMI_PASSWORD`, `MM_DATA_DIR`, `PUID`, `PGID`, `TZ`.

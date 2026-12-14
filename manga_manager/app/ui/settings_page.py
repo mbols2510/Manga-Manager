@@ -33,6 +33,7 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("pipeline.skip_recheck_seconds", "Recheck skipped folders after (seconds)", ""),
         ("pipeline.housekeeping_minutes", "Housekeeping interval (minutes)", ""),
         ("pipeline.keep_days", "Keep updates for (days)", ""),
+        ("pipeline.move_workers", "Chapters moved at once", "Network shares are latency bound; 4 is a good start, 1 moves one chapter at a time."),
     ]),
     ("Official versions", [
         ("pipeline.official_library", "Official library category",

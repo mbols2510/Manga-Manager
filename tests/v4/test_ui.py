@@ -324,7 +324,7 @@ async def test_live_path_and_rule_checks(ui, tmp_path, monkeypatch):
         return real(p, *a, **k)
 
     monkeypatch.setattr(svc.os, "stat", fake_stat)
-    assert "different filesystem" in (await ui.get("/libraries/check-path", params={"path": str(tmp_path)})).text
+    assert "different mount" in (await ui.get("/libraries/check-path", params={"path": str(tmp_path)})).text
     monkeypatch.undo()
 
     (tmp_path / "a").mkdir()

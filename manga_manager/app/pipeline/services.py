@@ -265,10 +265,9 @@ async def reprocess_alias(p: Pipeline, suwayomi_title: str, apply: bool = False)
             if keep:
                 landed, _moves, _errs = await p.land(
                     cfg=cfg, library=library, dest=target, existing=series, series_name=series.name, files=keep,
-                    labels={f: labels[f] for f in keep}, plan=plan, rank=rank, suwayomi_id=None, run_id=None)
+                    labels={f: labels[f] for f in keep}, plan=plan, rank=rank, suwayomi_id=None, run_id=None,
+                    align_to=series.name if cfg.align_series_name else None)
                 moved_total += len(landed)
-                if cfg.align_series_name:
-                    await asyncio.to_thread(p._align_series_name, landed, target, series.name)
             else:
                 await p.trash_drops(plan, target, series.id, series.name, library)
         if source.is_dir() and not any(f.suffix.lower() in cfg.extensions for f in source.iterdir()):

@@ -25,7 +25,8 @@ from .comicinfo import (chapter_key, chapter_label, chapter_label_fast, chapter_
 from .config import LibraryRule, PipelineConfig, load_config
 from .covers import CoverStore
 from .matching import ActiveDownloads, KavitaIndex, KSeries, SuwaManga, SuwayomiIndex
-from .moves import atomic_move, to_trash
+from .mounts import warn_layout
+from .moves import MoveStats, atomic_move, to_trash
 from .notify import OutboxService
 from .scanner import DownloadScanner, FolderInfo
 from .scans import ScanCoordinator
@@ -103,6 +104,7 @@ class Processed:
     rank: int
     update_id: int | None = None
     moves: list[dict] = field(default_factory=list)
+    stats: MoveStats | None = None
 
 
 @dataclass
@@ -167,6 +169,8 @@ class Pipeline:
         cfg = await self._config()
         scan = await asyncio.to_thread(self.scanner.scan, dry_run)
         waiting = [f.name for f in scan.waiting]
+        if scan.ready and not dry_run:
+            await asyncio.to_thread(warn_layout, cfg.downloads, [(l.name, l.path) for l in cfg.libraries])
         if scan.idle and not dry_run:
             # Fast path: nothing finished -> no Suwayomi or Kavita call at all.
             return {"idle": True, "message": f"idle: {scan.folders_seen} folder(s), none ready"
@@ -188,6 +192,7 @@ class Pipeline:
             log.info("Removed %d dashboard update(s) older than %d days", removed, cfg.keep_days)
 
         processed: list[Processed] = []
+        run_started = time.monotonic()
         for folder in scan.ready:
             try:
                 d = await self.decide(folder, rc)
@@ -212,15 +217,30 @@ class Pipeline:
         out["new"] = sum(p.is_new for p in processed)
         out["chapters"] = sum(len(p.chapters) for p in processed)
         out["titles"] = [p.display_title for p in processed]
+        moved_seconds = time.monotonic() - run_started
+        scan_wait = 0.0
         if processed:
+            t0 = time.monotonic()
             out["scans"] = await self._scans(processed, rc)
+            scan_wait = time.monotonic() - t0
             self.covers_due = True
             if self.d.on_followup:
                 self.d.on_followup()
             if self.d.on_outbox:
                 self.d.on_outbox()
+        totals = MoveStats()
+        for p in processed:
+            if p.stats:
+                totals.merge(p.stats)
+        if processed:
+            out["timings"] = {**totals.as_dict(), "decide_and_move_seconds": round(moved_seconds, 2),
+                              "scan_wait_seconds": round(scan_wait, 2)}
+            log.info("Run timings: %s; decide+move %.1fs; Kavita scan wait %.1fs", totals.describe(), moved_seconds,
+                     scan_wait)
         out["message"] = (f"{len(processed)} manga moved ({out['new']} new), {len(out['skipped'])} skipped, "
-                          f"{len(out['waiting'])} waiting, {len(out['errors'])} error(s)")
+                          f"{len(out['waiting'])} waiting, {len(out['errors'])} error(s)"
+                          + (f"; moving {totals.wall_seconds:.0f}s ({totals.copy_mb_s:.0f} MB/s per stream)"
+                             if totals.copy_mb_s else ""))
         if self.hooks.after_run:
             await self.hooks.after_run(out)
         return out
@@ -331,21 +351,18 @@ class Pipeline:
     async def apply(self, d: Decision, rc: RunCtx, run_id: int | None) -> Processed | None:
         cfg = rc.cfg
         suwa, library, dest, existing = d.manga, d.library, d.destination, d.existing
+        stats = MoveStats()
         landed, moves, errors = await self.land(
             cfg=cfg, library=library, dest=dest, existing=existing, series_name=existing.name if existing else d.title,
-            files=d.files, labels=d.labels, plan=d.plan, rank=d.rank, suwayomi_id=suwa.id, run_id=run_id)
+            files=d.files, labels=d.labels, plan=d.plan, rank=d.rank, suwayomi_id=suwa.id, run_id=run_id,
+            align_to=existing.name if existing and cfg.align_series_name else None, stats=stats)
         await asyncio.to_thread(self._cleanup_empty, d.folder.path)
-        if existing and cfg.align_series_name:
-            await asyncio.to_thread(self._align_series_name, landed, dest, existing.name)
-            for m in moves:          # the archive was rebuilt: undo compares against what is on disk now
-                if m["kind"] == "move" and Path(m["dst"]).exists():
-                    m["size"] = Path(m["dst"]).stat().st_size
         if cfg.covers_write_file:
             await CoverStore(cfg.thumbnails, self.d.suwayomi).write_cover_file(suwa.id, dest, cfg.covers_file_name)
 
         chapters = sorted({d.labels[f] for f in landed}, key=chapter_sort_key)
         item = Processed(d.title, suwa, library, chapters, dest, d.is_new, existing, d.replaced, d.duplicates,
-                         d.display_title, d.plan, d.rank, moves=moves)
+                         d.display_title, d.plan, d.rank, moves=moves, stats=stats)
         item.update_id = await self.store.add_update(
             run_id=run_id, library_id=library.id, title=d.display_title, media="manga", is_new=item.is_new,
             chapters=chapters, source=suwa.source or d.folder.source, suwayomi_id=suwa.id,
@@ -356,8 +373,8 @@ class Pipeline:
             suwayomi_id=suwa.id, replaced=d.replaced, duplicates=d.duplicates, topic=library.notify_topic)
         for e in errors:
             log.warning("%s: %s", d.title, e)
-        log.info("%s -> %s (%s, %s, %d chapter(s))", d.title, dest, library.label,
-                 "existing" if existing else "new", len(landed))
+        log.info("%s -> %s (%s, %s, %d chapter(s)); %s", d.title, dest, library.label,
+                 "existing" if existing else "new", len(landed), stats.describe())
         return item
 
     async def drop_all(self, d: Decision) -> None:
@@ -373,9 +390,13 @@ class Pipeline:
 
     async def land(self, *, cfg: PipelineConfig, library: LibraryRule, dest: Path, existing: KSeries | None,
                    series_name: str, files: list[Path], labels: dict[Path, str], plan: preferred.Plan, rank: int,
-                   suwayomi_id: int | None, run_id: int | None) -> tuple[list[Path], list[dict], list[str]]:
+                   suwayomi_id: int | None, run_id: int | None, align_to: str | None = None,
+                   stats: MoveStats | None = None) -> tuple[list[Path], list[dict], list[str]]:
         """Put `files` into `dest`: persist read-progress carries, trash redundant incoming files, move atomically,
         then (only after the new chapters are in place) trash the old files they replace, record source ranks.
+        `align_to`: Kavita's series name, written into each file's ComicInfo as it lands (in the same pass as the
+        copy when the move crosses mounts). Files are moved by up to `cfg.move_workers` threads at once, network
+        shares are latency bound. `stats` (optional) collects timings.
         Returns (landed files, move records for undo, per-file errors). Raises when nothing could be moved."""
         series_id = existing.id if existing else None
         moves: list[dict] = []
@@ -402,20 +423,22 @@ class Pipeline:
         moves += await self.trash_drops(plan, dest, series_id, series_name, library)
 
         # 3. atomic moves: copy/rename to a temp name in the destination, then os.replace
-        landed: list[Path] = []
-        for f in files:
+        stats = stats if stats is not None else MoveStats()
+        started = time.monotonic()
+        gate = asyncio.Semaphore(max(1, cfg.move_workers))
+
+        async def one(f: Path):
             backups: list[tuple[Path, int]] = []
 
-            def backup(target: Path, backups=backups) -> None:
+            def backup(target: Path) -> None:
                 backups.append(to_trash(target, cfg.data_dir, copy=True))
 
-            try:
-                res = await asyncio.to_thread(atomic_move, f, dest / f.name, backup)
-            except Exception as exc:  # noqa: BLE001
-                log.exception("Could not move %s", f)
-                errors.append(f"{f.name}: {exc}")
-                continue
-            landed.append(f)
+            async with gate:
+                try:
+                    res = await asyncio.to_thread(atomic_move, f, dest / f.name, backup, align_to)
+                except Exception as exc:  # noqa: BLE001
+                    log.exception("Could not move %s", f)
+                    return f, None, None, f"{f.name}: {exc}"
             entry = {"kind": "move", "label": labels[f], "src": str(f), "dst": str(res.dst), "size": res.size,
                      "trash_id": None}
             if backups:
@@ -423,7 +446,17 @@ class Pipeline:
                 entry["trash_id"] = await self.store.add_trash(
                     original=res.dst, trash_path=path, size=size, series_id=series_id, series_name=series_name,
                     library_id=library.kavita_library_id, reason="overwritten by a re-download")
+            return f, res, entry, None
+
+        landed: list[Path] = []
+        for f, res, entry, err in await asyncio.gather(*(one(f) for f in files)):
+            if err:
+                errors.append(err)
+                continue
+            landed.append(f)
+            stats.add(res)
             moves.append(entry)
+        stats.wall_seconds += time.monotonic() - started
         if not landed:
             raise RuntimeError("; ".join(errors) or "nothing could be moved")
 
@@ -461,10 +494,7 @@ class Pipeline:
         """New chapters carry the series name Kavita already uses, or they would become a second series."""
         changed = 0
         for f in files:
-            target = destination / f.name
-            if (read_comicinfo(target).series or "") == kavita_name:
-                continue
-            changed += set_series_name(target, kavita_name)
+            changed += set_series_name(destination / f.name, kavita_name)    # reads ComicInfo once, no-op if equal
         if changed:
             log.info("Set series name to %r in %d chapter(s)", kavita_name, changed)
 

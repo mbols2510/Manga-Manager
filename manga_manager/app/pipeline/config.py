@@ -64,6 +64,7 @@ class PipelineConfig:
     housekeeping_minutes: int = 360
     keep_days: int = 14
     align_series_name: bool = True
+    move_workers: int = 4
     new_series_timeout: int = 300
     scan_delay: int = 10
     scan_bulk_enabled: bool = False
@@ -93,7 +94,7 @@ _MAP = {  # setting key -> attribute
     "pipeline.settle_seconds": "settle_seconds", "pipeline.wait_for_whole_manga": "wait_for_whole_manga",
     "pipeline.check_download_queue": "check_download_queue", "pipeline.official_library": "official_library",
     "pipeline.skip_recheck_seconds": "skip_recheck_seconds", "pipeline.housekeeping_minutes": "housekeeping_minutes",
-    "pipeline.keep_days": "keep_days", "kavita.align_series_name": "align_series_name",
+    "pipeline.keep_days": "keep_days", "pipeline.move_workers": "move_workers", "kavita.align_series_name": "align_series_name",
     "kavita.new_series_timeout": "new_series_timeout", "kavita.scan_delay": "scan_delay",
     "kavita.scan_bulk_enabled": "scan_bulk_enabled", "kavita.scan_bulk_threshold": "scan_bulk_threshold",
     "kavita.scan_poll_interval": "scan_poll_interval", "kavita.scan_wait_timeout": "scan_wait_timeout",
