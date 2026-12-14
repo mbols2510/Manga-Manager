@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (4.0.0-rc2)
+## 4.0.0-rc2 (pre-release)
 
 ### Fixed
 - Doubles: the list, trash and counters reload by themselves when a check or "Process all" finishes (no manual refresh).
