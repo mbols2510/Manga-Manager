@@ -187,7 +187,8 @@ def choose_keep(files: list[dict], keep_file_id=None) -> tuple[dict, str]:
 
 # --------------------------------------------------------------------------- digest
 def _chapter_value(c: dict) -> float | None:
-    for key in ("sortOrder", "number"):
+    # `number` first: real Kavita bumps sortOrder of a multi-file chapter (chapter 1 with two files -> 1.1)
+    for key in ("number", "sortOrder"):
         try:
             return float(c.get(key))
         except (TypeError, ValueError):

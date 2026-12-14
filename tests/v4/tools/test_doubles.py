@@ -23,6 +23,11 @@ def series(sid, name, nums, lib=1):
 
 
 # ------------------------------------------------------------------ pure formatting
+def test_chapter_number_wins_over_kavitas_bumped_sort_order():
+    """Real Kavita reports sortOrder 1.1 for chapter 1 once it has two files."""
+    assert dc.compress_chapters([{"number": "1", "sortOrder": 1.1}, {"number": "2", "sortOrder": 2}]) == "ch 1–2"
+
+
 def test_compress_ranges():
     cs = lambda *n: [{"sortOrder": x} for x in n]
     assert dc.compress_chapters(cs(12, 13, 14, 20)) == "ch 12–14, 20"
