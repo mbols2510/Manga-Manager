@@ -14,7 +14,7 @@ Rules shared by both:
 * files are written to `<name>.part` in the destination and renamed into place, so Kavita never sees a half file;
 * the destination folder of a series Kavita already knows is reused; the same file name is overwritten, the old
   file kept in the trash (restorable);
-* converted HTML originals are kept in `<intake>/.converted/`; files that cannot be used go to `<intake>/.failed/`;
+* converted HTML originals are deleted once the epub is in place (the epub is the product); files that cannot be used go to `<intake>/.failed/`;
 * new series -> library scan, existing -> series scan; the update (media "novel") is recorded and a notification
   queued on the library's topic. Nothing is touched when no intake folder has anything ready (no API call).
 """
@@ -385,10 +385,8 @@ class IntakeEngine:
 
     @staticmethod
     def _archive_original(lib: LibraryRule, path: Path) -> None:
-        """A converted HTML file is kept (the epub is derived data); it leaves the intake folder."""
-        folder = lib.intake_path / ".converted"
-        folder.mkdir(exist_ok=True)
-        shutil.move(str(path), unique_in(folder, path.name))
+        """The epub has landed, so the converted HTML original is deleted (no .converted archive is kept)."""
+        path.unlink(missing_ok=True)
 
     @staticmethod
     def _quarantine(lib: LibraryRule, path: Path) -> None:

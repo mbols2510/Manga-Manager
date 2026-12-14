@@ -158,7 +158,7 @@ async def test_fanfic_html_converted_with_series_folder_and_metadata(ie):
     for p in (series_epub, solo_epub):
         assert p.exists() and ao3.validate_epub(p.read_bytes()) == []
     assert not list(ie.fan_lib.rglob("*.part"))
-    assert (ie.fan_in / ".converted" / "a.html").exists() and not folder.exists()
+    assert not (ie.fan_in / ".converted").exists() and not folder.exists()
     updates = {u.title: u for u in await ie.updates()}
     assert updates["Saga of Roads"].chapters == ["02 - The Long Road"] and updates["Saga of Roads"].source == "ao3"
     assert updates["Standalone"].moves == []           # a conversion cannot be undone by moving files back
