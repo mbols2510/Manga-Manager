@@ -46,6 +46,10 @@ class JobRunner:
         self.jobs[name] = Job(name, fn, interval, gate, record_idle)
         self._locks[name] = asyncio.Lock()
 
+    def lock_for(self, name: str) -> asyncio.Lock:
+        """The single-flight lock of a job: hold it to keep that job from starting (a scheduled run is skipped)."""
+        return self._locks[name]
+
     def is_running(self, name: str) -> bool:
         return self._locks[name].locked()
 
