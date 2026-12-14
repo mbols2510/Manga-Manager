@@ -1,0 +1,17 @@
+<section class="card" aria-labelledby="bk-h">
+  <h2 id="bk-h">Backup</h2>
+  <p class="hint" style="margin-top:-4px">Aliases, libraries and settings as one JSON file. Passwords, users, run history and the secrets (ntfy token, Discord webhook) are never included, so a backup is safe to keep around. Importing adds or updates; it never deletes.</p>
+  {% if is_admin %}
+  <div class="io-grid">
+    <div><h3 style="font:700 1rem var(--text);margin:0 0 8px">Export</h3>
+      <a class="btn" href="/settings/export" download>Download backup</a></div>
+    <form hx-post="/settings/import" hx-encoding="multipart/form-data" hx-target="#bk-out" hx-swap="innerHTML" autocomplete="off">
+      <h3 style="font:700 1rem var(--text);margin:0 0 8px">Import</h3>
+      <div class="field"><label for="bk-file" class="sr">Backup file</label><input id="bk-file" type="file" name="file" accept="application/json,.json" required></div>
+      <label class="check" style="margin-bottom:10px"><input type="checkbox" name="preview" checked> Preview only: show what would change</label>
+      <button class="btn" type="submit" hx-disabled-elt="this">Import</button>
+    </form>
+  </div>
+  <div id="bk-out" aria-live="polite"></div>
+  {% else %}<p class="hint">Only admins can export or import.</p>{% endif %}
+</section>

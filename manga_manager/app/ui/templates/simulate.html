@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block actions %}<a class="btn sm" href="/updates">Back to updates</a>{% endblock %}
+{% block content %}
+<p class="lead">What the next run would do with the downloads waiting in Suwayomi's folder and in the novel and fanfiction intake folders, and why. Nothing is moved, converted, scanned or sent.</p>
+<div class="row" style="margin-bottom:16px">
+  <button class="btn sig" type="button" hx-get="/updates/simulate/result" hx-target="#sim-out" hx-swap="innerHTML" hx-indicator="#sim-out" hx-disabled-elt="this">Simulate again</button>
+  {% if is_admin %}<button class="btn" type="button" hx-post="/updates/run" hx-swap="none" hx-disabled-elt="this">Run now</button>{% endif %}
+</div>
+<div id="sim-out" hx-get="/updates/simulate/result" hx-trigger="load" hx-swap="innerHTML" aria-live="polite"><p class="empty">Looking at the folders...</p></div>
+{% endblock %}

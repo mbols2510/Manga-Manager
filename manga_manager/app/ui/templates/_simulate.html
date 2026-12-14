@@ -1,0 +1,22 @@
+{% if error %}<p class="formerr" role="alert">The simulation could not finish: {{ error }}</p>{% endif %}
+<div class="sim-sum">
+  <span class="pill ok">{{ counts.move }} would be filed</span>
+  <span class="pill mid">{{ counts.wait }} waiting</span>
+  <span class="pill {{ 'bad' if counts.skip else '' }}">{{ counts.skip }} skipped</span>
+</div>
+{% if not items %}<p class="empty">Nothing is waiting. The next run would be idle and make no Suwayomi or Kavita call.</p>{% endif %}
+<ul class="sim-list">
+{% for i in items %}
+  <li class="sim {{ i.action }}">
+    <div class="head"><h3>{{ i.title or i.folder }}</h3>
+      <span class="pill {{ 'ok' if i.action == 'move' else 'mid' if i.action == 'wait' else 'bad' }}">{{ {"move": "Would be filed", "wait": "Waiting", "skip": "Skipped", "drop": "Redundant"}[i.action] }}</span>
+      {% if i.library %}<span class="pill">{{ i.library }}</span>{% endif %}
+      {% if i.new_series %}<span class="pill ok">new series</span>{% endif %}
+      {% if i.intake %}<span class="pill">intake</span>{% endif %}</div>
+    {% if i.reason %}<p class="why">{{ i.reason }}</p>{% endif %}
+    {% if i.destination %}<p class="files">to <code>{{ i.destination }}</code></p>{% endif %}
+    {% if i.files %}<p class="files">{{ i.files|length }} file(s){% if i.chapters %}, chapters {{ i.chapters|join(", ") }}{% endif %}{% if i.converted %}, {{ i.converted|length }} converted to EPUB{% endif %}{% if i.replaced %}, {{ i.replaced|length }} replacing existing{% endif %}{% if i.duplicates %}, {{ i.duplicates|length }} duplicate{% endif %}{% if i.plan and i.plan.replace %}, {{ i.plan.replace }} replaced by a preferred source{% endif %}</p>{% endif %}
+  </li>
+{% endfor %}
+</ul>
+{% if scans %}<p class="files" style="margin-top:14px">Kavita would be asked to scan: {{ scans|join(", ") }}.</p>{% endif %}

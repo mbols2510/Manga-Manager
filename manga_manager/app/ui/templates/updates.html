@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block actions %}
+<a class="btn sm" href="/updates/simulate">Simulate next run</a>
+{% endblock %}
+{% block content %}
+<p class="summary" id="summary">{% if stats.updates %}<strong>{{ "{:,}".format(stats.chapters) }}</strong> chapters and files filed across <strong>{{ "{:,}".format(stats.titles) }}</strong> titles, including <strong>{{ "{:,}".format(stats.new_series) }}</strong> new series.{% else %}Every manga, novel and story added to Kavita appears here.{% endif %}</p>
+{% if spot %}
+<section class="spot {{ spot.cat_class }}" id="spot" aria-label="Newest series">
+  <div class="cover"><span class="plate" aria-hidden="true"><span>{{ spot.title }}</span></span><img src="{{ spot.thumb }}" alt="" crossorigin="anonymous" onerror="this.remove()"></div>
+  <div class="tx"><span class="sticker">New series</span><h2>{{ spot.title }}</h2>
+    <p>{{ spot.groups[0].text if spot.groups }} just landed in {{ spot.category }}, at {{ spot.time }}.</p>
+    <div class="acts">{% if spot.url %}<a class="btn sig" href="{{ spot.url }}" target="_blank" rel="noopener">Open in Kavita</a>{% endif %}
+      {% if is_admin and spot.added_alias %}<a class="btn opt" href="/aliases?add={{ spot.title|urlencode }}">Add alias</a>{% endif %}</div></div>
+</section>
+{% endif %}
+{% include "_runbar.html" %}
+<form class="bar" id="uf" role="search" hx-get="/updates/list" hx-target="#ulist" hx-swap="innerHTML" hx-trigger="change, input delay:300ms from:#q, refresh" hx-push-url="false">
+  {% if has_novels %}
+  <span class="chip"><label><input type="radio" name="media" value=""{% if not f.media %} checked{% endif %}><span>Manga and novels</span></label></span>
+  <span class="chip"><label><input type="radio" name="media" value="manga"{% if f.media == "manga" %} checked{% endif %}><span>Manga</span></label></span>
+  <span class="chip"><label><input type="radio" name="media" value="novel"{% if f.media == "novel" %} checked{% endif %}><span>Novels</span></label></span>
+  <span class="vsep" aria-hidden="true"></span>
+  {% endif %}
+  <span class="chip"><label><input type="radio" name="library" value=""{% if not f.library %} checked{% endif %}><span>All libraries</span></label></span>
+  {% for l in libs %}<span class="chip"><label><input type="radio" name="library" value="{{ l.id }}"{% if f.library == l.id|string %} checked{% endif %}><span>{{ l.name }}</span></label></span>{% endfor %}
+  <span class="vsep" aria-hidden="true"></span>
+  <span class="chip"><label><input type="radio" name="kind" value=""{% if not f.kind %} checked{% endif %}><span>Everything</span></label></span>
+  <span class="chip"><label><input type="radio" name="kind" value="new"{% if f.kind == "new" %} checked{% endif %}><span>New series</span></label></span>
+  <span class="chip"><label><input type="radio" name="kind" value="updated"{% if f.kind == "updated" %} checked{% endif %}><span>New chapters</span></label></span>
+  <input class="bsearch" id="q" name="q" type="search" value="{{ f.q }}" placeholder="Search titles" aria-label="Search titles" autocomplete="off">
+  <label class="reveal"><input type="checkbox" id="reveal"> Show all covers</label>
+  <div class="vt"><button type="button" id="dense0" aria-label="Comfortable covers" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button>
+    <button type="button" id="dense1" aria-label="Compact covers" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button></div>
+</form>
+<div class="legend" aria-hidden="true">
+  <span class="g new"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>new chapter</span>
+  <span class="g replaced"><span class="ic"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></span>replaced an existing file</span>
+  <span class="g duplicate"><span class="ic"><svg viewBox="0 0 24 24"><path d="M9 9h11v11H9z"/><path d="M5 15V4h11"/></svg></span>duplicate, added next to an existing file</span></div>
+<main id="ulist" aria-live="polite">
+  {% set first_day = "" %}{% set offset = 0 %}{% set filtered = (f.library or f.media or f.kind or f.q) %}
+  {% include "_updates_list.html" %}
+</main>
+{% endblock %}

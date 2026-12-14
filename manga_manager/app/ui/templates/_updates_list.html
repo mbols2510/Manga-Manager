@@ -1,0 +1,50 @@
+{% macro icon(kind) -%}
+{%- if kind == "new" %}<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+{%- elif kind == "replaced" %}<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
+{%- else %}<svg viewBox="0 0 24 24"><path d="M9 9h11v11H9z"/><path d="M5 15V4h11"/></svg>{% endif -%}
+{%- endmacro %}
+{% macro card(c) %}
+<article class="ucard {{ c.cat_class }}{{ ' undone' if c.status == 'undone' }}" id="u-{{ c.id }}">
+  {% set tag = "a" if c.url and not c.blur else "div" %}
+  <{{ tag }} class="cover{{ ' blurred' if c.blur }}"{% if tag == "a" %} href="{{ c.url }}" target="_blank" rel="noopener"{% endif %} aria-label="{{ c.title }}">
+    <span class="plate" aria-hidden="true"><span>{{ c.title }}</span></span>
+    {% if c.thumb %}<img src="{{ c.thumb }}" alt="" loading="lazy" decoding="async" onerror="this.remove()">{% endif %}
+    {% if c.is_new %}<span class="sticker">New series</span>{% endif %}
+    {% if c.mature %}<span class="age" title="{{ c.category }}: 18+">18+</span>{% endif %}
+    {% if c.blur %}<button class="veil" type="button">Tap to show cover</button>{% endif %}
+  </{{ tag }}>
+  <h3>{% if c.url %}<a href="{{ c.url }}" target="_blank" rel="noopener">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}</h3>
+  <div class="meta"><i aria-hidden="true"></i><span class="cat">{% if c.mature %}<span class="mature">18+</span> {% endif %}{{ c.category }}</span><span>{{ c.time }}</span></div>
+  <ul class="chapters" aria-label="Chapters">
+    {% for g in c.groups %}<li class="g {{ g.kind }}" title="{{ g.hint }}"><span class="ic" aria-hidden="true">{{ icon(g.kind) }}</span><span class="l">{{ g.label }}</span><b>{{ g.text }}</b></li>{% endfor %}
+  </ul>
+  {% if c.status == "undone" %}<p class="tagline">Undone: the files were put back.</p>{% endif %}
+  {% if is_admin and c.undoable %}
+  <div class="acts">
+    <button class="btn sm" type="button" hx-post="/updates/{{ c.id }}/undo" hx-confirm="Put the files of “{{ c.title }}” back where they came from?" hx-disabled-elt="this" title="Move the files back and restore anything they replaced">Undo</button>
+    <button class="btn sm" type="button" hx-post="/updates/{{ c.id }}/rerun" hx-confirm="Undo this move and run the pipeline again for it?" hx-disabled-elt="this" title="Undo, then run again so the chapters are picked up afresh">Re-run</button>
+    {% if c.added_alias %}<a class="btn sm ghost" href="/aliases?add={{ c.title|urlencode }}">Add alias</a>{% endif %}
+  </div>
+  {% elif is_admin and c.added_alias and c.status == "active" %}
+  <div class="acts"><a class="btn sm ghost" href="/aliases?add={{ c.title|urlencode }}">Add alias</a></div>
+  {% endif %}
+</article>
+{% endmacro %}
+{% set ns = namespace(day="", open=false) %}
+{% for c in cards %}
+  {% if c.day != ns.day %}
+    {% if ns.open %}</div></section>{% endif %}
+    {% if loop.first and first_day and c.day == first_day %}<section class="day cont"><div class="ugrid">
+    {% else %}<section class="day"><div class="dh"><h2>{{ c.day_big }}</h2><span>{{ c.day_small }}</span></div><div class="ugrid">{% endif %}
+    {% set ns.day = c.day %}{% set ns.open = true %}
+  {% endif %}
+  {{ card(c) }}
+{% endfor %}
+{% if ns.open %}</div></section>{% endif %}
+{% if not cards and not offset %}
+<div class="empty">
+  {% if filtered %}<h2>No matches</h2><p>No updates match these filters. Clear the search or pick “All libraries” and “Everything”.</p>
+  {% else %}<h2>Nothing moved yet</h2><p>Manga show up here after a run moves new chapters from Suwayomi into Kavita. Novels and fanfiction show up once the intake folders are filed.</p>{% endif %}
+</div>
+{% endif %}
+{% if more %}<button class="btn more" type="button" hx-get="{{ more }}" hx-target="this" hx-swap="outerHTML" hx-trigger="click, intersect once">Show older updates</button>{% endif %}
