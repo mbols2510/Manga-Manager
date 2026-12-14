@@ -170,3 +170,29 @@ All links in the page are relative, so it also works behind a reverse proxy on a
 
 Deleting `data/` is safe: you lose the dashboard history, the aliases added on the dashboard and the
 accounts made on the sign-up page, and everyone has to log in again.
+
+## Cover links in notifications
+
+ntfy (phone app) and Discord load covers without a login session, so notifications carry **signed** links:
+`<notify.dashboard_url>/thumb/<suwayomi id>.png?s=<sig>` and `/kcover/<kavita series id>.png?s=<sig>` (novels and
+fanfiction use the Kavita series cover). `sig` is the first 32 hex characters of HMAC-SHA256 over `cover:<kind>:<id>` with
+the installation's stored secret (the one that signs login cookies, kept in the settings table, so links survive restarts).
+The signature does not expire (ntfy keeps attachment URLs), is bound to one kind and id, and a request with a missing or
+wrong signature and no login gets a plain 404, so ids cannot be enumerated. Set **Settings > Notifications > Dashboard link
+in messages** to the public https address (the one your reverse proxy serves); without it, notifications have no cover.
+
+## Doubles refusals
+
+"Process all" refuses a chapter with an exact reason (shown per chapter, and logged as `Doubles: <series> · <chapter> not
+processed [code]: ...`). Page-share refusals follow **Settings > Preferred sources > Minimum page share** (`src.min_page_pct`):
+the file to keep needs at least that percent of the bytes and pages of the biggest other copy; **0 turns these two refusals
+off**; an official file is exempt. These (`much_smaller`, `fewer_pages`) can be overridden by an admin with the per-chapter
+"Process anyway" box in the preview (the preview then asks for a confirmation). Never overridable: `empty_keep`, `outside_root`
+(a path outside the library folder), `missing_file`, `shared_path`, `repeated`, `single_file`. A file deleted by hand is dropped
+from the list on the next check (the disk wins over what Kavita still lists) and Kavita is asked to rescan; each series has a
+**Recheck** button that does this for one series.
+
+## Timing
+
+Every response carries a `Server-Timing: app;dur=<ms>` header; `/tools/*` requests are logged at INFO and anything slower
+than `MM_SLOW_REQUEST_MS` (default 800) at WARNING (`manga_manager.requests`). `LOG_LEVEL` (default INFO) sets the app log level.

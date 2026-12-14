@@ -52,7 +52,7 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
     ("Preferred sources", [
         ("src.enabled", "Prefer official and uncensored sources", "They replace the same chapter from a lower-ranked source."),
         ("src.auto_detect", "Read the source type from the title", "Detects (Official) and (Uncensored)."),
-        ("src.min_page_pct", "Minimum page share (%)", "Keep both files when the preferred one has fewer pages than this."),
+        ("src.min_page_pct", "Minimum page share (%)", "Keep both files when the preferred one has fewer pages than this percentage of the old one. Doubles uses the same value for its size and page checks when it picks the file to keep (0 turns those refusals off)."),
     ]),
     ("Covers", [
         ("covers.enabled", "Update covers", ""),
@@ -74,7 +74,7 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("notify.novels_ntfy_url", "Novels: ntfy server", "Only when novels go to another server."),
         ("notify.novels_ntfy_token", "Novels: ntfy access token", "Only for that other server."),
         ("notify.novels_discord_webhook", "Novels: Discord webhook", "Empty uses the manga webhook. Falls back to NOVELS_DISCORD_WEBHOOK_URL."),
-        ("notify.dashboard_url", "Dashboard link in messages", "The address notifications link back to."),
+        ("notify.dashboard_url", "Dashboard link in messages", "The public address of this dashboard (https://...). Notifications link back to it and load covers from it: ntfy and Discord fetch signed cover links (/thumb, /kcover) from this address, so it must be reachable from the internet, not just your LAN."),
         ("notify.digest", "Send a digest instead of one message per update", ""),
         ("notify.quiet_hours", "Quiet hours", "For example 22:00-07:00. Messages wait until the window ends."),
         ("notify.delay_seconds", "Delay between messages (seconds)", ""),

@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Notifications: covers in Discord embeds and in the ntfy phone app. Notifications now carry signed cover links
+  (`/thumb/<id>.png?s=...`, `/kcover/<id>.png?s=...`, built from Settings > Notifications > Dashboard link in messages) that
+  load without a login; unsigned requests without a session get a plain 404. Novel and fanfiction covers (Kavita) too.
+- Doubles: the page-share refusals ("much smaller", "fewer pages") now follow Settings > Preferred sources > Minimum page share
+  (0 = off) instead of a hard-coded rule; every refused chapter shows its exact reason, and an admin can tick "Process anyway"
+  for the page-share ones (never for empty, missing, shared or out-of-folder files). Refusals are logged.
+- Doubles: a copy you deleted by hand disappears on the next check even before Kavita rescans (the disk wins; Kavita is asked to
+  rescan), and each series has a Recheck button.
+- Edit/dialog buttons (Libraries, CBZ editor, Collections, Workflow, Doubles) stopped working after the first use: the swap
+  style was inherited from the list and replaced the dialog's own container. Fixed in the markup and guarded in app.js. Aliases:
+  every Edit starts from a clean form.
+- Tools pages render without waiting for Kavita (stale-while-revalidate, 1.5 s cap), the Doubles trash and cover images load
+  lazily, Kavita cover requests are limited to 4 at a time, request timings are logged (`Server-Timing`, `MM_SLOW_REQUEST_MS`).
+- EPUB covers for AO3 conversions are the old red AO3 / Calibre card again (white logo, title and author band). The image now
+  installs `fonts-noto-cjk` so CJK titles render.
+
 ## 4.0.0-rc3 (pre-release)
 
 ### Fixed
