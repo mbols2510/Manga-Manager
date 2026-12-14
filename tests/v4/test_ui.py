@@ -410,7 +410,7 @@ async def test_settings_save_secret_write_only(ui, client):
     assert "SECRET123" not in r.text
     values = (await client.get("/api/settings")).json()
     assert values["run.interval_minutes"] == 30 and values["run.enabled"] is False
-    assert values["notify.discord_webhook"].endswith("SECRET123")
+    assert values["notify.discord_webhook"] == "***" and "SECRET123" not in str(values)
     assert values["pipeline.extensions"] == [".cbz", ".epub"]
     assert "SECRET123" not in (await ui.get("/settings")).text
     await ui.post("/settings", headers=H(ui), data={"present:notify.discord_webhook": "1", "notify.discord_webhook": ""})

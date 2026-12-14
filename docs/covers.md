@@ -20,30 +20,39 @@ No, not as of Kavita 0.9.1.6 (checked September 2026):
 
 Kavita 0.9.1 added a two-step upload that avoids sending the image as base64:
 
-1. `POST /api/Upload/upload-by-file` with the PNG as a normal multipart file. Kavita stores it in its
+1. `POST /api/Upload/upload-by-file` with the image as a normal multipart file. Kavita stores it in its
    temp folder and returns a file name.
 2. `POST /api/Upload/series` with `{"id": <series>, "fileName": "<that name>", "lockCover": true}`.
 
-Kavita's own code calls this the preferred path and base64 the legacy fallback. The service uses it
-automatically and falls back to base64 once (and remembers) if Kavita answers 404/405.
+Kavita's own code calls this the preferred path and base64 the legacy fallback. Manga Manager uses it automatically and falls
+back to base64 once (and remembers) if Kavita answers 404/405.
 
-Which series get a cover: every series in a configured library whose cover is **not locked** and that
-matches a Suwayomi manga. After upload the cover is locked, so it's done once. Covers you uploaded
-yourself in Kavita are locked too and are never touched.
+The Suwayomi cover is Suwayomi's own file from its `thumbnails/<manga id>.*` folder, uploaded as it is (nothing is converted or
+cached). The folder is *Settings > Paths and cache > Suwayomi thumbnails folder* (empty means `/suwayomi/downloads/thumbnails`);
+only when a file is missing is the image asked from Suwayomi's API.
 
-To refresh a cover later, unlock it in Kavita (*Edit series > Cover > reset*) and the next run sets it
-again from Suwayomi.
+Which series get a cover: every series in an enabled `manga` library (Libraries page) whose cover is **not locked** and that
+matches a Suwayomi manga. After the upload the cover is locked, so it is done once. Covers you uploaded yourself in Kavita are
+locked too and are never touched. The work is done by the `pipeline-followup` job after a run that moved something and then every
+`pipeline.housekeeping_minutes` (360). Novels and fanfiction use the EPUB's own cover, shown through Kavita.
 
-## Options
+To refresh a cover later, unlock it in Kavita (*Edit series > Cover > reset*) and the next pass sets it again from Suwayomi.
 
-```yaml
-covers:
-  enabled: true            # turn the whole cover step off with false
-  lock: true               # false = leave covers unlocked; uploads are then tracked in
-                           # data/history.db and repeated only when the Suwayomi image changes
-  write_cover_file: false  # also write cover.png into each series folder
-  file_name: cover.png
-```
+## Settings
 
-`write_cover_file` is there if you want the file for another reader (Komga, for example, does use it)
-or for a future Kavita release that adds the feature. It never overwrites an existing `cover.*` file.
+Settings > **Covers** (stored in the database, applied on the next pass):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `covers.enabled` | on | turn the whole cover step off |
+| `covers.lock` | on | off = leave covers unlocked; uploads are then tracked in the `cover_uploads` table and repeated only when the Suwayomi image changes |
+| `covers.write_file` | off | also write a cover file into each series folder (for other readers; Kavita does not use it). It never overwrites an existing `cover.*` file |
+| `covers.file_name` | `cover.png` | name of that file |
+
+## Covers in notifications and on the dashboard
+
+ntfy and Discord fetch covers without a login, so notifications carry signed links to the dashboard
+(`/thumb/<Suwayomi id>.png?s=...`, `/kcover/<Kavita series id>.png?s=...`); they need *Settings > Notifications > Dashboard link in
+messages* to be set to a public https address. See [how-it-works.md](how-it-works.md#cover-links-in-notifications). Covers of
+the 18+ libraries (`ui.mature_categories`) get a decorative frame and the blur libraries (`ui.blur_categories`) are veiled on the
+Updates page.

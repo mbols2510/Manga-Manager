@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs manga_manager as PUID:PGID (set in docker-compose.yml) so files it writes on
+# Runs manga_manager as PUID:PGID (set in compose.yaml) so files it writes on
 # the NAS are owned by your own user instead of root.
 set -e
 

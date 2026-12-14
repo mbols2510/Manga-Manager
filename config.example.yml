@@ -1,12 +1,16 @@
-# Manga Manager 4 reads this file only for the one-time import of a 3.x installation
-# (python -m manga_manager import-v3, or Settings > Migrate from 3.x). Everything else is configured in the
-# web UI (Libraries, Settings) and stored in PostgreSQL; connections come from the environment:
+# Manga Manager 4 does NOT use this file. It is a template for the one-time import of a 3.x installation
+# (python -m manga_manager import-v3, or Settings > Migrate from 3.x; Libraries > "Import from config.yml" reads only the
+# `libraries:` section). Everything is configured in the web UI (Libraries, Settings) and stored in PostgreSQL; the
+# connections come from the environment (.env):
 #   DATABASE_URL, KAVITA_URL, KAVITA_API_KEY, SUWAYOMI_URL, SUWAYOMI_USERNAME, SUWAYOMI_PASSWORD,
 #   ADMIN_USERNAME / ADMIN_PASSWORD (first admin)
+# A fresh 4.x install does not need a config.yml at all.
 #
-# A fresh 4.x install does not need this file. For a migration, put your old 3.x config.yml here
-# (or mount it at /config/config.yml); the importer understands the same sections as before:
-#   libraries, novels.libraries, aliases, schedule, paths, suwayomi, kavita, covers, ntfy, discord, web.auth.users
+# For a migration, put your old 3.x config.yml here (/config/config.yml, or point MANGA_MANAGER_CONFIG at it); the importer
+# understands the same sections as 3.x: libraries (a category becomes the rule "<category>*"), novels (libraries, ntfy_*,
+# discord_webhook_url), aliases, schedule, paths, suwayomi, kavita, covers, ntfy, discord, frame, web (public_url, keep_days,
+# blur_categories, mature_categories, auth.users). ${VAR} references are expanded from the environment. Settings already
+# saved in 4.x are never overwritten and the file is never modified.
 
 libraries: []
 #  - category: Regular

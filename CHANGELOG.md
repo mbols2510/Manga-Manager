@@ -1,110 +1,120 @@
 # Changelog
 
-## 4.0.0-rc5 (pre-release)
+## 4.0.0 - 2026-12-14
 
-### Faster
-- Moving an alias manga across two mounts (for example `/suwayomi/downloads` and `/manga` bind-mounted separately from one NFS
-  share) now copies and sets the Kavita series name in ONE streaming pass: pages are copied as raw compressed bytes, only
-  `ComicInfo.xml` is rewritten, and the result gets a cheap check (central directory, entry sizes, the rewritten entry's CRC)
-  instead of a rebuild plus a full `testzip`. 85 synthetic 15 MB chapters: 50 s -> 7 s on a local disk (`dev/bench_move.py`).
-- Chapters of a manga are moved by `pipeline.move_workers` threads at once (default 4, Settings > Moving chapters).
-- The run result and log carry timings (copy MB/s, align seconds, wall time, Kavita scan wait), and the app warns when the
-  downloads and a library are on different mounts; mount the parent share once (README, docs/how-it-works.md).
-- `/aliases/suggestions` ranked every pending alias against every Kavita series on the event loop (4+ s, stalling every other
-  request). It runs in a thread over a cached index with candidate pre-selection (100 aliases x 5000 series: ~19 s -> 0.3 s
-  cold, instant when nothing changed). A watchdog logs `Event loop was blocked for N s`.
-- CI / publish: the arm64 image no longer builds under QEMU (dependencies and fonts are prepared natively), a release of an
-  already-tested commit skips the test run, tests run in parallel (`pytest -n auto`, a database per worker), the amd64 image is
-  smoke-tested once.
+A rewrite of Manga Manager on FastAPI with async clients, SQLAlchemy/Alembic and server-rendered htmx pages. Data from
+3.6.3 can be imported (README, "Migrating from 3.6.3").
 
-## 4.0.0-rc4 (pre-release)
-
-### Fixed
-- Notifications: covers in Discord embeds and in the ntfy phone app. Notifications now carry signed cover links
-  (`/thumb/<id>.png?s=...`, `/kcover/<id>.png?s=...`, built from Settings > Notifications > Dashboard link in messages) that
-  load without a login; unsigned requests without a session get a plain 404. Novel and fanfiction covers (Kavita) too.
-- Doubles: the page-share refusals ("much smaller", "fewer pages") now follow Settings > Preferred sources > Minimum page share
-  (0 = off) instead of a hard-coded rule; every refused chapter shows its exact reason, and an admin can tick "Process anyway"
-  for the page-share ones (never for empty, missing, shared or out-of-folder files). Refusals are logged.
-- Doubles: a copy you deleted by hand disappears on the next check even before Kavita rescans (the disk wins; Kavita is asked to
-  rescan), and each series has a Recheck button.
-- Edit/dialog buttons (Libraries, CBZ editor, Collections, Workflow, Doubles) stopped working after the first use: the swap
-  style was inherited from the list and replaced the dialog's own container. Fixed in the markup and guarded in app.js. Aliases:
-  every Edit starts from a clean form.
-- Tools pages render without waiting for Kavita (stale-while-revalidate, 1.5 s cap), the Doubles trash and cover images load
-  lazily, Kavita cover requests are limited to 4 at a time, request timings are logged (`Server-Timing`, `MM_SLOW_REQUEST_MS`).
-- EPUB covers for AO3 conversions are the old red AO3 / Calibre card again (white logo, title and author band). The image now
-  installs `fonts-noto-cjk` so CJK titles render.
-
-## 4.0.0-rc3 (pre-release)
-
-### Fixed
-- Tools: the CBZ editor, Collections and Combine tabs are always in the tab bar (it used to probe the route table and they
-  could vanish).
-- Doubles: "Process all" also works for one series (button in the opened series); when it finishes the dialog closes by itself,
-  a toast reports the result and the list reloads.
-- Notifications: `NTFY_TOKEN`, `DISCORD_WEBHOOK_URL`, `NTFY_URL`, `NTFY_ENABLED`, `DISCORD_ENABLED`, the Discord emoji and the
-  `NOVELS_*` variables are used when the Settings page holds no value (`compose.yaml` now passes `.env` to the container, the
-  reason ntfy answered 403 after importing from 3.x). `import-v3` copies them too, fill-only-if-empty. New novels topic /
-  server / webhook and emoji settings.
-- Settings > Notifications: shows whether a token / webhook is set (and where it comes from), "Send a test message" / "Send a
-  test card" post a real message and explain HTTP errors (403 names the missing token), and "Retry failed" requeues
-  notifications that gave up after 8 attempts.
-- Saved settings apply without a restart: audited every pipeline setting (the config is rebuilt per run); the series cache
-  lifetime and the frame folders were the exceptions and now follow a save.
-- Mature / blur categories match by glob or name prefix (`adult*`; a plain `Adult` also covers `ADULT_COMPLETE`); default is
-  `adult*, hentai*`. `import-v3` merges 3.x `web.mature_categories` and `frame.categories`.
-- Aliases: Set Kavita source / Add alias suggest similar Kavita series (decorations like (Official), (Uncensored), [Digital] are
-  ignored, ranked by similarity, best match prefilled, library shown). A scheduled `alias-sync` job (every 10 minutes, and right
-  after saving the category settings) fills Missing Kavita source / No official yet; the page shows what is tracked and warns
-  when no Suwayomi category has the configured name. Category lists accept globs.
-
-## 4.0.0-rc2 (pre-release)
-
-### Fixed
-- Doubles: the list, trash and counters reload by themselves when a check or "Process all" finishes (no manual refresh).
-  Missing, Collections and Combine were checked: they already refresh.
-- Login page was unstyled behind the reverse proxy (an old 3.x service worker answered `/static/app.css` from its cache).
-  The login page now carries its own styles, asset URLs are fingerprinted (`?v=`), the service worker installs even when one
-  file fails, and static files have proper cache headers. If a browser still shows the old look once, reload twice.
-- uvicorn trusts `X-Forwarded-*` from the proxy (`FORWARDED_ALLOW_IPS`, default any address; narrow it to your proxy).
-- Updates: links to Kavita use the public address (`kavita.public_url` setting, then `KAVITA_PUBLIC_URL`, then the internal URL).
-  `import-v3` fills it from config.yml / `KAVITA_PUBLIC_URL` and can be re-run; it never overwrites an address saved in 4.x.
-- Decorative cover frames of 3.x are back for the 18+ libraries (`config/frames/<library>/`, `MM_FRAMES_DIR`), random per cover.
+Pre-releases folded into this entry: 4.0.0-rc1, rc2, rc3, rc4 and rc5. Nothing else changed between rc5 and 4.0.0
+except the version number, the documentation and the help texts on the Settings page.
 
 ### Added
-- Libraries: Ignore / Stop ignoring for unmapped Kavita libraries and Suwayomi categories (migration 0006); the Suwayomi
-  "Default" category starts out ignored.
-- Settings: live status cards (Kavita, Suwayomi, ntfy, Discord, database, folders) with version, answer time and error detail,
-  checked on load and every minute.
 
-## 4.0.0-rc1 (pre-release)
-
-A rewrite; 3.6.3 data can be imported (see README, "Migrating from 3.6.3").
-
-### Added
-- FastAPI + async Kavita/Suwayomi clients with a shared short-TTL series cache; SQLAlchemy models and Alembic migrations
-  (own schema `mm4`, so a 3.x database can be shared).
-- Libraries table edited in the UI, with discovery and an approve wizard for unmapped Kavita libraries and Suwayomi categories;
-  library types manga, novel, fanfic; per-library notify topic.
-- Roles admin/viewer, session login with CSRF, bootstrap admin from `ADMIN_USERNAME`/`ADMIN_PASSWORD`.
-- Pipeline: idle fast-path, atomic moves, restorable trash, undo last move, simulate next run, persisted read-progress carries,
-  deferred scan/cover follow-up, notification outbox with retry, digest mode and quiet hours.
-- Tools: Doubles (auto-resolve), Collections (more fields, regex, remove stale), CBZ editor, Combine CBZ, Missing, Workflow, audit log.
-- Novel and fanfiction intake (AO3 HTML to EPUB).
-- Backup/restore of aliases, libraries and settings.
-- `import-v3` (CLI and Settings button): aliases, history, runs, users, settings, libraries, tool state; dry run, idempotent,
-  never writes to the 3.x tables.
-- CI: Postgres service tests with `requirements-dev.txt`, image smoke test.
+**Application**
+- FastAPI app with async Kavita and Suwayomi clients that share one short-lived series cache; SQLAlchemy models and Alembic
+  migrations in their own PostgreSQL schema (`mm4`, so a 3.x database can be shared); in-process job runner with a
+  per-job lock and a `runs` table.
+- Roles `admin` and `viewer`; session login with signed cookies, CSRF tokens and a login throttle; bootstrap admin from
+  `ADMIN_USERNAME` / `ADMIN_PASSWORD` while there are no users; JSON API with HTTP Basic (`/api/...`, `/health`).
+- **Libraries** table edited in the browser: rules are exact category names or globs, library types `manga`, `novel`, `fanfic`,
+  a folder check (exists, writable, same mount as the downloads), a notification topic per library, switch off / delete.
+  Discovery lists unmapped Kavita libraries and Suwayomi categories (with a nav badge) and an approve wizard pairs them;
+  **Ignore** / **Stop ignoring** (the Suwayomi category `Default` starts out ignored); import of the `libraries:` section of a 3.x `config.yml`.
+- **Settings** page: live status cards for Kavita, Suwayomi, ntfy, Discord, the database and the folders (version, answer
+  time, error detail, re-checked every minute); every setting typed and validated; secrets write-only with an indication of
+  where they come from; real **test message** / **test card** with readable HTTP errors (a 403 from ntfy names the missing
+  token); notification queue status and **Retry failed**; environment fallbacks for notification variables.
+- **Pipeline**: cheap `scandir` fast path (an idle run makes no API call), atomic moves (temp name, then replace), a
+  restorable trash, **Undo** and **Re-run** per update, **Simulate next run**, read-progress carries persisted in the
+  database, a deferred follow-up job (link new series, restore read progress, covers, alias/cover housekeeping), a
+  per-job connection guard, parallel chapter moves (`pipeline.move_workers`), run timings in the log and the run result, a
+  warning when downloads and a library are on different mounts.
+- **Notifications**: an outbox table with retry and backoff (8 attempts, 1 to 60 minutes), digest mode, quiet hours, signed
+  login-free cover links (`/thumb/<id>.png?s=...`, `/kcover/<id>.png?s=...`) for ntfy and Discord, separate novels
+  destination, Discord emoji settings.
+- **Updates**, **Aliases** (similar-series suggestions, scheduled `alias-sync` job, glob category lists, *No official yet*,
+  *Missing Kavita source*, hide/unhide, reprocess), **Tools**: **Doubles** (auto-resolve at move time, exact refusal
+  reasons, *Process anyway*, per-series Recheck, trash with retention, weekly digest), **Missing**, **CBZ editor**,
+  **Collections** (author, status, age rating, library and name fields, regex, remove when stale, dry run, run history),
+  **Combine CBZ** (parts such as x.1 / x.2 merged into one verified file), **Workflow** (graph of the real pipeline,
+  editable settings, extra steps: skip category, webhook, notification, command; audit log).
+- **Novels and fanfiction** intake: an intake folder per library; AO3 "Download > HTML" files saved by the AO3-track-reader
+  userscript are converted to EPUB 3 with the metadata read from the HTML and a generated cover (the red AO3 / Calibre card,
+  CJK-capable); the HTML original is deleted after conversion, unusable files go to `<intake>/.failed/`.
+- **Backup/restore** of aliases, hidden titles, libraries and settings as JSON (secrets, users and history excluded), also
+  `GET /api/backup/export` and `POST /api/backup/import?dry_run=true`.
+- **`import-v3`** (CLI and Settings button): aliases, update history, runs, chapter sources, cover uploads, users, settings,
+  libraries, novel libraries, Collections rules, Workflow steps and overrides, Missing ignore list; dry run, idempotent, never
+  writes to the 3.x tables; notification variables, emoji, novels, mature/blur and official categories copied fill-only-if-empty.
+- Decorative cover frames for the 18+ libraries (`/config/frames/<group>/`, `MM_FRAMES_DIR`), blur and 18+ badge by library name or glob.
+- Installable web app (PWA) with a service worker that caches only public static files.
+- Observability: `Server-Timing` header on every response, request timings in the log (`MM_SLOW_REQUEST_MS`), `LOG_LEVEL`,
+  an event-loop watchdog, `FORWARDED_ALLOW_IPS` for proxy headers.
+- Development: `dev/compose.test.yml` (Postgres, test runner, optional full stack with Kavita, Suwayomi, ntfy), `dev/setup_stack.py`,
+  `dev/make_samples.py`, `dev/bench_move.py`, `dev/ui_preview.py`; tests run in parallel with pytest-xdist (a database per worker).
 
 ### Changed
-- `python -m manga_manager` starts 4.x (`serve-v4`); the 3.x code stays available as `serve-legacy`. Docker `CMD` is `serve-v4`.
-- `config.yml` is bootstrap/import only; connections come from the environment, everything else from the database.
-- `compose.yaml` and `.env.example` rewritten for 4.x.
 
-### Not carried over
-- Scan caches (Doubles, Missing), the Doubles trash index, collection run history and the activity feed are not imported.
-- The 3.x Flask UI and the single `X-Action-Token`.
+- `python -m manga_manager` starts 4.x (`serve-v4`, also `serve`); the Docker `CMD` is `serve-v4`. The 3.x Flask code stays in
+  the image only as `serve-legacy` (rollback), with `run-once`, `check`, `hash-password` and `import-legacy`.
+- `config.yml` is no longer used: connections come from the environment, everything else from the database. It is only read by
+  the 3.x import. `compose.yaml` and `.env.example` were rewritten for 4.x; `compose.yaml` passes `.env` to the container
+  (`env_file`), which is why ntfy answered 403 after importing from 3.x when `NTFY_TOKEN` lived only in `.env`.
+- Default run interval is 15 minutes; Kavita scans are one at a time and only while Kavita is idle (as in 3.x); category
+  rules are case-insensitive globs (an exact name beats a glob) instead of prefixes; the Suwayomi downloads folder setting is
+  the folder that holds the source folders (`.../downloads/mangas`, default `/suwayomi/downloads/mangas`).
+- Moving an alias manga across two mounts copies and sets the Kavita series name in **one streaming pass** (pages copied as raw
+  compressed bytes, only `ComicInfo.xml` rewritten, cheap verification): 85 synthetic 15 MB chapters 50 s -> 7 s on a local disk.
+- `/aliases/suggestions` runs in a thread over a cached index with candidate pre-selection (100 aliases x 5000 series: about
+  19 s -> 0.3 s cold); pages render without waiting for Kavita (stale-while-revalidate, 1.5 s cap); Kavita cover requests are
+  limited to 4 at a time.
+- Doubles page-share refusals follow *Settings > Preferred sources > Minimum page share* (0 = off) instead of a fixed rule.
+- Mature and blur categories match by glob or name prefix (`adult*` also covers `ADULT_COMPLETE`); defaults `adult*, hentai*`
+  and `hentai*`. Category lists accept globs.
+- Saved settings apply without a restart (the config is rebuilt per run; the cache lifetime and the frame folders follow a save).
+- Links to Kavita use the public address (`kavita.public_url`, then `KAVITA_PUBLIC_URL`, then the internal URL).
+- Image: dependencies and fonts are prepared natively so the arm64 build runs no QEMU steps; `fonts-noto-cjk` and
+  `fonts-dejavu-core` are installed; CI skips the test run for an already-tested release commit.
 
-### Verification
-See the release notes for the test counts; the import was tested with synthetic 3.x data only, not against a production database.
+### Security
+- `GET`/`PUT /api/settings` no longer return notification secrets (saved ones read back as `***`).
+
+### Fixed
+
+- Notification covers in Discord embeds and in the ntfy phone app (signed links built from *Dashboard link in messages*);
+  novel and fanfiction covers; a request without session or valid signature gets a plain 404.
+- Edit/dialog buttons (Libraries, CBZ editor, Collections, Workflow, Doubles) stopped working after the first use; the Aliases
+  Edit form always starts clean.
+- Doubles: a copy deleted by hand disappears on the next check (the disk wins; Kavita is asked to rescan); lists, trash and
+  counters reload by themselves after a check or *Process all*; *Process all* also works for one series.
+- The Tools tabs (CBZ editor, Collections, Combine) are always in the tab bar.
+- The login page was unstyled behind a reverse proxy (an old 3.x service worker answered `/static/app.css` from its cache):
+  the page carries its own styles, asset URLs are fingerprinted, the service worker installs even when one file fails.
+- uvicorn trusts `X-Forwarded-*` from the proxy (`FORWARDED_ALLOW_IPS`).
+- `NTFY_TOKEN`, `DISCORD_WEBHOOK_URL`, `NTFY_URL`, `NTFY_ENABLED`, `DISCORD_ENABLED`, the Discord emoji and the `NOVELS_*`
+  variables are used when Settings holds no value.
+- The generated EPUB cover of AO3 conversions is the red AO3 / Calibre card again (title and author band, CJK fonts installed).
+- The Settings help texts now describe what each setting does and the real defaults.
+
+### Removed
+
+- The Flask UI, the single `X-Action-Token`, the SQLite `history.db` and `config.yml` as the place where libraries and
+  options are configured (the 3.x code remains only for rollback and the importer).
+- Dashboard sign-up page and invite code; accounts now come from the bootstrap admin or the 3.x import (there is no user
+  management page yet).
+- The `.converted` archive of AO3 HTML originals: the originals are deleted once the EPUB is in place.
+- The 3.x scan caches (Doubles, Missing), the Doubles trash index, collection run history and the activity feed are not
+  carried over by the importer.
+
+### Migration notes
+
+- Back up the database first (`pg_dump`). 4.x uses the schema `mm4` (`MM_DB_SCHEMA`) and never modifies the 3.x tables in
+  `public`; rollback is stopping 4.x and starting the 3.6.3 image (`DROP SCHEMA mm4 CASCADE;` removes the 4.x data).
+- Start 4.x with the same `DATABASE_URL`, the `/config` mount holding `config.yml` and the same `/manga`,
+  `/suwayomi/downloads`, `/data` mounts, then run **Settings > Migrate from 3.x** (preview first) or
+  `python -m manga_manager import-v3 [--dry-run]`.
+- Put `KAVITA_URL`, `KAVITA_API_KEY`, `SUWAYOMI_*` (and `NTFY_TOKEN`, `DISCORD_WEBHOOK_URL` if you used them) in `.env`; the report
+  lists them. Libraries whose folder is not visible from the container and Workflow command steps are imported switched off.
+- 3.x category prefixes become globs (`Regular` -> `Regular*`). Set *Suwayomi downloads folder* to the `.../mangas` folder if it is not
+  `/suwayomi/downloads/mangas`. Mount the download and library folders below one mount for instant moves (README, "Performance notes").
+- The importer was tested with synthetic 3.x data, not against a production database.

@@ -2,7 +2,7 @@
 
   python dev/bench_move.py [--files 85] [--mb 15] [--dir /tmp/bench] [--workers 4] [--keep]
 
-Compares the 4.0.0-rc4 way (copy2, read ComicInfo, rebuild the zip with recompression, testzip, replace) with
+Compares the pre-4.0.0 way (copy2, read ComicInfo, rebuild the zip with recompression, testzip, replace) with
 the current way (atomic_move: one streaming raw copy with the ComicInfo entry replaced, cheap verify). rename()
 is forced to fail with EXDEV so the copy path runs even when both folders are on one filesystem. Use --dir on a
 real network share to see the effect of latency; on a local disk the numbers show CPU and extra passes only.
@@ -38,7 +38,7 @@ def make_cbz(path: Path, n: int, mb: float) -> None:
 
 
 def legacy_set_series_name(path: Path, series: str) -> bool:
-    """4.0.0-rc4 comicinfo.set_series_name: rebuild every entry, then a full testzip."""
+    """Pre-4.0.0 comicinfo.set_series_name: rebuild every entry, then a full testzip."""
     with zipfile.ZipFile(path) as zf:
         name = next(n for n in zf.namelist() if n.lower().rsplit("/", 1)[-1] == "comicinfo.xml")
         root = ElementTree.fromstring(comicinfo._read_capped(zf, name))

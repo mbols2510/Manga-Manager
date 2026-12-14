@@ -1,4 +1,4 @@
-# Dev/test stack
+# Dev/test stack (Manga Manager 4.0.0)
 
 Throwaway stack, compose project `mm4-dev`, named volumes only. It never mounts production folders
 (`/home/bolm/docker/{kavita,suwayomi,postgresql,manga-manager/data,config}`).
@@ -7,21 +7,29 @@ Throwaway stack, compose project `mm4-dev`, named volumes only. It never mounts 
 |----------|-----------------------|---------|-------|
 | postgres | 25432                 | default | db `mm_test`, user `mm`, password `mm-test-only` |
 | tests    | -                     | test    | python:3.12 container that runs pytest against `postgres` |
-| kavita   | 25000                 | full    | **manual setup** |
-| suwayomi | 24567                 | full    | **manual setup** |
+| kavita   | 25000                 | full    | set up by `dev/setup_stack.py` |
+| suwayomi | 24567                 | full    | set up by `dev/setup_stack.py` |
 | ntfy     | 28080                 | full    | no setup needed |
+| app      | 28090                 | full    | the 4.x app built from this checkout (`admin` / `admin-test-only`) |
 
 ## Run the tests (only Postgres is needed)
 
     docker compose -f dev/compose.test.yml up -d postgres
     docker compose -f dev/compose.test.yml --profile test run --rm tests
     # one file:  PYTEST_ARGS="tests/v4 -k libraries" docker compose -f dev/compose.test.yml --profile test run --rm tests
+    # parallel:  PYTEST_ARGS="-n auto --dist loadfile" docker compose -f dev/compose.test.yml --profile test run --rm tests
 
 From a host Python with the requirements installed:
 `TEST_DATABASE_URL=postgresql://mm:mm-test-only@127.0.0.1:25432/mm_test python -m pytest`
 
-The v4 tests create a throwaway Postgres schema per session, so they coexist with the 3.x tests
-(which use the `public` schema of the same database). Kavita/Suwayomi are mocked in the unit tests.
+`tests/v4/` (the 4.x suite) creates a throwaway Postgres schema per session, so it coexists with `tests/` (the 3.x suite for
+the legacy code that still ships for `serve-legacy` and the importer; it uses the `public` schema of the same database).
+Under `pytest -n N` (pytest-xdist) every worker gets its own database (`<name>_gwN`, created and dropped by `tests/conftest.py`),
+which is how CI runs: `pytest -q -n auto --dist loadfile`. Kavita/Suwayomi are mocked in the unit tests. The `tests` service
+installs `requirements.txt` and `requirements-dev.txt` on every run (pip cache in a named volume).
+
+Other scripts: `dev/bench_move.py` (synthetic benchmark of moves across mounts), `dev/ui_preview.py` (the UI with mocked services,
+for looking at pages; see its docstring).
 
 ## Samples
 
@@ -51,11 +59,11 @@ Tear down: `docker compose -f dev/compose.test.yml --profile full --profile test
 
 - Give a library of type `novel` or `fanfic` an *Intake folder* (Libraries > edit). The `intake` job (every 60 s, silent when
   nothing is waiting) files `<intake>/<Series>/*.epub` into the library; for `fanfic` it also converts AO3 HTML saved by the
-  AO3-track-reader userscript into a valid EPUB (metadata read from the HTML; originals go to `<intake>/.converted/`,
-  unusable files to `<intake>/.failed/`). Files are written as `.part` and renamed, and only after they stopped changing
-  for `settle_seconds`. Dry-run: Updates > Simulate next run.
+  AO3-track-reader userscript into a valid EPUB (metadata read from the HTML, generated cover). The HTML original is deleted
+  once the EPUB is in place; unusable files go to `<intake>/.failed/`. Files are written as `.part` and renamed, and only after
+  they stopped changing for `pipeline.settle_seconds`. Dry-run: Updates > Simulate next run.
 - Notifications: `notify.digest` merges several due messages per channel into one; `notify.quiet_hours` (`22:00-07:00`, server
   time) holds delivery until the window ends.
 - Settings > Backup (or `GET /api/backup/export`, `POST /api/backup/import?dry_run=true`) exports aliases, hidden titles,
   libraries and settings as JSON; secrets (ntfy token, Discord webhook) are never exported and never imported.
-- Tests: pass the pytest args with `-e PYTEST_ARGS="tests/v4 -q"` to `docker compose run`.
+- Tests: pass the pytest args with `-e PYTEST_ARGS="tests/v4 -q"` to `docker compose run`, or as an environment variable as above.

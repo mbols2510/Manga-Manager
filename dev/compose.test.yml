@@ -1,11 +1,11 @@
-# Throwaway Manga Manager 4.0 dev/test stack. NOT production.
+# Throwaway Manga Manager 4.0.0 dev/test stack. NOT production.
 #   - own project name, own network, named volumes only
 #   - host ports offset by +20000 from production defaults
 #   - never mounts /home/bolm/docker/{kavita,suwayomi,postgresql,manga-manager/data,config}
 #
 #   docker compose -f dev/compose.test.yml up -d postgres          # tests only need this
 #   docker compose -f dev/compose.test.yml --profile test run --rm tests
-#   docker compose -f dev/compose.test.yml --profile full up -d    # + Kavita, Suwayomi, ntfy (manual setup, see dev/README.md)
+#   docker compose -f dev/compose.test.yml --profile full up -d    # + Kavita, Suwayomi, ntfy, app (python3 dev/setup_stack.py sets them up, see dev/README.md)
 #   docker compose -f dev/compose.test.yml --profile full down -v  # throw everything away
 name: mm4-dev
 

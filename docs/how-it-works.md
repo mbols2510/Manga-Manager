@@ -1,78 +1,76 @@
 # How it works
 
+How a 4.x run goes from a finished Suwayomi download to a Kavita series. Setting names are the keys of the Settings page.
+
 ## One run, step by step
 
 ```
- read dashboard aliases, delete dashboard updates older than web.keep_days
+ job "pipeline": gate ticks every minute; a run is due every run.interval_minutes (15) while Suwayomi, Kavita and the
+ folders are reachable. "Run now" and Re-run start one at once.
         │
         ▼
-Suwayomi downloads/mangas/<source>/<manga>/*.cbz
-        │  whole manga folder untouched for settle_seconds
-        │  and no chapters left in Suwayomi's download queue
+ scandir of the download root (cached by folder mtime): is any manga folder untouched for settle_seconds?
+        │  nothing ready  ──►  run ends as "idle": no Suwayomi call, no Kavita call
         ▼
- ComicInfo.xml <Series>  ──►  Suwayomi GraphQL: which manga, which category?
+ Suwayomi library + categories + download queue, Kavita series (shared short-lived cache), aliases
         │
         ▼
- category → library (config)  ──►  Kavita API: does the series exist in that library?
+ per manga folder:  ComicInfo <Series> ──► Suwayomi manga ──► its categories ──► library (libraries table)
+        │            ──► Kavita series (alias, then name matching) ──► preferred-source plan
+        ▼
+ atomic move into the folder Kavita already uses (temp name, then replace); replaced or redundant files go to the trash;
+ one `updates` row (with undo data) and one outbox row per channel are written
         │
         ▼
- move .cbz files to <library>/<series folder>
-        │
-        ├─ new series      → POST /api/Library/scan   (once per library)
-        └─ existing series → POST /api/Series/scan
+ Kavita scans are collected and sent one at a time, only while Kavita is idle
+ (new series: library scan, existing series: series scan)            ──► the run is over, the lock is released
         │
         ▼
- wait for new series to appear → ntfy notification (and optional Discord card) → dashboard history
-        (Kavita series name; each chapter marked new, replaced or duplicate)
+ job "pipeline-followup" (every 2 minutes, only does something when work is pending):
+   wait for Kavita's scans ► link new series to their updates ► restore read progress ► upload Suwayomi covers
         │
-        ▼
- every unlocked Kavita series → Suwayomi cover (original file from Suwayomi's thumbnails folder) → upload + lock
-        │
-        ▼
- light novels (optional): <input>/<Series>/<file>.epub → Kavita novel library folder → scan
-        → own ntfy topic / Discord channel → dashboard history (Novels)
+ job "outbox" (every minute): deliver ntfy / Discord messages, retry with backoff, digest, quiet hours
 ```
 
-At the start of a run the aliases are synced: manga of the official category are added with a Kavita source still to be set,
-and manga of `ADULT` / `ADULT_COMPLETE` without an official or uncensored version are added as "No official yet" (still
-processed as normal; titles that already have an official version, and hidden ones, are left out).
+Alias sync runs inside the run, in its own job every 10 minutes and after you save the category settings: manga of the
+category `pipeline.official_library` (default `ADULT_OFFICIAL`) are added as aliases with an **empty** Kavita source (their
+chapters stay in Suwayomi's folder until you pick the Kavita series), and manga of `pipeline.no_official_categories` (default
+`ADULT`, `ADULT_COMPLETE`) without an official or uncensored version are added as "No official yet" (still processed as normal;
+hidden ones are left out). Updates older than `pipeline.keep_days` are removed at the start of a moving run.
+
+Novels and fanfiction are not part of this run: the separate `intake` job files them (see README, "Novels and fanfiction").
+**Simulate next run** (Updates page, `GET /api/pipeline/preview`) executes the same decisions without any write.
 
 ## Matching
 
-A downloaded folder is matched to a Suwayomi manga by, in order: the exact ComicInfo `<Series>`,
-the exact folder name, then a loose comparison of both (case, accents, punctuation and spaces
-ignored; Japanese/Korean characters kept). If two Suwayomi entries share a title, the one from the
-same source folder wins.
+A downloaded folder is matched to a Suwayomi manga by, in order: the exact ComicInfo `<Series>`, the exact folder name, then a
+loose comparison of both (case, accents, punctuation and spaces ignored; Japanese/Korean characters kept). If two Suwayomi
+entries share a title, the one from the same source folder wins.
 
-A Suwayomi manga is matched to a Kavita series inside the target library by name, original name or
-localized name (exact, then loose), then by folder name, and finally with bracketed decorations
-removed (`(Official)`, `[Digital]`, `〘Official〙`, `【Mature】` …). That last step is only accepted when
-it points to a single series, so it never guesses between two candidates. An alias is tried first:
-one added on the dashboard, else one from `aliases` in `config.yml`.
+The manga's Suwayomi categories pick the **library**: each enabled `manga` library has a rule (a name or a glob such as
+`Regular*`, case-insensitive); an exact name beats a glob and among globs the longest wins. No match: the folder is skipped
+("categories ... don't match any library") and looked at again after `pipeline.skip_recheck_seconds` or when it changes.
 
-At the start of every run, manga in the Suwayomi category `suwayomi.official_library` (default `ADULT_OFFICIAL`) get an
-alias with an **empty** Kavita source (source type official), unless they already have an alias. The run logs each
-one it adds. A manga whose alias has an empty Kavita source is skipped (reported as skipped) and its files stay in
-Suwayomi's folder until the Kavita series is filled in on the dashboard.
+A Suwayomi manga is matched to a Kavita series inside the target library by name, original name or localized name (exact, then
+loose), then by folder name, and finally with bracketed decorations removed (`(Official)`, `[Digital]`, `〘Official〙`,
+`【Mature】` ...). That last step is only accepted when it points to a single series, so it never guesses between two
+candidates. An alias is tried first. A manga whose alias has an empty Kavita source is skipped until you fill it in.
 
-New chapters are always moved into the folder Kavita already uses for the series, so a series is
-never split across two folders.
+New chapters are always moved into the folder Kavita already uses for the series, so a series is never split across two folders.
 
 ### Renamed series
 
-Kavita groups chapters by the `<Series>` name in each chapter's `ComicInfo.xml`, and Suwayomi writes
-the manga's *current* title there. When a source renames a manga (for example drops "(Official)"),
-new chapters would carry a different name than the existing Kavita series and Kavita would create a
-second series. With `kavita.align_series_name: true` (default) the service rewrites `<Series>` in
-the newly moved chapters to the name Kavita already uses. Only that one field changes; the archive
-is rebuilt and swapped in atomically.
+Kavita groups chapters by the `<Series>` name in each chapter's `ComicInfo.xml`, and Suwayomi writes the manga's *current*
+title there. When a source renames a manga (for example drops "(Official)"), new chapters would carry a different name than
+the existing Kavita series and Kavita would create a second series. With `kavita.align_series_name` (default on) the `<Series>`
+field of the newly moved chapters is rewritten to the name Kavita already uses, as part of the move (below). Only that one field changes.
 
 ## Suwayomi API calls
 
-Two GraphQL queries per run (`POST /api/graphql`, basic auth if configured). The library:
+GraphQL over `POST /api/graphql` (basic auth if configured). A run that has something to move asks for the library with its categories:
 
 ```graphql
-query MoveMangaLibrary {
+query Library {
   mangas(condition: {inLibrary: true}) {
     nodes {
       id title thumbnailUrl
@@ -83,28 +81,29 @@ query MoveMangaLibrary {
 }
 ```
 
-and the download queue, so a manga that still has chapters `QUEUED` or `DOWNLOADING` waits for the
+and the download queue (when `pipeline.check_download_queue` is on), so a manga that still has chapters `QUEUED` or `DOWNLOADING` waits for the
 next run (`ERROR` and `FINISHED` entries are ignored; if the query fails, only the folder timer is
 used). Suwayomi downloads a chapter's pages to its cache and writes the `.cbz` into the manga folder
 at the end, so a big chapter can leave the folder unchanged for minutes; the queue covers that gap.
 
 ```graphql
-query MoveMangaDownloadQueue {
+query DownloadQueue {
   downloadStatus { queue { state manga { id title } } }
 }
 ```
 
+The Libraries page and Settings also ask `query Categories { categories { nodes { id name order default mangas { totalCount } } } }` (cached) to discover unmapped categories and to test the connection.
+
 Covers are read from Suwayomi's `thumbnails/<id>.*` files and used as they are (the image type is detected from the
 file content): the dashboard, ntfy, Discord and the Kavita cover upload all get the original file. Nothing is converted,
 copied or cached. Only when a file is missing is the image asked from `GET /api/v1/manga/<id>/thumbnail`, and that
-answer is not stored. (Before 3.6.0 covers were converted to PNG in `data/thumbnails/` and copied to a thumbnail export
-folder; both are gone, and the old `data/thumbnails/` folder can be deleted.)
+answer is not stored. 
 
 ## Kavita API calls
 
 | Call | Used for |
 |---|---|
-| `POST /api/Plugin/authenticate?apiKey=…&pluginName=MoveManga` | get a JWT; renewed automatically on HTTP 401 |
+| `POST /api/Plugin/authenticate?apiKey=…&pluginName=MangaManager` | get a JWT; renewed automatically on HTTP 401 |
 | `POST /api/Series/all-v2?PageNumber=1&PageSize=0` | every series with `libraryId`, `folderPath`, `coverImageLocked` (`PageSize=0` = no paging) |
 | `POST /api/Library/scan?libraryId=…&force=false` | import new series |
 | `POST /api/Series/scan` `{libraryId, seriesId}` | import new chapters of an existing series |
@@ -130,46 +129,29 @@ at a time (`kavita.scan_delay` apart), web requests wait at most 30 s.
 library scan is sent instead of one scan per series. A series counts once however many chapters
 it got; exactly the threshold or fewer still get individual scans. Each library is judged separately,
 and only libraries with at least one updated series are scanned. If one request fails, the others are
-still sent; the next run is scheduled only after the current one ends, so runs never overlap.
+still sent; runs never overlap (a job has one lock).
 
-Only libraries listed in the config are touched; other Kavita libraries (4, 5, 6 in v1) are ignored.
+Only libraries on the Libraries page (enabled) are touched; other Kavita libraries are ignored.
 
-## Dashboard API
+## Covers
 
-| Endpoint | Returns |
+Kavita does not use a `cover.png` in a series folder as the series cover (see [covers.md](covers.md)), so the follow-up job
+uploads Suwayomi's thumbnail with the two-step upload above to every **unlocked** series of the mapped manga libraries that matches a
+Suwayomi manga, and locks it (`covers.lock`). Covers you set yourself in Kavita are locked and never touched; unlock one in Kavita to get Suwayomi's again.
+Novel and fanfiction covers are the EPUB's own cover as Kavita reports it.
+
+## Where data lives
+
+| Place | What |
 |---|---|
-| `GET /api/updates?limit=&offset=&category=&kind=new\|updated&q=` | paged history, newest first |
-| `GET /api/status` | totals, last run, scheduler state |
-| `POST /api/run` | start a run now (403 when `web.allow_manual_run` is false, 409 when one is running) |
-| `GET /api/aliases` | every alias (`source`: `dashboard` or `config`; `overridden` when a dashboard alias replaces a config one) and `can_edit` |
-| `POST /api/aliases` | add or change an alias: `{"suwayomi_title", "kavita_name", "previous"?}` (403 for accounts not in `config.yml` when the login is on) |
-| `POST /api/aliases/delete` | delete a dashboard alias: `{"suwayomi_title"}` |
-| `GET /api/aliases/suggestions` | Suwayomi titles and Kavita series names for the alias form, plus `manga` (`title`, Suwayomi `id` for the cover, `category`) for the cover cards (cached 10 minutes) |
-| `GET /frame/<category>/<n>` | the category's n-th frame (`/frame/<category>` is the first) |
-| `GET /thumb/<suwayomi id>.png` | cached cover (`?s=<signature>` opens it without a login) |
-| `GET/POST /login`, `GET/POST /signup`, `POST /logout` | dashboard login (when `web.auth.enabled`) |
-| `GET /health` | container health check (never needs a login) |
+| PostgreSQL schema `mm4` | `libraries`, `settings`, `users`, `aliases`, `alias_hidden`, `ignored_items`, `updates` (with undo data), `runs`, `chapter_sources`, `cover_uploads`, `trash` (index), `outbox`, `carries`, `tool_state`, `audit_log`, `collection_*` |
+| `/data/trash/<timestamp>/` | files that were replaced, dropped, overwritten or trashed by Doubles/Combine; restorable until the retention job purges them (`dc.trash_retention_days`) |
+| `/data/cbz-scratch/` | CBZ editor uploads (wiped on the first use after a start) |
+| `/config/frames/` | optional decorative cover frames (`adult/`, `hentai/`, `mature/`) |
+| stdout | logs (`docker logs`); there is no log file |
 
-Each update in `/api/updates` has `chapters`, `replaced` (a file with the same name was overwritten)
-and `duplicates` (Kavita already had that chapter under another file name; both files are kept).
-The other chapters are new. Updates from before 2.1.0 have an empty `replaced` list; updates from
-before 2.4.0 have an empty `duplicates` list, and back then a duplicate was listed under `replaced`.
-
-With `web.auth.enabled`, every endpoint except `/health`, `/login` and `/signup` returns 401 (API) or
-redirects to the login page. POST requests from another site are refused.
-
-All links in the page are relative, so it also works behind a reverse proxy on a sub-path.
-
-## Files in `data/`
-
-| Path | What |
-|---|---|
-| `history.db` | SQLite: `updates` (dashboard, `web.keep_days` kept), `runs` (last 500 runs), `cover_uploads`, `users` (sign-up accounts), `aliases` (added on the dashboard) |
-| `secret_key` | signs logins and cover links (only when `web.auth.secret_key` / `WEB_SECRET_KEY` is empty) |
-| `logs/move-manga.log` | log file, rotated at midnight, 14 days kept |
-
-Deleting `data/` is safe: you lose the dashboard history, the aliases added on the dashboard and the
-accounts made on the sign-up page, and everyone has to log in again.
+The signing secret for sessions and cover links is a row in `settings` (`_ui.session_secret`), so it survives restarts and
+is part of a `pg_dump`. Deleting `/data` loses only trash and scratch files.
 
 ## Cover links in notifications
 
@@ -204,7 +186,7 @@ deleted after the destination is complete.
   the file is copied. When the series name must change this is done in **one streaming pass**: every page is copied as the
   raw compressed bytes (no decompress/recompress, no CRC pass) and only `ComicInfo.xml` is rewritten. The result is checked
   cheaply (central directory readable, same entries and sizes, the rewritten entry decompresses with a good CRC) before it is
-  swapped in. In 4.0.0-rc4 and earlier this was copy, read ComicInfo, rebuild the archive, full `testzip`, about five passes over each
+  swapped in. Before 4.0.0 this was copy, read ComicInfo, rebuild the archive, full `testzip`: about five passes over each
   file over the network.
 * Up to `pipeline.move_workers` (default 4, Settings > Moving chapters) chapters of a manga are moved at once, because network
   latency, not bandwidth, dominates.
