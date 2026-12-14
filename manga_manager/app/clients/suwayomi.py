@@ -1,0 +1,71 @@
+"""Async Suwayomi client (GraphQL over httpx)."""
+from __future__ import annotations
+
+import httpx
+
+from ..cache import TTLCache
+
+
+class SuwayomiError(Exception):
+    pass
+
+
+CATEGORIES_QUERY = """
+query Categories { categories { nodes { id name order default mangas { totalCount } } } }
+"""
+
+LIBRARY_QUERY = """
+query Library { mangas(condition: {inLibrary: true}) { nodes {
+  id title thumbnailUrl source { id displayName } categories { nodes { id name } } } } }
+"""
+
+
+class AsyncSuwayomiClient:
+    def __init__(self, base_url: str, username: str = "", password: str = "", *, cache: TTLCache | None = None,
+                 timeout: float = 30.0, transport: httpx.AsyncBaseTransport | None = None):
+        self.base_url = base_url.rstrip("/")
+        self.cache = cache or TTLCache()
+        auth = httpx.BasicAuth(username, password) if username else None
+        self._http = httpx.AsyncClient(timeout=timeout, auth=auth, transport=transport)
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.base_url)
+
+    async def aclose(self) -> None:
+        await self._http.aclose()
+
+    async def graphql(self, query: str, variables: dict | None = None) -> dict:
+        if not self.configured:
+            raise SuwayomiError("Suwayomi is not configured (SUWAYOMI_URL).")
+        try:
+            resp = await self._http.post(f"{self.base_url}/api/graphql",
+                                         json={"query": query, "variables": variables or {}})
+        except httpx.HTTPError as exc:
+            raise SuwayomiError(f"Suwayomi is unreachable: {exc}") from exc
+        if resp.status_code == 401:
+            raise SuwayomiError("Suwayomi rejected the credentials (HTTP 401).")
+        if resp.status_code >= 400:
+            raise SuwayomiError(f"Suwayomi GraphQL returned HTTP {resp.status_code}: {resp.text[:300]}")
+        payload = resp.json()
+        if payload.get("errors"):
+            raise SuwayomiError(f"Suwayomi GraphQL error: {payload['errors']}")
+        return payload.get("data") or {}
+
+    async def categories(self) -> list[dict]:
+        """[{id, name, order, default, manga_count}] (cached)."""
+        async def load():
+            nodes = (await self.graphql(CATEGORIES_QUERY)).get("categories", {}).get("nodes", [])
+            return [{"id": int(n["id"]), "name": n.get("name", ""), "order": n.get("order"),
+                     "default": bool(n.get("default")),
+                     "manga_count": int((n.get("mangas") or {}).get("totalCount") or 0)} for n in nodes]
+        return await self.cache.get("suwayomi:categories", load)
+
+    async def library(self) -> list[dict]:
+        """In-library manga: [{id, title, source, thumbnail_url, categories: [name]}] (cached)."""
+        async def load():
+            nodes = (await self.graphql(LIBRARY_QUERY)).get("mangas", {}).get("nodes", [])
+            return [{"id": int(n["id"]), "title": n.get("title") or "", "thumbnail_url": n.get("thumbnailUrl"),
+                     "source": (n.get("source") or {}).get("displayName") or "",
+                     "categories": [c["name"] for c in (n.get("categories") or {}).get("nodes", [])]} for n in nodes]
+        return await self.cache.get("suwayomi:library", load)
