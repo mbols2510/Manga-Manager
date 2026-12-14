@@ -1,0 +1,2 @@
+<link rel="stylesheet" href="/static/tools.css">
+<nav class="tl-tabs" aria-label="Tools">{% for key, label, href in tabs %}<a href="{{ href }}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>

@@ -1,0 +1,11 @@
+<div id="dc-trash" hx-get="/tools/doubles/trash" hx-trigger="dc-changed from:body" hx-swap="outerHTML">
+  {% if items %}
+  <div class="tl-scroll"><table class="tl"><thead><tr><th>File</th><th>Series</th><th>Size</th><th>Trashed</th>{% if is_admin %}<th></th>{% endif %}</tr></thead><tbody>
+    {% for t in items %}<tr><td>{{ t.originalPath.rsplit("/", 1)[-1] }}<div class="mapto">{{ t.reason or "" }}</div></td><td>{{ t.seriesName or "" }}</td><td>{{ size(t.size) }}</td>
+      <td>{{ t.deletedAt[:10] }}{% if t.expiresAt %}<div class="mapto">purged {{ t.expiresAt[:10] }}</div>{% endif %}</td>
+      {% if is_admin %}<td><div class="row"><button class="btn sm" type="button" hx-post="/tools/doubles/trash/{{ t.id }}/restore" hx-target="#dc-trash" hx-swap="outerHTML">Restore</button>
+        <button class="btn sm ghost danger" type="button" hx-post="/tools/doubles/trash/{{ t.id }}/purge" hx-target="#dc-trash" hx-swap="outerHTML" hx-confirm="Delete this file for good?">Delete</button></div></td>{% endif %}</tr>{% endfor %}
+  </tbody></table></div>
+  {% if is_admin %}<div class="row" style="margin-top:12px"><button class="btn sm ghost danger" type="button" hx-post="/tools/doubles/trash/purge-all" hx-target="#dc-trash" hx-swap="outerHTML" hx-confirm="Delete every trashed file for good?">Empty the trash</button></div>{% endif %}
+  {% else %}<div class="empty"><p>The trash is empty.</p></div>{% endif %}
+</div>

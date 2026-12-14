@@ -1,0 +1,18 @@
+<div class="modal-head"><h2>Process all</h2>
+  <button class="btn sm ghost icon" type="button" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div class="tl-sum"><span><b>{{ plan.chapterCount }}</b>chapters</span><span><b>{{ plan.seriesCount }}</b>series</span><span><b>{{ plan.fileCount }}</b>files to trash</span><span><b>{{ size(plan.bytes) }}</b>freed after {{ plan.trashRetentionDays or "∞" }} days</span></div>
+<p class="lead" style="margin-bottom:12px">The official file is kept, else the newest. Pick another file per chapter if you disagree. Nothing is deleted for good yet: files wait in the trash.</p>
+{% if plan.chapterCount %}
+<form hx-post="/tools/doubles/bulk/apply" hx-target="#bulk-body" hx-swap="innerHTML">
+  <input type="hidden" name="token" value="{{ token }}">
+  <div class="tl-scroll"><table class="tl"><thead><tr><th>Chapter</th><th>Keep</th></tr></thead><tbody>
+    {% for p in plan.chapters %}<tr><td>{{ p.seriesName }}<div class="mapto">{{ p.chapterLabel }}</div></td>
+      <td><select name="keep:{{ p.seriesId }}:{{ p.chapterId }}" aria-label="File to keep for {{ p.seriesName }} {{ p.chapterLabel }}" style="max-width:100%;background:var(--ground);color:var(--ink);border:1px solid var(--rule);border-radius:8px;height:38px">
+        {% for f in p.files %}<option value="{{ f.id }}"{% if f.id == p.keep.id %} selected{% endif %}>{{ f.filePath.rsplit("/", 1)[-1] }} ({{ size(f.bytes) }})</option>{% endfor %}</select>
+        <div class="mapto">{{ p.reason }}</div></td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="modal-foot"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn sig" type="submit">Move {{ plan.fileCount }} file{{ "s" if plan.fileCount != 1 }} to the trash</button></div>
+</form>
+{% else %}<div class="modal-foot"><button class="btn ghost" type="button" data-close>Close</button></div>{% endif %}
+{% if plan.skipped %}<details style="margin-top:14px"><summary class="mapto" style="cursor:pointer">{{ plan.skipped|length }} chapter{{ "s" if plan.skipped|length != 1 }} left for you</summary>
+  <ul class="mapto">{% for s in plan.skipped %}<li>{{ s.seriesName }}: {{ s.reason }}</li>{% endfor %}</ul></details>{% endif %}

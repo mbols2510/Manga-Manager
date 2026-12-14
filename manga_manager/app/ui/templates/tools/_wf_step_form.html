@@ -1,0 +1,15 @@
+<div class="modal-head"><h2>{{ "Edit step" if step and step.id else "Add step" }}</h2>
+  <button class="btn sm ghost icon" type="button" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<p class="lead" style="margin-bottom:14px">{{ anchors[anchor] }}. Every run of a step is written to the audit log.</p>
+<form hx-post="{{ '/tools/workflow/steps/' ~ step.id if step and step.id else '/tools/workflow/steps' }}" hx-target="#wf-graph" hx-swap="outerHTML" autocomplete="off">
+  <input type="hidden" name="anchor" value="{{ anchor }}">
+  <div class="field"><span class="lbl" id="st-l">What should happen</span>
+    <div class="seg" role="radiogroup" aria-labelledby="st-l">{% for t in types %}<label><input type="radio" name="type" value="{{ t.key }}"{% if (step and step.type == t.key) or (not step and loop.first) %} checked{% endif %}{% if step and step.id %} {{ "" if step.type == t.key else "disabled" }}{% endif %}><span>{{ t.label }}</span></label>{% endfor %}</div></div>
+  {% for t in types %}{% for name, label, required in t.fields %}
+  <div class="field"><label for="p-{{ t.key }}-{{ name }}">{{ t.label }}: {{ label }}{% if not required %} (optional){% endif %}</label>
+    <input type="text" id="p-{{ t.key }}-{{ name }}" name="{{ t.key }}.{{ name }}" value="{{ (step.params[name] if step and step.params and step.type == t.key else '') }}" spellcheck="false" autocapitalize="none"></div>
+  {% endfor %}{% endfor %}
+  <p class="hint mapto">Placeholders in messages: {title} {category} {chapters} {count} {new} {destination}, and at the end of a run {moved} {titles} {errors}.</p>
+  {% if error %}<p class="formerr" role="alert">{{ error }}</p>{% endif %}
+  <div class="modal-foot"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn sig" type="submit">Save step</button></div>
+</form>

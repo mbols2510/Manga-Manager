@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block actions %}{% if is_admin %}<button class="btn sig" type="button" hx-post="/tools/missing/check?ignored={{ 1 if show_ignored else 0 }}" hx-target="#miss-list" hx-swap="outerHTML">Check now</button>{% endif %}{% endblock %}
+{% block content %}
+{% include "tools/_tabs.html" %}
+<p class="lead">Whole chapter numbers absent between a series' first and last chapter. Decimals, chapter 0, volumes and specials are ignored; a file covering a range counts for all of it.</p>
+{% include "tools/_miss_list.html" %}
+{% endblock %}

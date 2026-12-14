@@ -1,0 +1,13 @@
+{% if not series %}<p class="mapto">This series has no doubles any more.</p>{% else %}
+{% for c in series.chapters %}
+<form class="tl-chap" hx-post="/tools/doubles/series/{{ series_id }}/chapters/{{ c.id }}/remediate" hx-target="#dc-b-{{ series_id }}" hx-swap="innerHTML">
+  <h4>{{ c.title or ("Chapter " ~ (c.range or c.number or "?")) }}</h4>
+  <fieldset>{% for f in c.files %}
+    <label class="tl-file"><input type="radio" name="keep" value="{{ f.id }}"{% if loop.first %} checked{% endif %}{% if not is_admin %} disabled{% endif %}>
+      <span><span class="nm">{{ f.filePath.rsplit("/", 1)[-1] }}</span>
+        <span class="tags">{{ size(f.bytes) }}{% if f.pages %} · {{ f.pages }} pages{% endif %}{% if f.modifiedAt %} · {{ f.modifiedAt[:10] }}{% endif %}
+          {% if f.isOfficial %}<span class="pill ok">Official</span>{% endif %}{% if f.isNewest %}<span class="pill">Newest</span>{% endif %}{% if f.isLargest %}<span class="pill">Largest</span>{% endif %}</span></span></label>
+  {% endfor %}</fieldset>
+  {% if is_admin %}<div class="row"><button class="btn sm sig" type="submit" hx-disabled-elt="this">Keep selected, trash the rest</button></div>{% endif %}
+</form>
+{% endfor %}{% endif %}

@@ -1,0 +1,14 @@
+<div id="dc-list" class="tl-list" hx-get="/tools/doubles/list" hx-trigger="dc-changed from:body" hx-swap="outerHTML">
+  {% for r in rows %}
+  <details class="tl-row" id="dc-s-{{ r.id }}">
+    <summary hx-get="/tools/doubles/series/{{ r.id }}" hx-trigger="click once" hx-target="#dc-b-{{ r.id }}" hx-swap="innerHTML">
+      <span class="tl-cover" style="background-image:url('/tools/cover/{{ r.id }}')" role="img" aria-label="Cover of {{ r.name }}"></span>
+      <span><h3>{{ r.name }}</h3><span class="sub">{{ r.library or "" }}{% if r.library %} · {% endif %}{{ r.count }} chapter{{ "s" if r.count != 1 }}: {{ r.range }}</span></span>
+      <span class="pill mid">{{ r.count }}</span>
+    </summary>
+    <div class="tl-body" id="dc-b-{{ r.id }}"><p class="mapto">Loading…</p></div>
+  </details>
+  {% else %}
+  <div class="empty"><p>No chapter has more than one file.</p></div>
+  {% endfor %}
+</div>

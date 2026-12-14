@@ -102,7 +102,9 @@ async def test_settings_api(client, viewer):
 
 async def test_jobs_api(client, viewer):
     jobs = (await viewer.get("/api/jobs")).json()
-    assert [j["name"] for j in jobs] == ["refresh-series-cache", "pipeline", "pipeline-followup", "outbox"]
+    names = [j["name"] for j in jobs]
+    assert names[:3] == ["refresh-series-cache", "pipeline", "pipeline-followup"] and "outbox" in names
+    assert {"dc-scan", "dc-trash", "dc-digest", "missing"} <= set(names)
     assert (await client.post("/api/jobs/nope/run")).status_code == 404
     assert (await viewer.post("/api/jobs/refresh-series-cache/run")).status_code == 403
     r = await client.post("/api/jobs/refresh-series-cache/run")

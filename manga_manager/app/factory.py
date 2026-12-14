@@ -21,6 +21,8 @@ from .models import User
 from .pipeline.jobs import register_pipeline
 from .runner import JobRunner
 from .security import hash_password
+from .tools.setup import install_routes as install_tool_routes
+from .tools.setup import register_tools
 from .settings_store import SettingsStore
 from .ui import install as install_ui
 
@@ -53,6 +55,9 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
     pipeline_service = register_pipeline(runner, sessionmaker=sessionmaker, kavita=kavita, suwayomi=suwayomi,
                                          settings=settings_store, data_dir=cfg.data_dir)
 
+    tools_service = register_tools(runner, sessionmaker=sessionmaker, kavita=kavita, settings=settings_store,
+                                   pipeline_service=pipeline_service, data_dir=cfg.data_dir)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if cfg.auto_migrate:
@@ -81,7 +86,9 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
     app.state.kavita = kavita
     app.state.suwayomi = suwayomi
     app.state.runner = runner
+    app.state.tools = tools_service
     for module in (health, libraries, discovery, settings_api, jobs, pipeline_api):
         app.include_router(module.router)
+    install_tool_routes(app)      # before the UI: /tools/* replaces the placeholder page
     install_ui(app)
     return app

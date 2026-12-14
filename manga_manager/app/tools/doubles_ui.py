@@ -1,0 +1,223 @@
+"""Doubles tab pages and htmx fragments. Reads are open to every signed-in user, writes are admin-only."""
+from __future__ import annotations
+
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+
+from ..ui.render import render
+from ..ui.session import Session, _secret, admin_write, require_login
+from .doubles import Busy, compress_chapters
+from .ui_common import human_size, page, toast
+
+router = APIRouter(prefix="/tools/doubles", include_in_schema=False)
+TOKEN_MAX_AGE = 900
+
+
+def svc(request: Request):
+    return request.app.state.tools.doubles
+
+
+async def _signer(request: Request) -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(await _secret(request), salt="doubles-bulk-preview")
+
+
+def _series_rows(series: dict, names: dict) -> list[dict]:
+    rows = []
+    for s in sorted(series.values(), key=lambda s: (s.get("name") or "").lower()):
+        rows.append({"id": s["id"], "name": s.get("name") or f"Series {s['id']}", "library": names.get(s.get("libraryId")),
+                     "count": len(s["chapters"]), "range": compress_chapters(s["chapters"])})
+    return rows
+
+
+async def _status_ctx(request: Request, tries: int = 0) -> dict:
+    """`tries`: extra polls to make after a job was queued, since it may take a moment to actually start."""
+    status = await svc(request).status()
+    return {"st": status, "busy": status["scanning"] or status["bulk"]["running"], "tries": max(tries, 0)}
+
+
+async def _list_ctx(request: Request) -> dict:
+    tool = svc(request)
+    return {"rows": _series_rows(await tool.load_series(), await tool.library_names())}
+
+
+async def _trash_ctx(request: Request) -> dict:
+    tool = svc(request)
+    return {"items": await tool.trash_list(), "size": human_size, "retention": int(
+        await tool.settings.get("dc.trash_retention_days") or 0)}
+
+
+@router.get("")
+async def doubles_page(request: Request, _: Session = Depends(require_login)):
+    return await page(request, "tools/doubles.html", "doubles", "Doubles", **await _status_ctx(request),
+                      **await _list_ctx(request), **await _trash_ctx(request))
+
+
+@router.get("/status")
+async def status_fragment(request: Request, tries: int = 0, _: Session = Depends(require_login)):
+    return await render(request, "tools/_dc_status.html", **await _status_ctx(request, tries))
+
+
+@router.get("/list")
+async def list_fragment(request: Request, _: Session = Depends(require_login)):
+    return await render(request, "tools/_dc_list.html", **await _list_ctx(request))
+
+
+@router.post("/scan")
+async def scan(request: Request, _: Session = Depends(admin_write)):
+    tool = svc(request)
+    if tool.bulk.running:
+        raise HTTPException(409, "Bulk processing is running. Wait for it to finish.")
+    request.app.state.tools.trigger("dc-scan")
+    resp = await render(request, "tools/_dc_status.html", **await _status_ctx(request, 5))
+    resp.headers.update(toast("Looking for doubles…", "info"))
+    return resp
+
+
+def _chapter_block_ctx(series: dict | None, series_id: int) -> dict:
+    return {"series": series, "series_id": series_id, "size": human_size}
+
+
+@router.get("/series/{series_id}")
+async def series_detail(series_id: int, request: Request, _: Session = Depends(require_login)):
+    series = (await svc(request).load_series()).get(str(series_id))
+    return await render(request, "tools/_dc_series.html", **_chapter_block_ctx(series, series_id))
+
+
+@router.post("/series/{series_id}/chapters/{chapter_id}/remediate")
+async def remediate(series_id: int, chapter_id: int, request: Request, sess: Session = Depends(admin_write)):
+    tool = svc(request)
+    form = await request.form()
+    try:
+        keep = int(form.get("keep", ""))
+    except ValueError:
+        raise HTTPException(400, "Choose the file to keep.") from None
+    try:
+        res = await tool.remediate_chapter(series_id, chapter_id, keep, actor=sess.user.username)
+    except Busy as exc:
+        raise HTTPException(409, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if res["moved"]:
+        tool.spawn(tool.after_fix(series_id, res["libraryId"],
+                                  [{"chapterId": chapter_id, "expectedPages": res["expectedPages"]}]))
+    series = (await tool.load_series()).get(str(series_id))
+    resp = await render(request, "tools/_dc_series.html", **_chapter_block_ctx(series, series_id))
+    n = len(res["moved"])
+    resp.headers.update(toast(f"{n} file{'s' if n != 1 else ''} moved to the trash.", "info",
+                              **{"dc-changed": True}))
+    return resp
+
+
+# ------------------------------------------------------------------ process all
+@router.post("/bulk/preview")
+async def bulk_preview(request: Request, sess: Session = Depends(admin_write)):
+    tool = svc(request)
+    try:
+        plan = await tool.bulk.preview()
+    except Busy as exc:
+        raise HTTPException(409, str(exc)) from None
+    token = (await _signer(request)).dumps({"fp": plan["fingerprint"], "u": sess.user.id})
+    return await render(request, "tools/_dc_preview.html", plan=plan, token=token, size=human_size)
+
+
+@router.post("/bulk/apply")
+async def bulk_apply(request: Request, sess: Session = Depends(admin_write)):
+    tool = svc(request)
+    form = await request.form()
+    token = form.get("token")
+    if not isinstance(token, str):
+        raise HTTPException(400, "Review a preview before applying.")
+    try:
+        data = (await _signer(request)).loads(token, max_age=TOKEN_MAX_AGE)
+    except SignatureExpired:
+        raise HTTPException(409, "The preview expired. Open a new preview.") from None
+    except BadSignature:
+        raise HTTPException(400, "Invalid preview. Open a new preview.") from None
+    if data.get("u") != sess.user.id:
+        raise HTTPException(403, "This preview belongs to another session.")
+    selections = []
+    for name, value in form.multi_items():
+        if name.startswith("keep:"):
+            _, sid, cid = name.split(":")
+            try:
+                selections.append({"seriesId": int(sid), "chapterId": int(cid), "keepFileId": int(value)})
+            except ValueError:
+                raise HTTPException(400, "Invalid chapter choice") from None
+    try:
+        await tool.bulk.start(data.get("fp"), selections if selections else None, actor=sess.user.username)
+    except Busy as exc:
+        raise HTTPException(409, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return await render(request, "tools/_dc_bulk_status.html", b=tool.bulk.status())
+
+
+@router.get("/bulk/status")
+async def bulk_status(request: Request, _: Session = Depends(require_login)):
+    tool = svc(request)
+    resp = await render(request, "tools/_dc_bulk_status.html", b=tool.bulk.status())
+    if not tool.bulk.running:
+        resp.headers["HX-Trigger"] = json.dumps({"dc-changed": True})
+    return resp
+
+
+# ------------------------------------------------------------------ trash
+@router.get("/trash")
+async def trash_fragment(request: Request, _: Session = Depends(require_login)):
+    return await render(request, "tools/_dc_trash.html", **await _trash_ctx(request))
+
+
+async def _trash_response(request: Request, message: str, kind: str = "info"):
+    resp = await render(request, "tools/_dc_trash.html", **await _trash_ctx(request))
+    resp.headers.update(toast(message, kind, **{"dc-changed": True}))
+    return resp
+
+
+def _no_bulk(request: Request) -> None:
+    if svc(request).bulk.running:
+        raise HTTPException(409, "Bulk processing is running. Wait for it to finish.")
+
+
+@router.post("/trash/purge-all")
+async def purge_all(request: Request, sess: Session = Depends(admin_write)):
+    _no_bulk(request)
+    n = await svc(request).purge_all(actor=sess.user.username)
+    return await _trash_response(request, f"{n} file{'s' if n != 1 else ''} deleted for good.")
+
+
+@router.post("/trash/{trash_id}/restore")
+async def restore(trash_id: str, request: Request, sess: Session = Depends(admin_write)):
+    _no_bulk(request)
+    try:
+        await svc(request).restore_trash(trash_id, actor=sess.user.username)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return await _trash_response(request, "File restored. Kavita is scanning the series.")
+
+
+@router.post("/trash/{trash_id}/purge")
+async def purge(trash_id: str, request: Request, sess: Session = Depends(admin_write)):
+    _no_bulk(request)
+    await svc(request).purge_trash([trash_id], actor=sess.user.username)
+    return await _trash_response(request, "File deleted for good.")
+
+
+# ------------------------------------------------------------------ digest
+@router.get("/digest/preview")
+async def digest_preview(request: Request, _: Session = Depends(require_login)):
+    tool = svc(request)
+    digest = await tool.digest((await tool.meta()).get("lastDigestSnapshot"))
+    return await render(request, "tools/_dc_digest.html", digest=digest)
+
+
+@router.post("/digest/test")
+async def digest_test(request: Request, _: Session = Depends(admin_write)):
+    out = await svc(request).send_digest(force=True)
+    if out.get("sent"):
+        resp = await render(request, "tools/_dc_digest_result.html", ok=True, text="Test digest sent.")
+    else:
+        why = out.get("error") or out.get("reason") or "not delivered"
+        resp = await render(request, "tools/_dc_digest_result.html", ok=False, text=why)
+    return resp

@@ -1,0 +1,7 @@
+<div id="dc-bulk"{% if b.running %} hx-get="/tools/doubles/bulk/status" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  <div class="modal-head"><h2>{{ b.phase }}</h2>{% if not b.running %}<button class="btn sm ghost icon" type="button" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>{% endif %}</div>
+  <div class="tl-bar" style="width:100%;height:6px"><i style="width:{{ (100 * b.done / b.total)|round|int if b.total else 0 }}%"></i></div>
+  <p class="mapto" role="status">{{ b.done }} of {{ b.total }} chapters · {{ b.moved }} file{{ "s" if b.moved != 1 }} trashed{% if b.failed %} · {{ b.failed }} failed{% endif %}</p>
+  {% if b.errors %}<div class="result"><ul>{% for e in b.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if b.warnings %}<div class="result"><ul>{% for e in b.warnings %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+</div>

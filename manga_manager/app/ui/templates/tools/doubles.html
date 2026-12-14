@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block actions %}{% if is_admin %}
+<button class="btn" type="button" hx-post="/tools/doubles/scan" hx-target="#dc-status" hx-swap="outerHTML">Check now</button>
+<button class="btn sig" type="button" hx-post="/tools/doubles/bulk/preview" hx-target="#bulk-body">Process all</button>
+{% endif %}{% endblock %}
+{% block content %}
+{% include "tools/_tabs.html" %}
+<p class="lead">Chapters Kavita lists with more than one file. Keep one; the others go to the trash, where they can be restored until they expire.</p>
+{% include "tools/_dc_status.html" %}
+<section class="sect" aria-labelledby="dc-h"><header><h2 id="dc-h">Doubles</h2><span class="n">{{ rows|length }}</span></header>
+  {% include "tools/_dc_list.html" %}</section>
+<section class="sect" aria-labelledby="tr-h"><header><h2 id="tr-h">Trash</h2><span class="n">{{ items|length }}</span></header>
+  {% include "tools/_dc_trash.html" %}</section>
+<section class="sect" aria-labelledby="dg-h"><header><h2 id="dg-h">Weekly digest</h2></header>
+  <div class="row" style="margin-bottom:12px"><button class="btn sm" type="button" hx-get="/tools/doubles/digest/preview" hx-target="#dg-out">Preview</button>
+    {% if is_admin %}<button class="btn sm" type="button" hx-post="/tools/doubles/digest/test" hx-target="#dg-out" hx-disabled-elt="this">Send a test</button>{% endif %}
+    <span class="mapto">{% if st.digestEnabled and st.ntfyConfigured %}Sent on weekday {{ st.digestWeekday }} (0 = Monday) at {{ st.digestHour }}:00 after a finished check.{% else %}Off, or no ntfy server set under Settings.{% endif %}</span></div>
+  <div id="dg-out" aria-live="polite"></div></section>
+{% endblock %}
+{% block dialogs %}{% if is_admin %}<dialog class="modal" id="bulk" aria-label="Process all"><div class="modal-body" id="bulk-body"></div></dialog>{% endif %}{% endblock %}

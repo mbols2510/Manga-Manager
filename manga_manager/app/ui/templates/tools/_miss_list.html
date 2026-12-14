@@ -1,0 +1,17 @@
+<div id="miss-list" {% if running or tries %}hx-get="/tools/missing/list?ignored={{ 1 if show_ignored else 0 }}&tries={{ tries - 1 if tries else 0 }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <div class="tl-status"><div class="status{% if running %} running{% elif error %} error{% endif %}"><span class="dot"></span>
+    {% if running %}Checking Kavita…{% elif error %}Last check failed{% else %}{{ open_n }} series with gaps{% endif %}</div>
+    <span class="meta">{% if checked %}Last check {{ checked[:16]|replace("T", " ") }} UTC{% else %}Not checked yet{% endif %}{% if scheduled %} · every {{ interval }} h{% else %} · schedule off{% endif %}</span>
+    {% if error %}<span class="meta" style="color:var(--warn)">{{ error }}</span>{% endif %}
+    {% if ignored_n %}<span class="grow"><a class="btn sm ghost" href="/tools/missing?ignored={{ 0 if show_ignored else 1 }}">{{ "Hide" if show_ignored else "Show" }} {{ ignored_n }} ignored</a></span>{% endif %}</div>
+  <div class="tl-list">
+    {% for s in series %}
+    <div class="tl-row{{ ' ign' if s.ignored }}"><div class="tl-miss-row">
+      <span class="tl-cover" style="background-image:url('/tools/cover/{{ s.id }}')" role="img" aria-label="Cover of {{ s.name }}"></span>
+      <span><h3>{{ s.name }}</h3><span class="tl-miss">Missing {{ s.text }}</span> <span class="sub">· {{ s.count }} chapter{{ "s" if s.count != 1 }}</span></span>
+      {% if is_admin %}{% if s.ignored %}<button class="btn sm" type="button" hx-delete="/tools/missing/ignore/{{ s.id }}?ignored={{ 1 if show_ignored else 0 }}" hx-target="#miss-list" hx-swap="outerHTML">Stop ignoring</button>
+      {% else %}<button class="btn sm ghost" type="button" hx-post="/tools/missing/ignore/{{ s.id }}?ignored={{ 1 if show_ignored else 0 }}" hx-target="#miss-list" hx-swap="outerHTML">Ignore</button>{% endif %}{% endif %}
+    </div></div>
+    {% else %}<div class="empty"><p>{% if checked %}No gaps found. Every series has all its whole chapters.{% else %}Nothing has been checked yet.{% endif %}</p></div>{% endfor %}
+  </div>
+</div>
