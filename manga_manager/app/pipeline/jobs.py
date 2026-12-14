@@ -89,6 +89,8 @@ def register_pipeline(runner: JobRunner, *, sessionmaker, kavita, suwayomi, sett
         if not await outbox.due_count():
             return {"idle": True, "message": "nothing due"}
         out = await outbox.deliver_due()
+        if out.get("quiet"):
+            return {"idle": True, "message": "quiet hours: messages wait", **out}
         return {"message": f"{out['sent']} sent, {out['retry']} to retry, {out['failed']} failed", **out}
 
     runner.register("pipeline", pipeline_job, interval=TICK_SECONDS, gate=pipeline_gate)
