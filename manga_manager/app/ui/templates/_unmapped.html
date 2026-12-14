@@ -1,0 +1,64 @@
+{% if disc.count %}
+<div class="found" role="status">
+  <span class="sticker" aria-hidden="true">New</span>
+  <div><p><strong>{{ disc.count }} new item{{ "" if disc.count == 1 else "s" }} found.</strong></p>
+    <p class="sub">Set each one up to start moving chapters, or ignore it to hide it from this list.</p></div>
+</div>
+{% endif %}
+{% for src, msg in disc.errors.items() %}
+<p class="formerr" role="alert">Could not read {{ src|capitalize }}: {{ msg }}</p>
+{% endfor %}
+{% if not disc.configured.kavita or not disc.configured.suwayomi %}
+<p class="mapto">{% if not disc.configured.kavita %}Kavita{% endif %}{% if not disc.configured.kavita and not disc.configured.suwayomi %} and {% endif %}{% if not disc.configured.suwayomi %}Suwayomi{% endif %} {{ "is" if disc.configured.kavita != disc.configured.suwayomi else "are" }} not configured, so nothing can be discovered from {{ "it" if disc.configured.kavita != disc.configured.suwayomi else "them" }}. See <a href="/settings">Settings</a>.</p>
+{% endif %}
+{% if disc.count %}
+<section class="sect" aria-labelledby="unm-h">
+  <header><h2 id="unm-h">Unmapped</h2><span class="n">{{ disc.count }}</span></header>
+  <div class="cards">
+    {% for p in pairs %}
+    <article class="lib new">
+      <div class="head"><h3>{{ p.category.name }}</h3><div class="tags"><span class="pill mid">Suwayomi category</span></div></div>
+      <dl class="chain">
+        <div><dt>Manga</dt><dd>{{ p.category.manga_count }} in this category</dd></div>
+        <div><dt>Kavita</dt><dd>{% if p.kavita %}library “{{ p.kavita.name }}” has the same name{% else %}<span class="mapto">pick one in the next step</span>{% endif %}</dd></div>
+      </dl>
+      <footer><button class="btn sm sig" type="button"
+        hx-get="/libraries/new" hx-vals='{{ ({"category": p.category.name, "kavita_id": p.kavita.id if p.kavita else ""})|tojson }}'
+        hx-target="#wizard-body" hx-swap="innerHTML">Set up</button>
+        <button class="btn sm ghost" type="button" hx-post="/libraries/ignore" hx-disabled-elt="this"
+          title="Leave this out of the list; you can bring it back under Ignored"
+          hx-vals='{{ ({"items": ([{"source": "suwayomi", "id": p.category.id, "name": p.category.name}] + ([{"source": "kavita", "id": p.kavita.id, "name": p.kavita.name}] if p.kavita else []))|tojson})|tojson }}'>Ignore</button></footer>
+    </article>
+    {% endfor %}
+    {% for k in kavita_only %}
+    <article class="lib new">
+      <div class="head"><h3>{{ k.name }}</h3><div class="tags"><span class="pill mid">Kavita library</span></div></div>
+      <dl class="chain">
+        <div><dt>Type</dt><dd>{{ k.type }}</dd></div>
+        <div><dt>Folder</dt><dd>{% for f in k.folders %}<code>{{ f }}</code> {% else %}<span class="mapto">none reported</span>{% endfor %}</dd></div>
+        <div><dt>Suwayomi</dt><dd><span class="mapto">no category matched; choose or type one</span></dd></div>
+      </dl>
+      <footer><button class="btn sm sig" type="button"
+        hx-get="/libraries/new" hx-vals='{{ ({"kavita_id": k.id})|tojson }}' hx-target="#wizard-body" hx-swap="innerHTML">Set up</button>
+        <button class="btn sm ghost" type="button" hx-post="/libraries/ignore" hx-disabled-elt="this"
+          title="Leave this out of the list; you can bring it back under Ignored"
+          hx-vals='{{ ({"items": ([{"source": "kavita", "id": k.id, "name": k.name}])|tojson})|tojson }}'>Ignore</button></footer>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% elif disc.configured.kavita and disc.configured.suwayomi and not disc.errors %}
+<p class="mapto">Everything found in Kavita and Suwayomi is mapped{% if disc.ignored %} or ignored{% endif %}.</p>
+{% endif %}
+{% if disc.ignored %}
+<details class="ignored" id="ignored-items">
+  <summary>Ignored <span class="n">{{ disc.ignored|length }}</span></summary>
+  <p class="sub">These are left out of the new-items list and the badge. Stop ignoring one to set it up.</p>
+  <ul class="ign-list">
+    {% for i in disc.ignored %}
+    <li><span class="ign-name">{{ i.name }}</span> <span class="pill mid">{{ i.kind }}</span>{% if not i.present %} <span class="mapto">not listed right now</span>{% endif %}
+      <button class="btn sm" type="button" hx-post="/libraries/unignore" hx-vals='{{ ({"source": i.source, "id": i.id})|tojson }}' hx-disabled-elt="this">Stop ignoring</button></li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}

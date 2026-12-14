@@ -1,26 +1,39 @@
-# Manga Manager: download this file and .env.example, then
+# Manga Manager 4.0.0: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
-#   docker compose up -d                       # needs your own PostgreSQL (DATABASE_URL in .env)
-# Dashboard: http://<host>:8080
+#   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
+# Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
+# libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.0.0) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
-    env_file: .env
+    env_file:
+      - .env                                      # every variable of .env reaches the app: NTFY_TOKEN, DISCORD_WEBHOOK_URL, NOVELS_*, LOG_LEVEL, FORWARDED_ALLOW_IPS, ...
     environment:
-      PUID: ${PUID:-1000}
+      DATABASE_URL: ${DATABASE_URL}               # postgresql://user:password@host:5432/database
+      MM_DB_SCHEMA: ${MM_DB_SCHEMA:-mm4}          # 4.x tables live here; 3.x used "public", so both can share a database
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}         # first admin, created only while there are no users
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      KAVITA_URL: ${KAVITA_URL:-}                 # addresses as this container reaches them
+      KAVITA_API_KEY: ${KAVITA_API_KEY:-}         # an admin's key
+      SUWAYOMI_URL: ${SUWAYOMI_URL:-}
+      SUWAYOMI_USERNAME: ${SUWAYOMI_USERNAME:-}  # only when Suwayomi uses basic auth
+      SUWAYOMI_PASSWORD: ${SUWAYOMI_PASSWORD:-}
+      PUID: ${PUID:-1000}                         # files are written as this user and group (0 is refused)
       PGID: ${PGID:-1000}
       UMASK: "002"
-      TZ: ${TZ:-Europe/Brussels}
-      DC_MANGA_ROOT: /manga                       # container path; MANGA_ROOT below is a host path
+      TZ: ${TZ:-Europe/Brussels}                  # quiet hours, digest hour and log times
     ports:
-      - "${WEB_PORT:-8080}:8080"
+      - "${WEB_PORT:-8080}:8080"                  # the container always listens on 8080
     volumes:
-      - ./config:/config                         # config.yml (library mapping), cover frames
-      - ./data:/data                             # logs, CBZ scratch space
-      - ${SUWAYOMI_DOWNLOADS:-./suwayomi-downloads}:/suwayomi/downloads   # Suwayomi download folder
-      - ${MANGA_ROOT:-./manga}:/manga
-      - ${NOVELS_INPUT:-./novels}:/novels         # optional: epub input folders for the light novel libraries            # Kavita library folders (Regular / Adult / Hentai)
+      - ./data:/data                                                    # trash (/data/trash) and the CBZ editor's scratch folder; logs go to docker logs
+      - ./config:/config                                                # optional cover frames (/config/frames); config.yml only for the 3.x import
+      # Suwayomi's downloads and the Kavita libraries should be on ONE mount for instant moves: with a NAS, mount the
+      # parent once (for example /mnt/nas/books:/nas) and use /nas/suwayomi/downloads/mangas and /nas/manga in Settings
+      # and Libraries. Two separate bind mounts of one share make every chapter a network copy (README, "Performance notes").
+      - ${SUWAYOMI_DOWNLOADS:-./suwayomi-downloads}:/suwayomi/downloads  # Suwayomi's download folder (mangas/ and thumbnails/ inside)
+      - ${MANGA_ROOT:-./manga}:/manga                                   # Kavita library folders
+      # - ${NOVELS_INPUT:-./novels}:/novels                             # optional: novel / fanfic intake folders (Libraries > Intake folder)

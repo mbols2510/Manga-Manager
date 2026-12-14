@@ -1,0 +1,3 @@
+{% if not rule %}{% elif not known %}<p class="dim">Suwayomi categories are unavailable, so the rule cannot be previewed.</p>
+{% elif hits %}<p class="ok">Matches {{ hits|length }} categor{{ "y" if hits|length == 1 else "ies" }}: {{ hits|join(", ") }}.</p>
+{% else %}<p class="mid">No Suwayomi category matches this yet. Check the spelling.</p>{% endif %}

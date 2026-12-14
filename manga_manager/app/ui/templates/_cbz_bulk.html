@@ -1,0 +1,13 @@
+<div class="modal-head"><h2>Bulk edit {{ ids|length }} file{{ "s" if ids|length != 1 }}</h2><button class="btn sm ghost" type="button" data-close>Close</button></div>
+<p class="mapto">Operations run in order, files in natural name order. Preview shows exactly what would change.</p>
+<form id="bulk-form" hx-post="/tools/cbz/bulk/preview" hx-target="#bulk-result">
+  {% for i in ids %}<input type="hidden" name="ids" value="{{ i }}">{% endfor %}
+  <div id="ops" class="t-ops">
+    
+    {% include "_cbz_op.html" with context %}
+  </div>
+  <button class="btn sm ghost" type="button" data-add-op="#ops" data-template="op-template">Add operation</button>
+  <div id="bulk-result" aria-live="polite"></div>
+  <div class="modal-foot"><button class="btn" type="submit">Preview</button></div>
+</form>
+<template id="op-template">{% include "_cbz_op_row.html" %}</template>

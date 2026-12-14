@@ -1,0 +1,15 @@
+<div id="dc-list" class="tl-list" hx-get="/tools/doubles/list" hx-trigger="dc-changed from:body" hx-swap="outerHTML">
+  {% for r in rows %}
+  <details class="tl-row" id="dc-s-{{ r.id }}">
+    <summary hx-get="/tools/doubles/series/{{ r.id }}" hx-trigger="click once" hx-target="#dc-b-{{ r.id }}" hx-swap="innerHTML">
+      <span class="tl-cover"><img src="/tools/cover/{{ r.id }}" alt="" width="44" height="62" loading="lazy" decoding="async" onerror="this.remove()"></span>
+      <span><h3>{{ r.name }}</h3><span class="sub">{{ r.library or "" }}{% if r.library %} · {% endif %}{{ r.count }} chapter{{ "s" if r.count != 1 }}: {{ r.range }}</span></span>
+      <span class="pill mid">{{ r.count }}</span>
+    </summary>
+    <div class="tl-body" id="dc-b-{{ r.id }}"><p class="mapto">Loading…</p></div>
+  </details>
+  {% else %}
+  <div class="empty"><p>No chapter has more than one file.</p></div>
+  {% endfor %}
+  {% if oob %}<span class="n" id="dc-n" hx-swap-oob="true">{{ rows|length }}</span>{% endif %}
+</div>

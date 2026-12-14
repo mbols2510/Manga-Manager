@@ -1,0 +1,10 @@
+{% if error %}<p class="formerr" role="alert">{{ error }}</p>{% else %}
+<div class="result">
+  {% set n = namespace(c=0) %}
+  {% for p in preview %}{% if p.changes %}{% set n.c = n.c + 1 %}
+    <div><strong>{{ p.name }}</strong><ul>{% for c in p.changes %}<li>{{ c.field }}: <s>{{ c.old or "empty" }}</s> to <strong>{{ c.new or "empty" }}</strong></li>{% endfor %}</ul></div>
+  {% endif %}{% endfor %}
+  {% if not n.c %}<p>Nothing would change.</p>{% endif %}
+</div>
+{% if n.c %}<p class="t-apply"><button class="btn sig" type="button" hx-post="/tools/cbz/bulk/apply" hx-include="#bulk-form" hx-swap="none">Apply to {{ n.c }} file{{ "s" if n.c != 1 }}</button></p>{% endif %}
+{% endif %}

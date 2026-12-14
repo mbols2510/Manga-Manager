@@ -1,6 +1,8 @@
 """Entry point.
 
-    python -m manga_manager            # dashboard + scheduled runs (what the container does)
+    python -m manga_manager            # 4.x dashboard + scheduled jobs (serve-v4; what the container does)
+    python -m manga_manager serve-legacy   # the 3.x code (Flask), kept for rollback
+    python -m manga_manager import-v3 [--dry-run]   # copy a 3.x database/config.yml into the 4.x tables
     python -m manga_manager import-legacy --move-manga history.db --double-chapters DIR --collections DIR
     python -m manga_manager run-once   # a single run, then exit
     python -m manga_manager check      # test connections and config, change nothing
@@ -356,9 +358,34 @@ def serve(cfg: Config, db: Database, settings: Settings) -> int:
     return 0
 
 
+def import_v3_command(args) -> int:
+    from .app.config import BootstrapSettings
+    from .app.migrate_v3 import MigrationError, run_import
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
+    cfg = BootstrapSettings()
+    if not cfg.database_url:
+        print("No database configured. Set DATABASE_URL (the same one 4.x uses).", file=sys.stderr)
+        return 2
+    try:
+        report = run_import(cfg.database_url, target_schema=cfg.db_schema, source_schema=args.source_schema,
+                            config_path=args.config, dry_run=args.dry_run, check_paths=not args.skip_path_check)
+    except MigrationError as exc:
+        print(f"Import stopped: {exc}", file=sys.stderr)
+        return 1
+    print(report.text())
+    if args.dry_run:
+        print("\nDry run: nothing was written. Run again without --dry-run to import.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="manga_manager", description="Move Suwayomi downloads into Kavita.")
-    parser.add_argument("command", nargs="?", default="serve", choices=["serve", "run-once", "check", "hash-password", "import-legacy"])
+    parser.add_argument("command", nargs="?", default="serve-v4",
+                        choices=["serve", "serve-v4", "serve-legacy", "run-once", "check", "hash-password",
+                                 "import-legacy", "import-v3"])
+    parser.add_argument("--source-schema", default="public", help="import-v3: schema holding the 3.x tables")
+    parser.add_argument("--skip-path-check", action="store_true",
+                        help="import-v3: do not switch off libraries whose folder is not visible from here")
     parser.add_argument("--move-manga", help="import-legacy: old Move Manga history.db (SQLite)")
     parser.add_argument("--double-chapters", help="import-legacy: folder with the old Double Chapters state.json")
     parser.add_argument("--collections", help="import-legacy: folder with the old Collection Manager config.json/history.json")
@@ -366,6 +393,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="log actions without changing anything")
     parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(argv)
+    if args.command in ("serve", "serve-v4"):  # 4.x FastAPI app is the default; `serve` kept as an alias
+        from .app.__main__ import serve
+        return serve()
+    if args.command == "import-v3":
+        return import_v3_command(args)
     if args.command == "hash-password":  # needs no config
         return hash_password_command()
 

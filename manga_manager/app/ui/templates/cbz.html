@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "_tools_head.html" %}
+<p class="lead">Fix ComicInfo before a chapter reaches the library. Upload archives here, edit their metadata one by one or in bulk, then download them. Your originals and the libraries are never touched.</p>
+{% if is_admin %}
+<form class="card t-drop" hx-post="/tools/cbz/upload" hx-encoding="multipart/form-data" hx-target="#cbz-list" hx-swap="outerHTML" hx-disabled-elt="find button">
+  <div class="field"><label for="cbz-files">CBZ files</label>
+    <input id="cbz-files" type="file" name="files" accept=".cbz,.zip" multiple required>
+    <span class="hint">Up to {{ max_mb }} MB per upload. Archives with unsafe paths, encrypted entries or too many files are refused.</span></div>
+  <button class="btn sig" type="submit">Upload</button>
+</form>
+{% endif %}
+{% include "_cbz_list.html" %}
+{% endblock %}
+{% block dialogs %}
+<dialog class="modal" id="cbz-dialog" aria-label="Edit ComicInfo"><div class="modal-body" id="cbz-dialog-body"></div></dialog>
+{% endblock %}

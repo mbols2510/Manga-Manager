@@ -1,0 +1,8 @@
+<section class="sect" id="combine-groups" hx-get="/tools/combine/groups" hx-trigger="combine-changed from:body" hx-swap="outerHTML" aria-labelledby="groups-h">
+  <header><h2 id="groups-h">Split chapters</h2><span class="n">{{ groups|length }} found, {{ ready }} ready</span></header>
+  {% if groups %}
+    {% for g in groups %}{% include "_combine_card.html" %}{% endfor %}
+  {% else %}
+  <div class="empty"><p>Nothing listed.{% if is_admin %} Choose Scan libraries to look through your manga folders for chapters split into parts.{% else %} An admin can scan the libraries.{% endif %}</p></div>
+  {% endif %}
+</section>

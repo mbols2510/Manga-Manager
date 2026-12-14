@@ -1,0 +1,65 @@
+{% set editing = lib_id is not none %}
+<div class="modal-head">
+  <h2>{{ "Edit library" if editing else "Approve library" }}</h2>
+  <button class="btn sm ghost icon" type="button" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
+<p class="lead" style="margin-bottom:14px">{{ "Change how this library is matched and where it lives." if editing else "Check each step. Nothing moves until you save." }}</p>
+<form hx-post="{{ '/libraries/%d/edit' % lib_id if editing else '/libraries' }}" hx-target="#wizard-body" hx-swap="innerHTML" autocomplete="off">
+  <ol class="steps">
+    <li class="step">
+      <h3>Which manga does it take?</h3>
+      <div class="field{{ ' bad' if errors.name }}"><label for="f-name">Library name</label>
+        <input type="text" id="f-name" name="name" value="{{ form.name }}" required maxlength="120"{% if errors.name %} aria-invalid="true" aria-describedby="e-name"{% endif %}>
+        <span class="hint">Shown in notifications and on the updates page.</span>
+        {% if errors.name %}<span class="err" id="e-name">{{ errors.name }}</span>{% endif %}</div>
+      <div class="field{{ ' bad' if errors.category_rule }}"><label for="f-rule">Suwayomi category</label>
+        <input type="text" id="f-rule" name="category_rule" value="{{ form.category_rule }}" required maxlength="200" list="cats"
+          hx-get="/libraries/check-rule" hx-trigger="input changed delay:350ms, load" hx-target="#rule-status"{% if errors.category_rule %} aria-invalid="true" aria-describedby="e-rule"{% endif %}>
+        <datalist id="cats">{% for c in categories %}<option value="{{ c.name }}">{% endfor %}</datalist>
+        <span class="hint">A category name, or a pattern: <code>Regular*</code> also takes “Regular - Weekly”.</span>
+        {% if errors.category_rule %}<span class="err" id="e-rule">{{ errors.category_rule }}</span>{% endif %}
+        <div class="live" id="rule-status" aria-live="polite"></div></div>
+    </li>
+    <li class="step">
+      <h3>Where does Kavita read them?</h3>
+      <div class="field{{ ' bad' if errors.kavita_library_id }}"><label for="f-kav">Kavita library</label>
+        {% if kavita_libs %}
+        <select id="f-kav" name="kavita_library_id">
+          <option value="">Do not link (no Kavita scan after moves)</option>
+          {% for k in kavita_libs %}<option value="{{ k.id }}" data-folder="{{ k.folders[0] if k.folders }}"{% if form.kavita_library_id|string == k.id|string %} selected{% endif %}>{{ k.name }} ({{ k.type }})</option>{% endfor %}
+        </select>
+        {% else %}
+        <input type="number" id="f-kav" name="kavita_library_id" value="{{ form.kavita_library_id }}" min="0" inputmode="numeric">
+        <span class="hint">Kavita could not be read, so enter the library id by hand.</span>
+        {% endif %}
+        {% if errors.kavita_library_id %}<span class="err">{{ errors.kavita_library_id }}</span>{% endif %}</div>
+      <div class="field{{ ' bad' if errors.path }}"><label for="f-path">Library folder</label>
+        <input type="text" id="f-path" name="path" value="{{ form.path }}" required spellcheck="false" autocapitalize="none" placeholder="/manga/Regular"
+          hx-get="/libraries/check-path" hx-trigger="input changed delay:350ms, load" hx-target="#path-status" hx-include="#lib-id"{% if errors.path %} aria-invalid="true"{% endif %}>
+        <input type="hidden" id="lib-id" name="lib_id" value="{{ lib_id if editing else '' }}">
+        <span class="hint">The folder as this container sees it. {% if from_kavita %}Prefilled from Kavita; adjust it if your mounts differ.{% endif %}</span>
+        {% if errors.path %}<span class="err" role="alert">{{ errors.path }}</span>{% endif %}
+        <div class="live" id="path-status" aria-live="polite"></div></div>
+    </li>
+    <li class="step">
+      <h3>What is it, and who hears about it?</h3>
+      <div class="field"><span class="lbl" id="type-l">Type</span>
+        <div class="seg" role="radiogroup" aria-labelledby="type-l">
+          {% for t in types %}<label><input type="radio" name="type" value="{{ t }}"{% if form.type == t %} checked{% endif %}><span>{{ type_label[t] }}</span></label>{% endfor %}
+        </div>
+        {% if errors.type %}<span class="err">{{ errors.type }}</span>{% endif %}</div>
+      <div class="field{{ ' bad' if errors.intake_path }}" id="intake-field"><label for="f-intake">Intake folder <span style="font-weight:400">(novel and fanfic only)</span></label>
+        <input type="text" id="f-intake" name="intake_path" value="{{ form.intake_path }}" spellcheck="false" autocapitalize="none" placeholder="/novels/fanfiction">
+        <span class="hint">Where another app drops epubs (novel) or AO3 HTML downloads (fanfic): <code>&lt;intake&gt;/&lt;Series or work&gt;/file</code>. Files are filed into the library folder above.</span>
+        {% if errors.intake_path %}<span class="err" role="alert">{{ errors.intake_path }}</span>{% endif %}</div>
+      <div class="field"><label for="f-topic">Notification topic <span style="font-weight:400">(optional)</span></label>
+        <input type="text" id="f-topic" name="notify_topic" value="{{ form.notify_topic }}" maxlength="200" autocapitalize="none">
+        <span class="hint">The ntfy topic that gets updates for this library. Leave empty for none.</span></div>
+      <div class="field"><label class="check"><input type="checkbox" name="enabled"{% if form.enabled %} checked{% endif %}> Enabled: move chapters for this library</label></div>
+    </li>
+  </ol>
+  <div class="modal-foot">
+    <button class="btn ghost" type="button" data-close>Cancel</button>
+    <button class="btn sig" type="submit">{{ "Save changes" if editing else "Approve and save" }}</button>
+  </div>
+</form>

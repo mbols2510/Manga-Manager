@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block actions %}
+{% if is_admin %}
+<button class="btn ghost" type="button" hx-get="/libraries/import" hx-target="#wizard-body" hx-swap="innerHTML">Import from config.yml</button>
+<button class="btn sig" type="button" hx-get="/libraries/new" hx-target="#wizard-body" hx-swap="innerHTML">Add library</button>
+{% endif %}
+{% endblock %}
+{% block content %}
+<p class="lead">Each library sends manga from a Suwayomi category into a Kavita library folder. New categories and Kavita libraries show up below as soon as they appear.</p>
+{% if is_admin %}
+<div id="unmapped" hx-get="/libraries/unmapped" hx-trigger="load, libraries-changed from:body, every 120s" hx-swap="innerHTML">
+  <p class="mapto" aria-live="polite">Looking for new categories and libraries…</p>
+</div>
+{% endif %}
+{% include "_library_list.html" %}
+{% endblock %}
+{% block dialogs %}
+{% if is_admin %}
+<dialog class="modal" id="wizard" aria-label="Library"><div class="modal-body" id="wizard-body"></div></dialog>
+{% endif %}
+{% endblock %}

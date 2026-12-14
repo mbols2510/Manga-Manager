@@ -1,0 +1,26 @@
+{# One status card. `loading`: the placeholder drawn with the page; it checks itself as soon as it loads. #}
+{% set key = c.key %}
+<article class="sc {{ 'is-loading' if loading else 'is-' ~ c.state }}" id="sc-{{ key }}" hx-get="/settings/status/{{ key }}" hx-swap="outerHTML"
+  hx-trigger="{% if loading %}load, {% endif %}every 60s [document.visibilityState === 'visible'], recheck from:body" aria-live="polite">
+  <header><span class="dot" aria-hidden="true"></span><h3>{{ c.name }}</h3>
+    <span class="state">{% if loading %}Checking…{% elif c.state == "ok" %}Working{% elif c.state == "down" %}Not working{% else %}Not set up{% endif %}</span></header>
+  {% if loading %}
+  <p class="line">Checking {{ c.name }}…</p>
+  {% else %}
+  <p class="line">{{ c.headline }}</p>
+  {% if c.detail %}<p class="why{{ ' bad' if c.state == 'down' }}">{{ c.detail }}</p>{% endif %}
+  {% if c.hint %}<p class="why">{{ c.hint }}</p>{% endif %}
+  <dl class="facts">
+    {% if c.address %}<div><dt>Address</dt><dd><code>{{ c.address }}</code></dd></div>{% endif %}
+    {% if c.version %}<div><dt>Version</dt><dd>{{ c.version }}</dd></div>{% endif %}
+    {% if c.ms is not none and c.state != "off" %}<div><dt>Answered in</dt><dd>{{ c.ms }} ms</dd></div>{% endif %}
+  </dl>
+  {% if c.folders %}
+  <details class="folders"{% if c.state == "down" %} open{% endif %}><summary>{{ c.folders|length }} folders</summary>
+    <ul>{% for i in c.folders %}<li class="{{ 'ok' if i.ok else 'bad' }}"><span class="fl">{{ i.label }}</span> <code>{{ i.path }}</code> <span class="fd">{{ i.detail }}</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  <footer><span class="when">Checked {{ c.checked }}</span>
+    <button class="btn sm ghost" type="button" hx-get="/settings/status/{{ key }}" hx-target="#sc-{{ key }}" hx-swap="outerHTML" hx-indicator="#sc-{{ key }}" hx-disabled-elt="this">Check again</button></footer>
+  {% endif %}
+</article>

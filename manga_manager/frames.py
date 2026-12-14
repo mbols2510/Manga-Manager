@@ -25,6 +25,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from .app.categories import matching_pattern
+
 log = logging.getLogger(__name__)
 
 BUILTIN_DIR = Path(__file__).parent / "static" / "frames"
@@ -129,9 +131,12 @@ class FrameStore:
 
     def frames_for(self, category: str) -> list[Frame]:
         """Every usable frame for a category (#13); the dashboard picks one at random per cover."""
-        if slug(category) not in {slug(c) for c in self.categories}:
+        pattern = matching_pattern(self.categories, category)
+        if pattern is None:
             return []
-        for group in (slug(category), DEFAULT_GROUP):
+        for group in dict.fromkeys((slug(category), slug(pattern.replace("*", " ").replace("?", " ")), DEFAULT_GROUP)):
+            if not group:
+                continue
             files = self._files(group)
             if files:  # your own frames, even when none of them is usable (the log says why)
                 return [f for f in map(self._load, files) if f]

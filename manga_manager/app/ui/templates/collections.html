@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block actions %}
+{% if is_admin %}
+<button class="btn ghost" type="button" hx-get="/tools/collections/rules/new" hx-target="#col-dialog-body" hx-swap="innerHTML">Add rule</button>
+<button class="btn ghost" type="button" hx-post="/tools/collections/run" hx-vals='{"dry_run": "1"}' hx-target="#col-status" hx-swap="outerHTML">Dry run</button>
+<button class="btn sig" type="button" hx-post="/tools/collections/run" hx-target="#col-status" hx-swap="outerHTML">Run now</button>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% include "_tools_head.html" %}
+<p class="lead">Rules file your Kavita series into collections by genre, tag, author, status, age rating, library or name. A rule only adds series that are not in the collection yet. Rules that remove series take back only the ones they put there.</p>
+{% include "_col_status.html" %}
+{% include "_col_rules.html" %}
+<section class="sect" id="col-history" hx-get="/tools/collections/history" hx-trigger="runs-changed from:body" hx-swap="outerHTML">
+  {% include "_col_history_inner.html" %}
+</section>
+{% endblock %}
+{% block dialogs %}
+{% if is_admin %}<dialog class="modal" id="col-dialog" aria-label="Rule"><div class="modal-body" id="col-dialog-body"></div></dialog>{% endif %}
+{% endblock %}

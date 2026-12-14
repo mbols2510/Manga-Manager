@@ -3,7 +3,8 @@ name: Publish Docker image
 # Publishes ghcr.io/<owner>/manga-manager
 #   push to main     -> :latest, :main
 #   release v3.3.1   -> :3.3.1, :3.3, :latest
-# The tests (ci.yml) must pass first, and a release tag must equal the application version.
+# The tests (ci.yml) must pass first (skipped when the released commit already passed CI), the amd64 image is
+# smoke-tested, and a release tag must equal the application version.
 on:
   release:
     types: [published]
@@ -19,11 +20,40 @@ env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/manga-manager
 
 jobs:
+  # A release is cut from a commit that was already tested (CI on the branch or on main). Do not run the 3+ minute suite
+  # again for the same commit; anything else (push to main, manual run, untested commit) is tested here.
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      tested: ${{ steps.tested.outputs.tested }}
+    steps:
+      - id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          tested=no
+          if [ "$EVENT" = release ]; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+                  --jq '[.check_runs[] | select((.name == "test" or .name == "test / test") and .conclusion == "success")] | length')
+            [ "${n:-0}" -gt 0 ] && tested=yes
+          fi
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+          echo "commit $GITHUB_SHA already tested: $tested"
+
   test:
+    needs: check
+    if: ${{ needs.check.outputs.tested != 'yes' }}
     uses: ./.github/workflows/ci.yml
+    with:
+      smoke: "no"     # the image that is published is smoke-tested below
 
   publish:
-    needs: test
+    needs: [check, test]
+    if: ${{ always() && needs.check.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -37,7 +67,8 @@ jobs:
             echo "Release tag $TAG does not match manga_manager.__version__ ($version)" >&2
             exit 1
           fi
-      - uses: docker/setup-qemu-action@v4
+      # no QEMU: the Dockerfile has no RUN step in the arm64 image (dependencies are fetched natively for the target
+      # platform, fonts are plain files), so nothing has to be emulated
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
@@ -53,7 +84,15 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=ref,event=branch
             type=raw,value=latest,enable={{is_default_branch}}
-      - uses: docker/build-push-action@v7
+      - name: Build the amd64 image and smoke-test it before anything is pushed
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: manga-manager:ci
+          cache-from: type=gha
+      - run: .github/scripts/smoke.sh manga-manager:ci
+      - uses: docker/build-push-action@v7      # amd64 layers come from the build above, arm64 is COPY steps only
         with:
           context: .
           platforms: linux/amd64,linux/arm64

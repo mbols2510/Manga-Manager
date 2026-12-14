@@ -1,0 +1,21 @@
+<div class="wf-node k-{{ n.kind }}{% if n.step and not n.step.enabled %} off{% endif %}">
+  <h4>{{ n.label }}</h4>
+  <span class="sub">{{ n.sub }}</span>
+  {% if n.badge %}<span class="badge-run">{{ n.badge }}</span>{% endif %}
+  {% if n.step %}
+    {% if n.step.anchor %}<span class="sub">{{ anchors[n.step.anchor] }}</span>{% endif %}
+    {% if is_admin %}<div class="row">
+      <button class="btn sm ghost" type="button" hx-post="/tools/workflow/steps/{{ n.step.id }}/toggle" hx-target="#wf-graph" hx-swap="outerHTML">{{ "Turn off" if n.step.enabled else "Turn on" }}</button>
+      <button class="btn sm ghost" type="button" hx-get="/tools/workflow/steps/{{ n.step.id }}/edit" hx-target="#wf-step-body" hx-swap="innerHTML">Edit</button>
+      <button class="btn sm ghost danger" type="button" hx-delete="/tools/workflow/steps/{{ n.step.id }}" hx-target="#wf-graph" hx-swap="outerHTML" hx-confirm="Remove this step?">Remove</button></div>
+    {% elif not n.step.enabled %}<span class="pill">Off</span>{% endif %}
+  {% elif n.fields %}
+  <details><summary>Settings</summary>
+    <form hx-post="/tools/workflow/settings" hx-target="#wf-graph" hx-swap="outerHTML"><fieldset{% if not is_admin %} disabled{% endif %}>
+      {% for f in n.fields %}<div class="field"><input type="hidden" name="present:{{ f.key }}" value="1">
+        {% if f.kind == "bool" %}<label class="check"><input type="checkbox" name="{{ f.key }}"{% if f.value %} checked{% endif %}> {{ f.label }}</label>
+        {% else %}<label for="f-{{ f.key }}">{{ f.label }}</label><input type="number" id="f-{{ f.key }}" name="{{ f.key }}" value="{{ f.value }}" min="{{ f.min }}" max="{{ f.max }}" inputmode="numeric">{% endif %}
+        {% if f.hint %}<span class="hint">{{ f.hint }}</span>{% endif %}</div>{% endfor %}
+      {% if is_admin %}<button class="btn sm sig" type="submit">Save</button>{% endif %}</fieldset></form></details>
+  {% endif %}
+</div>

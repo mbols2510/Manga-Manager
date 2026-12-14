@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#08080a">
+<title>{% block title %}{{ page_title }}{% endblock %} · Manga Manager</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/icon-180.png">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23e4002b'/><text x='50' y='72' font-size='64' text-anchor='middle' font-family='sans-serif' font-weight='900' fill='white'>M</text></svg>">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preload" href="/static/fonts/dela.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
+<link rel="stylesheet" href="/static/pages.css?v={{ asset_v }}">
+<script defer src="/static/htmx.min.js?v={{ asset_v }}"></script>
+<script defer src="/static/app.js?v={{ asset_v }}"></script>
+<script defer src="/static/pwa.js?v={{ asset_v }}" data-worker="/service-worker.js" data-scope="/"></script>
+</head>
+<body hx-headers='{{ {"X-CSRF-Token": csrf}|tojson }}'>
+{% macro navlinks() %}
+  {% for key, label, href, icon in nav %}
+  <a class="rb" href="{{ href }}"{% if active == key %} aria-current="page"{% endif %}>
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg>{{ label }}
+    {% if key == "libraries" and is_admin %}{% include "_badge.html" %}{% endif %}
+  </a>
+  {% endfor %}
+{% endmacro %}
+<div class="shell">
+  <nav class="rail" aria-label="Main">
+    <div class="mk" aria-hidden="true">M</div>
+    {{ navlinks() }}
+    <div class="sp"></div>
+    <div class="account"><div class="avatar" aria-hidden="true">{{ user.username[:1]|upper }}</div>
+      <span class="sr">Signed in as {{ user.username }} ({{ user.role }})</span>
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Log out</button></form></div>
+  </nav>
+  <div class="main">
+    <header class="top"><h1>{{ page_title }}</h1>
+      <div class="acts">{% block actions %}{% endblock %}</div>
+    </header>
+    {% block content %}{% endblock %}
+    <footer class="pg">Manga Manager {{ version }} · {{ user.username }} ({{ user.role }}){% if not is_admin %} · read-only{% endif %}</footer>
+  </div>
+</div>
+<nav class="bottom" aria-label="Main">{{ navlinks() }}</nav>
+<div id="toasts" role="status" aria-live="polite"></div>
+{% block dialogs %}{% endblock %}
+</body>
+</html>

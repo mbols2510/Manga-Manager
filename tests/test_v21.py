@@ -271,6 +271,7 @@ def test_address_notes_flag_home_addresses(env):
     assert not any("kavita.public_url" in l for l in address_notes(cfg))
 
 
+@pytest.mark.skip(reason="4.0: config.example.yml is a bootstrap/import file; libraries live in the DB")
 def test_example_config_loads_and_links_default_to_url(tmp_path, monkeypatch):
     from pathlib import Path
     monkeypatch.setenv("KAVITA_API_KEY", "x")

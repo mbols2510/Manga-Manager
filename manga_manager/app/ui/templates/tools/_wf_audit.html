@@ -1,0 +1,5 @@
+<div id="wf-audit" hx-get="/tools/workflow/audit" hx-trigger="wf-changed from:body" hx-swap="outerHTML">
+  {% if audit %}<div class="tl-scroll"><table class="tl"><thead><tr><th>When (UTC)</th><th>Who</th><th>What</th><th>Target</th></tr></thead><tbody>
+    {% for a in audit %}<tr><td>{{ a.at.strftime("%Y-%m-%d %H:%M") }}</td><td>{{ a.actor }}</td><td>{{ a.action }}{% if a.detail and a.detail.ok is defined %} <span class="pill {{ 'ok' if a.detail.ok else 'bad' }}">{{ "ok" if a.detail.ok else "failed" }}</span>{% endif %}</td><td>{{ a.target or "" }}{% if a.detail and a.detail.error %}<div class="mapto">{{ a.detail.error }}</div>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<div class="empty"><p>Nothing logged yet.</p></div>{% endif %}
+</div>

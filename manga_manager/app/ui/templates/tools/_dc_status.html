@@ -1,0 +1,14 @@
+<div class="tl-status" id="dc-status" hx-get="/tools/doubles/status?seen={{ sig|urlencode }}&was={{ 1 if busy else 0 }}{% if tries %}&tries={{ tries - 1 }}{% endif %}" hx-trigger="{% if busy or tries %}every 2s{% else %}every 20s, dc-changed from:body{% endif %}" hx-swap="outerHTML">
+  <div class="status{% if busy %} running{% elif st.lastError %} error{% endif %}"><span class="dot"></span>
+    {% if st.bulk.running %}Processing {{ st.bulk.done }} of {{ st.bulk.total }}…
+    {% elif st.scanning %}Checking {{ st.scanDone }} of {{ st.scanTotal }} series…
+    {% elif st.lastError %}Last check failed
+    {% else %}{{ st.seriesWithDuplicates }} series with doubles{% endif %}</div>
+  {% if st.scanning and st.scanTotal %}<div class="tl-bar" aria-hidden="true"><i style="width:{{ (100 * st.scanDone / st.scanTotal)|round|int }}%"></i></div>{% endif %}
+  <span class="meta">{% if st.lastScan %}Last check {{ st.lastScan[:16]|replace("T", " ") }} UTC{% else %}Not checked yet{% endif %} · every {{ st.scanIntervalMinutes }} min</span>
+  {% if st.lastError %}<span class="meta" style="color:var(--warn)">{{ st.lastError }}</span>{% endif %}
+  <span class="grow row">
+    <span class="pill {{ 'ok' if st.autoResolve else '' }}">{{ "Settles doubles when moving" if st.autoResolve else "Manual only" }}</span>
+    <span class="pill">Trash kept {{ st.trashRetentionDays ~ " days" if st.trashRetentionDays else "until purged" }}</span>
+  </span>
+</div>

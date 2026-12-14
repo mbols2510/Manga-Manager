@@ -1,146 +1,18 @@
-# Manga Manager configuration.
-# Copy this file to ./config/config.yml (next to docker-compose.yml) and adjust.
-# ${VAR} values are read from the environment / .env file, so secrets stay out of this file.
-# All paths are paths INSIDE the container (see the volumes in docker-compose.yml).
+# Manga Manager 4 does NOT use this file. It is a template for the one-time import of a 3.x installation
+# (python -m manga_manager import-v3, or Settings > Migrate from 3.x; Libraries > "Import from config.yml" reads only the
+# `libraries:` section). Everything is configured in the web UI (Libraries, Settings) and stored in PostgreSQL; the
+# connections come from the environment (.env):
+#   DATABASE_URL, KAVITA_URL, KAVITA_API_KEY, SUWAYOMI_URL, SUWAYOMI_USERNAME, SUWAYOMI_PASSWORD,
+#   ADMIN_USERNAME / ADMIN_PASSWORD (first admin)
+# A fresh 4.x install does not need a config.yml at all.
+#
+# For a migration, put your old 3.x config.yml here (/config/config.yml, or point MANGA_MANAGER_CONFIG at it); the importer
+# understands the same sections as 3.x: libraries (a category becomes the rule "<category>*"), novels (libraries, ntfy_*,
+# discord_webhook_url), aliases, schedule, paths, suwayomi, kavita, covers, ntfy, discord, frame, web (public_url, keep_days,
+# blur_categories, mature_categories, auth.users). ${VAR} references are expanded from the environment. Settings already
+# saved in 4.x are never overwritten and the file is never modified.
 
-schedule:
-  interval_minutes: 15        # how often to look for new downloads
-  run_on_start: true          # also run immediately when the container starts
-
-paths:
-  downloads: /suwayomi/downloads/mangas              # Suwayomi: <source>/<manga>/<chapter>.cbz
-  suwayomi_thumbnails: /suwayomi/downloads/thumbnails   # covers are read from here as they are (no copy, no conversion)
-  data: /data                                        # history.db, logs, CBZ scratch space
-  settle_seconds: 120                                # only move a manga once its folder is untouched for this long
-  wait_for_whole_manga: true                         # true: move a manga in one go once its download is complete
-                                                     # false: move each chapter as soon as it's settle_seconds old
-  extensions: [".cbz"]
-
-suwayomi:
-  url: ${SUWAYOMI_URL}
-  username: ${SUWAYOMI_USERNAME}                     # leave empty if Suwayomi has no basic auth
-  password: ${SUWAYOMI_PASSWORD}
-  check_download_queue: true                         # also wait while Suwayomi still has chapters of the manga
-                                                     # queued or downloading (failed downloads don't block)
-  official_library: ${SUWAYOMI_OFFICIAL_LIBRARY:ADULT_OFFICIAL}  # Suwayomi category whose manga are added to the aliases
-                                                     # automatically, with the Kavita source left EMPTY. Nothing is moved
-                                                     # for them until you set the Kavita series under Aliases. "" = off
-  no_official_categories: [ADULT, ADULT_COMPLETE]    # manga in these Suwayomi categories are added to the aliases as
-                                                     # "no official version yet" (a to-do list; they are still processed
-                                                     # normally). Exact name, case-insensitive. [] = off
-
-kavita:
-  url: ${KAVITA_URL}                                 # how the container reaches Kavita on the NUC (API calls)
-  public_url: ""                                     # address the dashboard's "open in Kavita" links use, e.g.
-                                                     # https://kavita.example.com - set this when you open the
-                                                     # dashboard away from home; empty = same as url
-  api_key: ${KAVITA_API_KEY}                         # Kavita > User settings > API key / Auth keys
-  align_series_name: true                            # write Kavita's series name into new chapters when the
-                                                     # source renamed the manga, so they join the existing series
-  new_series_timeout: 300                            # seconds to wait for a new series to appear after a library scan
-  scan_delay: 10                                     # seconds between two scan requests to Kavita
-                                                     # (library and series scans); 0 = no pause
-  scan_bulk_enabled: false                           # many updated series in one library: send ONE library scan
-                                                     # instead of a scan per series (off = scan each series)
-  scan_bulk_threshold: 5                             # a library scan replaces the series scans once MORE than this
-                                                     # many different series were updated in that library in one run
-  scan_poll_interval: 15                             # seconds between checks whether Kavita is still scanning;
-                                                     # every scan waits until Kavita is free (admin API key needed)
-  scan_wait_timeout: 1800                            # stop waiting after this many seconds and scan anyway
-
-# Suwayomi category -> Kavita library. The category is matched as a prefix, case-insensitive
-# (so "Regular" also matches "Regular - Weekly"), like the v1 script did.
-libraries:
-  - category: Regular
-    kavita_library_id: 1
-    path: /manga/Regular
-  - category: Adult
-    kavita_library_id: 2
-    path: /manga/Adult
-  - category: Hentai
-    kavita_library_id: 3
-    path: /manga/Hentai
-
-# Light novels (work in progress): epub files that another app drops into one input folder per library are filed into
-# a Kavita library folder, Kavita is scanned, and the update shows on the dashboard under "Novels". No aliases.
-# Input layout: <input>/<Series>/<file>.epub. A folder is moved once nothing in it changed for paths.settle_seconds.
-novels:
-  enabled: false
-  # Novel notifications go to their own ntfy topic and Discord channel; leave empty for none. They read like the
-  # manga ones, with the library name (Fanfiction, +18 Fanfiction, ...) instead of "Manga".
-  ntfy_url: ""                 # default: the ntfy url above (the ntfy token is only sent to that same server)
-  ntfy_topic: ""
-  ntfy_token: ""
-  discord_webhook_url: ""
-  libraries:
-    - {label: Light novels,    input: /novels/light-novels,    kavita_library_id: 4, path: /manga/Light novels}
-    - {label: Fanfiction,      input: /novels/fanfiction,      kavita_library_id: 5, path: /manga/Fanfiction}
-    - {label: +18 Fanfiction,  input: /novels/fanfiction-18,   kavita_library_id: 6, path: /manga/+18 Fanfiction}
-
-# Manual title mapping, for manga whose Suwayomi title is completely different from the Kavita
-# series name (e.g. after migrating to another source). Decorations like "(Official)", "[Digital]"
-# or "〘Official〙" are handled automatically and don't need an alias.
-# Run `docker compose run --rm manga-manager check` to see which Kavita series have no match.
-# You can also add, change and delete aliases on the dashboard (Aliases button); those are kept in
-# data/history.db, and replace an alias here for the same title.
-aliases: {}
-#  "Suwayomi title": "Kavita series name"
-
-covers:
-  enabled: true              # give every unlocked Kavita series its Suwayomi cover
-  lock: true                 # lock the cover in Kavita after setting it (also marks it as done)
-  write_cover_file: false    # ALSO drop cover.png in each series folder. Kavita itself ignores this file
-                             # (see docs/covers.md); useful only for other readers or future Kavita versions.
-
-ntfy:
-  enabled: ${NTFY_ENABLED:-false}
-  url: ${NTFY_URL}
-  topic: Manga_Updates
-  template: MangaUpdates     # server-side template, see ntfy/MangaUpdates.yml; "" = built-in text.
-                             # Not used while attach_cover is on: ntfy doesn't apply templates to messages
-                             # with an image, so Manga Manager then writes the same text itself.
-  token: ${NTFY_TOKEN}
-  delay_seconds: 10          # seconds between two notifications, so they don't all arrive at once
-  attach_icon: true          # use the cover as notification icon (needs web.public_url)
-  attach_cover: true         # also attach the cover as a large image (Android app; needs web.public_url,
-                             # and the phone must be able to reach that address). false = use the
-                             # server-side template again, with the cover as small icon only
-  chapter_status: true       # "Chapter: 7 (New)" / "(Replaced)"; false = plain "Chapter: 7" as before
-
-discord:                     # optional cards next to ntfy (ntfy is unchanged)
-  enabled: ${DISCORD_ENABLED:-false}
-  webhook_url: ${DISCORD_WEBHOOK_URL}
-  emoji_new: ""              # custom server emoji, e.g. <:mm_new:123456789>; empty = green square
-  emoji_replaced: ""
-  emoji_duplicate: ""
-
-web:
-  enabled: true
-  port: 8080                 # port inside the container; map it in docker-compose.yml
-  title: Manga updates
-  public_url: ""             # e.g. http://192.168.1.10:8080 - enables ntfy click-through + icons
-  blur_categories: [Adult, Hentai]   # [] = never blur
-  mature_categories: [Adult, Hentai] # get an "18+" badge on their covers
-  keep_days: 14              # updates older than this are removed from the dashboard; 0 = keep all
-  frame:                     # decorative frame around covers of these categories (see README)
-    categories: [Adult, Hentai]      # [] = no frames
-                             # Every image in config/frames/mature/ is a frame (created on first start);
-                             # one is picked at random per cover. adult/ and hentai/ folders hold frames
-                             # for one category only.
-    # window: [50, 400, 50, 400]     # where the cover sits in YOUR image: top, right, bottom, left in
-                                     # pixels. Only needed when your image isn't 1400 x 1000.
-    columns: auto            # auto = double-width card for a frame wider than tall; or 1 / 2
-  allow_manual_run: true     # show the "Check for downloads" button
-  secure_cookie: ${SECURE_COOKIE:-false}   # true when you only reach the dashboard over https (login cookie gets the Secure flag)
-  behind_proxy: false        # true when the dashboard is published through Cloudflare / a reverse proxy
-  auth:
-    enabled: ${AUTH_ENABLED:-true}   # login for every tab; the first sign-up creates the first account
-    users: {}                # username: "hash" - make a hash with: docker compose run --rm manga-manager hash-password
-    #  alice: "scrypt:32768:8:1$..."
-    allow_signup: false      # true = keep the "Create account" page open after the first account
-    signup_code: ${SIGNUP_CODE:-}   # invite code the sign-up page asks for; empty = anyone can sign up
-    secret_key: ${WEB_SECRET_KEY:-} # signs logins and cover links; empty = generated once in /data/secret_key
-    session_days: 30         # how long you stay logged in
-
-log_level: INFO              # DEBUG for troubleshooting
-dry_run: false               # true = log what would happen, change nothing
+libraries: []
+#  - category: Regular
+#    kavita_library_id: 1
+#    path: /manga/Regular

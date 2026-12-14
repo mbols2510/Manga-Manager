@@ -1,0 +1,35 @@
+<section class="sect" id="cbz-list" hx-get="/tools/cbz/list" hx-trigger="cbz-changed from:body" hx-swap="outerHTML" aria-labelledby="cbz-h">
+  <header><h2 id="cbz-h">Uploaded files</h2><span class="n">{{ files|length }}</span></header>
+  {% for p in problems or [] %}<p class="formerr" role="alert"><strong>{{ p.name }}</strong>: {{ p.error }}</p>{% endfor %}
+  {% if files %}
+  <form id="cbz-form" class="t-list" method="post" action="/tools/cbz/download">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="t-bar">
+      <label class="check"><input type="checkbox" data-select-all="#cbz-form"> Select all</label>
+      <span class="t-grow"></span>
+      {% if is_admin %}<button class="btn sm" type="button" hx-post="/tools/cbz/bulk/form" hx-include="#cbz-form" hx-target="#cbz-dialog-body" hx-swap="innerHTML">Bulk edit</button>{% endif %}
+      <button class="btn sm ghost" type="submit">Download selected</button>
+      {% if is_admin %}
+      <button class="btn sm ghost danger" type="button" hx-post="/tools/cbz/remove" hx-include="#cbz-form" hx-confirm="Remove the ticked files from this page?">Remove selected</button>
+      <button class="btn sm ghost danger" type="button" hx-post="/tools/cbz/remove" hx-vals='{"all": "1"}' hx-confirm="Remove every uploaded file?">Remove all</button>
+      {% endif %}
+    </div>
+    <ul class="t-rows">
+    {% for f in files %}
+      <li class="t-row{% if f.error %} bad{% endif %}">
+        <label class="check"><input type="checkbox" name="ids" value="{{ f.id }}"><span class="sr">Select {{ f.name }}</span></label>
+        <div class="t-main"><strong class="t-name">{{ f.name }}</strong>
+          <span class="t-meta">{{ (f.size / 1048576)|round(1) }} MB{% if f.fields.Series %} · {{ f.fields.Series }}{% endif %}{% if f.fields.Number %} · No. {{ f.fields.Number }}{% endif %}{% if f.fields.Title %} · {{ f.fields.Title }}{% endif %}</span>
+          {% if f.error %}<span class="t-meta warn">{{ f.error }}</span>{% elif not f.has_info %}<span class="t-meta">No ComicInfo yet</span>{% endif %}</div>
+        <div class="t-acts">
+          <button class="btn sm" type="button" hx-get="/tools/cbz/f/{{ f.id }}" hx-target="#cbz-dialog-body" hx-swap="innerHTML">{{ "Edit" if is_admin else "View" }}</button>
+          <a class="btn sm ghost" href="/tools/cbz/f/{{ f.id }}/download">Download</a>
+        </div>
+      </li>
+    {% endfor %}
+    </ul>
+  </form>
+  {% else %}
+  <div class="empty"><p>No files yet.{% if is_admin %} Upload one or more .cbz files above to start editing.{% endif %}</p></div>
+  {% endif %}
+</section>

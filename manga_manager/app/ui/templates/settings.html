@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="lead">Connections come from <code>.env</code>. Everything else is stored in the database and applies on the next run.{% if not is_admin %} You have read-only access.{% endif %}</p>
+<section class="sect" aria-labelledby="conn-h">
+  <header><h2 id="conn-h">Connections</h2>
+    <button class="btn sm ghost" type="button" onclick="htmx.trigger(document.body, 'recheck')">Check all again</button></header>
+  <div class="sc-grid">
+    {% for c in cards %}{% set loading = true %}{% include "_status_card.html" %}{% endfor %}
+  </div>
+</section>
+<section class="sect" aria-labelledby="notif-h"><header><h2 id="notif-h">Notifications</h2></header>
+  {% include "_notify_panel.html" %}</section>
+{% include "_backup.html" %}
+{% include "_migrate_v3.html" %}
+{% include "_settings_form.html" %}
+{% endblock %}

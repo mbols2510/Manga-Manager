@@ -1,0 +1,9 @@
+{% if empty %}<p class="dim">Enter an absolute path.</p>
+{% else %}
+{% for e in rep.errors %}<p class="bad" role="alert">{{ e }}</p>{% endfor %}
+{% if rep.ok %}<p class="ok">Folder exists and is writable.</p>
+  {% if rep.same_filesystem %}<p class="ok">Same filesystem as the Suwayomi downloads, so moves are atomic.</p>
+  {% elif rep.same_filesystem is none and not source_set %}<p class="dim">Set the Suwayomi downloads folder in Settings to check for a filesystem mismatch.</p>{% endif %}
+{% endif %}
+{% for w in rep.warnings %}<p class="mid">{{ w }}</p>{% endfor %}
+{% endif %}

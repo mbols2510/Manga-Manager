@@ -1,0 +1,23 @@
+<div class="modal-head">
+  <h2>Import from config.yml</h2>
+  <button class="btn sm ghost icon" type="button" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
+<p class="lead" style="margin-bottom:14px">Reads the <code>libraries:</code> section of a 3.x config. A category such as <code>Regular</code> becomes the rule <code>Regular*</code>, which matches the same manga as before. Existing rules are skipped.</p>
+<form hx-post="/libraries/import" hx-target="#wizard-body" hx-swap="innerHTML">
+  <div class="field"><label for="f-cfg">config.yml</label>
+    <textarea id="f-cfg" name="config" spellcheck="false" placeholder="libraries:&#10;  - category: Regular&#10;    kavita_library_id: 1&#10;    path: /manga/Regular">{{ text }}</textarea>
+    <span class="hint">{% if text %}Loaded from {{ path }}. {% else %}{{ path }} was not found here, so paste the file contents. {% endif %}Secrets in the file are not stored.</span></div>
+  {% if result %}
+  <div class="result" role="status">
+    <strong>{{ result.created|length }} imported, {{ result.skipped|length }} skipped.</strong>
+    {% if result.created %}<ul>{% for c in result.created %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+    {% if result.skipped %}<ul>{% for c in result.skipped %}<li>Skipped: {{ c }}</li>{% endfor %}</ul>{% endif %}
+    {% for w in result.warnings %}<span class="mid">{{ w }}</span>{% endfor %}
+    {% for e in result.errors %}<span class="bad">{{ e }}</span>{% endfor %}
+  </div>
+  {% endif %}
+  <div class="modal-foot">
+    <button class="btn ghost" type="button" data-close>{{ "Done" if result else "Cancel" }}</button>
+    <button class="btn sig" type="submit">Import libraries</button>
+  </div>
+</form>
