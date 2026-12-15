@@ -43,9 +43,19 @@ def schema(database_url):
     run_migrations(database_url, name)
     yield name
     engine = create_engine(_url(database_url))
-    with engine.begin() as c:
-        c.execute(text(f'DROP SCHEMA "{name}" CASCADE'))
-    engine.dispose()
+    try:
+        with engine.begin() as c:
+            # a connection a test leaked (idle in a transaction) would block this DROP for ever and hang the whole run
+            c.execute(text("SET LOCAL lock_timeout = '20s'"))
+            c.execute(text(f'DROP SCHEMA "{name}" CASCADE'))
+    except Exception:
+        with engine.connect() as c:
+            rows = c.execute(text("SELECT pid, state, wait_event_type, now() - xact_start AS xact_age, left(query, 120) "
+                                  "FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()")).all()
+        print(f"DROP SCHEMA {name} blocked; other connections:", *rows, sep="\n  ")
+        raise
+    finally:
+        engine.dispose()
 
 
 @pytest.fixture(autouse=True)

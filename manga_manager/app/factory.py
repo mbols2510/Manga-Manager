@@ -24,7 +24,7 @@ from .database import make_engine, make_sessionmaker, run_migrations
 from .models import User
 from .pipeline.jobs import register_pipeline
 from . import loop_watch
-from .runner import JobRunner
+from .runner import ALREADY_RUNNING, JobRunner
 from .security import hash_password
 from .tools.cbz_setup import register_cbz_tools
 from .tools.setup import install_routes as install_tool_routes
@@ -81,13 +81,28 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
 
     bg: set = set()
 
+    async def _sync_after_save() -> None:
+        # A save made while a sync is running must still get its own sync (it may have changed what to sync): wait for
+        # the running one instead of dropping the request.
+        while await runner.run("alias-sync") == ALREADY_RUNNING:
+            await asyncio.sleep(0.05)
+
+    def background_tasks() -> list:
+        """Every fire-and-forget task the app started (they must not outlive the app: they hold DB connections)."""
+        found = set(bg) | set(getattr(pipeline_service, "_tasks", ())) | set(getattr(tools_service, "_tasks", ()))
+        found |= set(getattr(tools_service.doubles, "_tasks", ())) | set(getattr(app.state, "bg_tasks", ()))
+        for t in (getattr(tools_service.doubles.bulk, "task", None),):
+            if t is not None:
+                found.add(t)
+        return [t for t in found if not t.done()]
+
     def apply_live(values: dict) -> None:
         """Settings that something holds a copy of take effect on save, not at the next restart."""
         if "cache.series_ttl_seconds" in values:
             for c in (cache, kavita.cache, suwayomi.cache):
                 c.ttl = max(0.0, float(values["cache.series_ttl_seconds"]))
         if {"pipeline.official_library", "pipeline.no_official_categories"} & values.keys():
-            task = asyncio.create_task(runner.run("alias-sync"), name="alias-sync-after-save")   # fill the list now
+            task = asyncio.create_task(_sync_after_save(), name="alias-sync-after-save")   # fill the list now
             bg.add(task)
             task.add_done_callback(bg.discard)
         if "ui.mature_categories" in values:
@@ -128,7 +143,10 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
         try:
             yield
         finally:
-            watchdog.cancel()
+            pending = [watchdog, *background_tasks()]
+            for t in pending:
+                t.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
             await runner.stop()
             await kavita.aclose()
             await suwayomi.aclose()
