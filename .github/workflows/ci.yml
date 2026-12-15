@@ -14,9 +14,15 @@ on:
 permissions:
   contents: read
 
+# a newer push to the same branch / PR makes the older run pointless: cancel it (a hung run would otherwise block a slot)
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10      # the suite takes ~1.5 min; a hang must fail, not sit for 6 hours
     services:
       postgres:
         image: postgres:16-alpine
@@ -39,6 +45,7 @@ jobs:
             requirements-dev.txt
       - run: pip install -r requirements.txt -r requirements-dev.txt
       # one worker per CPU, each with its own database (tests/conftest.py); --dist loadfile keeps a file on one worker
+      # --timeout (pytest.ini) fails a stuck test with a stack dump instead of hanging the run
       - run: pytest -q -n auto --dist loadfile
 
   docker:
