@@ -5,6 +5,7 @@ in the libraries is touched. All methods here block; the routes call them throug
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -127,12 +128,58 @@ class CbzStore:
         p = self.path(file_id)
         return {"id": file_id, "name": p.name, "size": p.stat().st_size, **archive.read_info(str(p))}
 
+    # -- files picked from a library: remembered by id so "save back" knows where they came from -------------
+    def _origin_file(self, file_id: str) -> Path:
+        return self._init() / ".origins" / f"{file_id}.json"
+
+    def origin(self, file_id: str) -> dict | None:
+        """{library_id, rel, name, size, mtime_ns} of a file copied from a library, else None."""
+        self.path(file_id)
+        try:
+            return json.loads(self._origin_file(file_id).read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def set_origin(self, file_id: str, origin: dict) -> None:
+        f = self._origin_file(file_id)
+        f.parent.mkdir(exist_ok=True)
+        f.write_text(json.dumps(origin), "utf-8")
+
+    def add_from_library(self, src: Path, origin: dict, limit: int) -> dict:
+        """Copy one library .cbz into the scratch folder (the original is only read). -> info or {'name','error'}."""
+        name = safe_name(src.name)
+        try:
+            st = src.stat()
+        except OSError:
+            return {"name": name, "error": "The file is no longer in the library"}
+        if st.st_size > limit:
+            return {"name": name, "error": f"Over the {limit // (1024 * 1024)} MB limit (Settings > CBZ editor)"}
+        file_id = uuid.uuid4().hex
+        d = self._init() / file_id
+        d.mkdir(parents=True)
+        try:
+            shutil.copyfile(src, d / name)
+        except OSError as e:
+            shutil.rmtree(d, ignore_errors=True)
+            return {"name": name, "error": f"Could not read the file: {e.strerror or e}"}
+        if not zipfile.is_zipfile(d / name):
+            shutil.rmtree(d, ignore_errors=True)
+            return {"name": name, "error": "Not a valid CBZ/zip file"}
+        info = self.describe(file_id)
+        if info["error"] and "ComicInfo.xml is invalid" not in info["error"]:
+            shutil.rmtree(d, ignore_errors=True)
+            return {"name": name, "error": info["error"]}
+        self.set_origin(file_id, {**origin, "name": src.name, "size": st.st_size, "mtime_ns": st.st_mtime_ns})
+        return info
+
     def list(self) -> list[dict]:
         out = []
         for d in self._init().iterdir():
             if d.is_dir() and ID_RE.fullmatch(d.name):
                 try:
-                    out.append(self.describe(d.name))
+                    info = self.describe(d.name)
+                    info["from_library"] = self._origin_file(d.name).is_file()
+                    out.append(info)
                 except CbzError:
                     pass
         out.sort(key=lambda f: natural_key(f["name"]))
@@ -168,6 +215,7 @@ class CbzStore:
     def remove(self, file_id: str) -> None:
         self.path(file_id)
         shutil.rmtree(self.scratch / file_id, ignore_errors=True)
+        self._origin_file(file_id).unlink(missing_ok=True)
 
     def clear(self) -> None:
         for d in self._init().iterdir():

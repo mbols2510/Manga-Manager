@@ -1,0 +1,7 @@
+<h3 style="font:700 1rem var(--text);margin:18px 0 6px">Scheduled backups</h3>
+<p class="hint">{% if bk_enabled %}Every {{ bk_days }} day{{ "s" if bk_days != 1 }} at {{ "%02d"|format(bk_hour) }}:00, the newest {{ bk_keep }} are kept{% else %}Scheduled backups are off{% endif %}. Folder: <code>{{ bk_dir or "not set" }}</code>. Change these under Settings > Scheduled backup.</p>
+{% if bk_error %}<p class="hint" style="color:var(--warn)" role="alert">{{ bk_error }}</p>{% endif %}
+{% if bk_last %}<p class="hint">Last backup {{ bk_last.at[:16]|replace("T", " ") }} UTC · {{ bk_last.file }}{% if bk_last.removed %} · deleted {{ bk_last.removed|length }} old{% endif %}</p>{% endif %}
+<p><button class="btn" type="button" hx-post="/settings/backups/run" hx-target="#bk-scheduled" hx-swap="innerHTML" hx-disabled-elt="this">Back up now</button></p>
+{% if bk_files %}<ul class="hint" style="margin:0;padding-left:18px">{% for f in bk_files %}<li><code>{{ f.name }}</code> · {{ (f.size / 1024)|round(1) }} KB</li>{% endfor %}</ul>
+{% if bk_count > bk_files|length %}<p class="hint">…and {{ bk_count - bk_files|length }} more</p>{% endif %}{% else %}<p class="hint">No backups in that folder yet.</p>{% endif %}

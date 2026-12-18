@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 {% include "_tools_head.html" %}
-<p class="lead">Fix ComicInfo before a chapter reaches the library. Upload archives here, edit their metadata one by one or in bulk, then download them. Your originals and the libraries are never touched.</p>
+<p class="lead">Fix ComicInfo before a chapter reaches the library. Upload archives or pick them from a library, edit their metadata one by one or in bulk, then download them. Your originals and the libraries are only changed if you press Save to library on a picked file (the old file goes to the trash).</p>
 {% if is_admin %}
 <form class="card t-drop" hx-post="/tools/cbz/upload" hx-encoding="multipart/form-data" hx-target="#cbz-list" hx-swap="outerHTML" hx-disabled-elt="find button">
   <div class="field"><label for="cbz-files">CBZ files</label>
@@ -9,6 +9,17 @@
     <span class="hint">Up to {{ max_mb }} MB per upload. Archives with unsafe paths, encrypted entries or too many files are refused.</span></div>
   <button class="btn sig" type="submit">Upload</button>
 </form>
+<section class="card">
+  <h2 style="font:700 1.05rem var(--text);margin:0 0 4px">Or pick from a library</h2>
+  <p class="hint">Choose a library and series, tick the chapters. They are copied here; the library is only read until you press <em>Save to library</em> on a file.</p>
+  <div class="grid2">
+    <div class="field"><label for="c-lib">Library</label>
+      <select id="c-lib" name="library_id" hx-get="/tools/cbz/library/folders" hx-target="#c-folders" hx-trigger="change">
+        <option value="">Choose a library</option>{% for l in libraries %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></div>
+    <div id="c-folders"></div>
+  </div>
+  <div id="c-files"></div>
+</section>
 {% endif %}
 {% include "_cbz_list.html" %}
 {% endblock %}

@@ -1,5 +1,26 @@
 # Changelog
 
+## 4.1.0 - 2026-12-18
+
+### Added
+- **Stale tab** (Tools): manga in the Suwayomi categories you pick (default `REGULAR` and `ADULT`) with no new chapter for
+  6 months. The same manga from several sources counts once (grouped by title, through Aliases), and every chapter's upload
+  date is checked, not only the highest number, so a late official upload of an older chapter keeps a manga off the list.
+  Settings: `Stale manga` (schedule, months, categories).
+- **Weekly missing-chapters digest**, built like the doubles digest: own weekday, hour, topic (empty uses the doubles topic)
+  and "send when nothing is missing"; lists the gaps per series and what is new since last week.
+- **Scheduled backup**: the Backup JSON is written on a schedule (default daily at 03:00) to the backup folder
+  (default `/backups`, new `BACKUP_DIR` volume in `compose.yaml`); the oldest files are deleted beyond `Keep this many
+  backups` (default 14). Settings > Backup shows the files and has **Back up now**. Only files named
+  `manga-manager-backup-*.json` are ever deleted.
+- **CBZ editor**: pick files from a library (library, series folder, tick chapters), like Combine CBZ. **Save to library**
+  replaces the original with the edited copy after you confirm; the old file goes to the trash and can be restored. It is
+  refused when the library file changed after you picked it.
+
+### Changed
+- `ui.mature_categories` now also contains `*18+*` and `*+18*`, so a library such as "+18 Fanfiction" gets the 18+ badge and
+  the cover frames like mature manga. An existing installation keeps its saved list: add the patterns under Settings.
+
 ## 4.0.0 - 2026-12-14
 
 A rewrite of Manga Manager on FastAPI with async clients, SQLAlchemy/Alembic and server-rendered htmx pages. Data from

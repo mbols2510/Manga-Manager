@@ -1,8 +1,12 @@
 """Export / import of aliases, libraries and settings as one JSON document (secrets excluded)."""
 from __future__ import annotations
 
+import json
+import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -196,3 +200,48 @@ async def _apply(sm, clean: dict, rep: ImportReport, dry_run: bool, user: str | 
                             .on_conflict_do_update(index_elements=["key"], set_={"value": value}))
         if dry_run:
             raise _Rollback
+
+
+# --------------------------------------------------------------------------- scheduled backups
+FILE_RE = re.compile(r"^manga-manager-backup-\d{8}-\d{6}\.json$")
+
+
+def backup_files(directory: str | Path) -> list[Path]:
+    """The scheduled backups in a folder, oldest first (the name carries the time; other files are never touched)."""
+    d = Path(directory)
+    if not d.is_dir():
+        return []
+    return sorted((p for p in d.iterdir() if p.is_file() and FILE_RE.match(p.name)), key=lambda p: p.name)
+
+
+def prune_backups(directory: str | Path, keep: int) -> list[str]:
+    """Delete the oldest backups so that at most `keep` (at least 1) remain. Returns the deleted names."""
+    files = backup_files(directory)
+    doomed = files[:max(0, len(files) - max(1, int(keep)))]
+    for p in doomed:
+        p.unlink(missing_ok=True)
+    return [p.name for p in doomed]
+
+
+async def write_backup(sm, directory: str | Path, *, now: datetime | None = None) -> Path:
+    """Export to `<directory>/manga-manager-backup-YYYYmmdd-HHMMSS.json` (written to a temp file first)."""
+    data = await export_data(sm)
+    d = Path(directory)
+    d.mkdir(parents=True, exist_ok=True)
+    stamp = (now or datetime.now().astimezone()).strftime("%Y%m%d-%H%M%S")
+    target = d / f"manga-manager-backup-{stamp}.json"
+    tmp = d / f".{target.name}.tmp"
+    try:
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return target
+
+
+def backup_due(now: datetime, hour: int, every_days: int, last: datetime | None) -> bool:
+    """Once the day's backup hour has passed and `every_days` days have gone by since the last one (a missed backup
+    is made at the next check)."""
+    if now.hour < hour:
+        return False
+    return last is None or (now.date() - last.astimezone(now.tzinfo).date()).days >= max(1, every_days)

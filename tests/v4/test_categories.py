@@ -19,7 +19,10 @@ def test_glob_and_plain_name_matching():
 
 
 def test_defaults_are_globs():
-    assert DEFAULTS["ui.mature_categories"][0] == ["adult*", "hentai*"]
+    mature = DEFAULTS["ui.mature_categories"][0]
+    assert mature[:2] == ["adult*", "hentai*"]
+    # fanfiction / novel libraries named like "+18 Fanfiction" are 18+ too (badge and frame), plain ones are not
+    assert matches_any(mature, "+18 Fanfiction") and matches_any(mature, "Adult 18+") and not matches_any(mature, "Fanfiction")
     assert DEFAULTS["ui.blur_categories"][0] == ["hentai*"]
 
 

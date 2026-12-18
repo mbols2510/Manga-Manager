@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from ..migrate_v3 import MigrationError, run_import
 from ..services import backup
+from ..tools.kv import KV
 from ..services.libraries import legacy_config_path
 from .render import render
 from .session import Session, admin_write, require_admin_session
@@ -23,6 +24,36 @@ router = APIRouter(prefix="/settings", include_in_schema=False)
 async def export(request: Request, _: Session = Depends(require_admin_session)):
     data = await backup.export_data(request.app.state.sessionmaker)
     return JSONResponse(data, headers={"Content-Disposition": 'attachment; filename="manga-manager-backup.json"'})
+
+
+async def _scheduled_ctx(request: Request) -> dict:
+    cfg = await request.app.state.settings_store.all()
+    directory = (cfg["backup.dir"] or "").strip()
+    files = list(reversed(await asyncio.to_thread(backup.backup_files, directory))) if directory else []
+    last = await KV(request.app.state.sessionmaker, "backup").get("last")
+    return {"bk_dir": directory, "bk_enabled": cfg["backup.enabled"], "bk_keep": cfg["backup.keep"],
+            "bk_hour": cfg["backup.hour"], "bk_days": cfg["backup.every_days"], "bk_last": last,
+            "bk_files": [{"name": p.name, "size": p.stat().st_size} for p in files[:30]], "bk_count": len(files)}
+
+
+@router.get("/backups")
+async def scheduled(request: Request, _: Session = Depends(require_admin_session)):
+    return await render(request, "_backup_scheduled.html", **await _scheduled_ctx(request))
+
+
+@router.post("/backups/run")
+async def run_now(request: Request, _: Session = Depends(admin_write)):
+    from ..tools.setup import run_backup
+    error = ""
+    try:
+        await run_backup(request.app.state.sessionmaker, request.app.state.settings_store)
+    except Exception as exc:  # noqa: BLE001 - shown in the panel (a folder that is not writable, for example)
+        log.exception("manual backup failed")
+        error = f"{type(exc).__name__}: {exc}"
+    resp = await render(request, "_backup_scheduled.html", bk_error=error, **await _scheduled_ctx(request))
+    resp.headers["HX-Trigger"] = json.dumps({"mm-toast": {"message": "Backup failed" if error else "Backup written",
+                                                          "kind": "error" if error else "ok"}})
+    return resp
 
 
 @router.post("/import")

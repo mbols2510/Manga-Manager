@@ -1,11 +1,11 @@
-# Manga Manager 4.0.0: download this file and .env.example, then
+# Manga Manager 4.1.0: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.0.0) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.1.0) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -31,6 +31,7 @@ services:
     volumes:
       - ./data:/data                                                    # trash (/data/trash) and the CBZ editor's scratch folder; logs go to docker logs
       - ./config:/config                                                # optional cover frames (/config/frames); config.yml only for the 3.x import
+      - ${BACKUP_DIR:-./backups}:/backups                               # scheduled backups (Settings > Scheduled backup)
       # Suwayomi's downloads and the Kavita libraries should be on ONE mount for instant moves: with a NAS, mount the
       # parent once (for example /mnt/nas/books:/nas) and use /nas/suwayomi/downloads/mangas and /nas/manga in Settings
       # and Libraries. Two separate bind mounts of one share make every chapter a network copy (README, "Performance notes").

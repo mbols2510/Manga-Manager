@@ -4,6 +4,9 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shutil
+import stat
+import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
@@ -13,8 +16,10 @@ from starlette.background import BackgroundTask
 from ..ui.render import render
 from .cbz_pages import tool_page
 from ..ui.session import Session, admin_write, csrf_protect, require_login
+from ..pipeline.moves import to_trash
 from . import archive
-from .cbz import CBZ_MIMETYPE, CbzError, CbzStore
+from .cbz import CBZ_MIMETYPE, MAX_BULK_FILES, CbzError, CbzStore
+from .combine_merge import CombineError
 
 router = APIRouter(prefix="/tools/cbz", include_in_schema=False)
 
@@ -49,6 +54,7 @@ async def _run(fn, *a):
 async def page(request: Request, _: Session = Depends(require_login)):
     return await tool_page(request, "cbz.html", "cbz", "CBZ editor",
                         files=await _run(store(request).list),
+                        libraries=await _libraries(request),
                         max_mb=(await _max_bytes(request)) // (1024 * 1024))
 
 
@@ -77,6 +83,110 @@ async def upload(request: Request, files: list[UploadFile] = File(default=[]), _
     resp = await render(request, "_cbz_list.html", files=await _run(store(request).list), problems=bad)
     resp.headers.update(toast(msg, "error" if bad and not ok else "ok"))
     return resp
+
+
+# ------------------------------------------------------------------ pick from a library (same idea as Combine CBZ)
+async def _libraries(request: Request):
+    return await request.app.state.combine.libraries()
+
+
+@router.get("/library/folders")
+async def library_folders(request: Request, library_id: int = 0, _: Session = Depends(require_login)):
+    combine = request.app.state.combine
+    try:
+        lib = await combine.library(library_id)
+    except CombineError:
+        return Response("")
+    return await render(request, "_cbz_lib_folders.html", folders=await combine.series_folders(lib), lib=lib)
+
+
+@router.get("/library/files")
+async def library_files(request: Request, library_id: int = 0, rel: str = "", _: Session = Depends(require_login)):
+    combine = request.app.state.combine
+    try:
+        lib = await combine.library(library_id)
+        files = await combine.folder_files(lib, rel)
+    except CombineError as exc:
+        raise _fail(CbzError(str(exc))) from None
+    return await render(request, "_cbz_lib_files.html", files=files, lib=lib, rel=rel)
+
+
+@router.post("/library/add")
+async def library_add(request: Request, _: Session = Depends(admin_write)):
+    """Copy the ticked library files into the editor. The library is only read."""
+    form = await request.form()
+    combine = request.app.state.combine
+    names = list(dict.fromkeys(str(n) for n in form.getlist("files")))
+    if not names:
+        raise _fail(CbzError("Tick at least one file first"))
+    if len(names) > MAX_BULK_FILES:
+        raise _fail(CbzError("Too many files"))
+    try:
+        lib = await combine.library(int(form.get("library_id") or 0))
+        rel = str(form.get("rel") or "")
+        folder = combine.resolve_dir(lib, rel)
+    except (CombineError, ValueError) as exc:
+        raise _fail(CbzError(str(exc))) from None
+    limit = await _max_bytes(request)
+    results = []
+    for n in names:
+        if n != os.path.basename(n) or not n.lower().endswith(".cbz") or n.startswith("."):
+            results.append({"name": n, "error": "Not a .cbz file of this folder"})
+            continue
+        origin = {"library_id": lib.id, "rel": rel}
+        results.append(await asyncio.to_thread(store(request).add_from_library, Path(folder) / n, origin, limit))
+    bad = [r for r in results if r.get("error")]
+    ok = len(results) - len(bad)
+    resp = await render(request, "_cbz_list.html", files=await _run(store(request).list), problems=bad)
+    resp.headers.update(toast(f"Added {ok} file{'s' if ok != 1 else ''} from {lib.name}" + (f"; skipped {len(bad)}" if bad else ""),
+                              "error" if bad and not ok else "ok"))
+    return resp
+
+
+def _replace_in_library(src: Path, target: Path, data_dir: Path) -> tuple[Path, int]:
+    """Back the library file up to the trash (a hard link when possible), then swap the edited copy in atomically."""
+    tmp = target.with_name(f".{target.name}.{uuid.uuid4().hex[:8]}.mmtmp")
+    try:
+        shutil.copyfile(src, tmp)
+        trashed, size = to_trash(target, data_dir, copy=True)
+        os.replace(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return trashed, size
+
+
+@router.post("/f/{file_id}/save-back")
+async def save_back(file_id: str, request: Request, sess: Session = Depends(admin_write)):
+    """Replace the library file this one was copied from with the edited copy. The old file goes to the trash
+    (Doubles > Trash restores it). Refused when the library file changed since it was picked."""
+    combine = request.app.state.combine
+    origin = await _run(store(request).origin, file_id)
+    if not origin:
+        raise _fail(CbzError("This file did not come from a library, so there is nothing to save back to"))
+    try:
+        lib = await combine.library(int(origin["library_id"]))
+        folder = combine.resolve_dir(lib, origin["rel"])
+    except CombineError as exc:
+        raise _fail(CbzError(str(exc))) from None
+    target = Path(folder) / origin["name"]
+    try:
+        st = target.lstat()
+    except OSError:
+        raise _fail(CbzError("The original is no longer in the library", 409)) from None
+    if not stat.S_ISREG(st.st_mode) or (st.st_size, st.st_mtime_ns) != (origin["size"], origin["mtime_ns"]):
+        raise _fail(CbzError("The file changed in the library since you picked it. Remove it here and pick it again", 409))
+    src = await _run(store(request).path, file_id)
+    data_dir = Path(request.app.state.settings.data_dir)
+    try:
+        trashed, size = await asyncio.to_thread(_replace_in_library, src, target, data_dir)
+    except OSError as exc:
+        raise _fail(CbzError(f"Could not write to the library: {exc.strerror or exc}", 500)) from None
+    await request.app.state.pipeline.pipeline.store.add_trash(
+        original=target, trash_path=trashed, size=size, series_id=None, series_name=Path(folder).name,
+        library_id=lib.id, reason="replaced by the CBZ editor")
+    new = target.stat()
+    await _run(store(request).set_origin, file_id, {**origin, "size": new.st_size, "mtime_ns": new.st_mtime_ns})
+    return Response(status_code=204, headers=toast(f"Saved to {lib.name}. The old file is in the trash"))
 
 
 @router.get("/f/{file_id}")

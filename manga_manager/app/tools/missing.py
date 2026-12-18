@@ -13,11 +13,48 @@ from sqlalchemy import select
 
 from ..clients.kavita import KavitaError
 from ..models import Library
-from .kv import KV
+from .doubles import digest_due, iso_week, truncate_lines
+from .kv import KV, audit
 from .settings import int_ids
 
 log = logging.getLogger(__name__)
 CONCURRENCY = 6
+MANY_THRESHOLD = 10             # series with gaps that bumps the digest to "warning" priority
+
+
+def snapshot_keys(series: list[dict]) -> list[str]:
+    """One key per missing run of a series, to tell what is new since the last digest."""
+    return sorted(f"{s['id']}:{a}-{b}" for s in series for a, b in s.get("missing", []))
+
+
+def build_digest(series: list[dict], previous_snapshot: list[str] | None, dashboard_url: str = "") -> dict:
+    """Format the weekly ntfy digest of missing chapters. Pure: title, message, tags, priority and actions."""
+    series = sorted(series, key=lambda s: (-s.get("count", 0), (s.get("name") or "").casefold()))
+    total = sum(s.get("count", 0) for s in series)
+    current = set(snapshot_keys(series))
+    delta = ""
+    if previous_snapshot is not None:
+        prev = set(previous_snapshot)
+        added, fixed = len(current - prev), len(prev - current)
+        delta = "No change since last week" if not (added or fixed) else f"+{added} new · −{fixed} filled since last week"
+    if not series:
+        title, tags, priority = "✅ Missing chapters · none", ["white_check_mark"], 2
+        message = "No gaps in any series. Every whole chapter is there."
+        if delta:
+            message += f"\n\n{delta}"
+    else:
+        count = len(series)
+        title = f"🕳️ Weekly missing chapters · {count} series"
+        header = f"**{count} series · {total} chapter{'s' if total != 1 else ''}** missing\n"
+        if delta:
+            header += f"\n{delta}\n"
+        header += "\n"
+        lines = [f"- {s.get('name')} · ch {ranges_text(s['missing'])}" for s in series]
+        message = truncate_lines(header, lines, "…and {n} more series")
+        tags, priority = (["warning"], 4) if count >= MANY_THRESHOLD else (["books"], 3)
+    base = (dashboard_url or "").rstrip("/")
+    actions = [{"action": "view", "label": "Open dashboard", "url": f"{base}/tools/missing"}] if base else []
+    return {"title": title, "message": message, "tags": tags, "priority": priority, "actions": actions}
 
 
 def find_missing(chapters: list[dict]) -> list[int]:
@@ -52,8 +89,9 @@ def ranges_text(ranges: list[list[int]]) -> str:
 
 
 class Checker:
-    def __init__(self, *, sessionmaker, kavita, settings):
+    def __init__(self, *, sessionmaker, kavita, settings, outbox=None, on_outbox=None):
         self.sm, self.kavita, self.settings = sessionmaker, kavita, settings
+        self.outbox, self.on_outbox = outbox, on_outbox
         self.kv = KV(sessionmaker, "miss")
         self.lock = asyncio.Lock()          # one check at a time
         self.ignore_lock = asyncio.Lock()
@@ -143,3 +181,51 @@ class Checker:
         hours = max(1, int(await self.settings.get("miss.interval_hours") or 6))
         age = datetime.now(timezone.utc) - datetime.fromisoformat(checked)
         return age.total_seconds() >= hours * 3600
+
+    # -- weekly digest (same schedule logic as the doubles digest) ------------------------------
+    async def meta(self) -> dict:
+        return await self.kv.get("meta", {}) or {}
+
+    async def open_series(self) -> list[dict]:
+        ignored = await self.ignored()
+        return [s for s in (await self.result())["series"] if s["id"] not in ignored]
+
+    async def send_digest(self, force: bool = False) -> dict:
+        """Queue the digest. `force` (a test) ignores the 'nothing missing' rule, delivers right away and leaves the
+        week and snapshot alone."""
+        if self.outbox is None:
+            return {"queued": False, "reason": "notifications are not available"}
+        cfg = await self.settings.all()
+        series = await self.open_series()
+        if not series and not (force or cfg["miss.notify_always"]):
+            return {"queued": False, "reason": "nothing missing and 'also send when nothing is missing' is off"}
+        meta = await self.meta()
+        digest = build_digest(series, meta.get("lastDigestSnapshot"), cfg["notify.dashboard_url"])
+        base = cfg["notify.dashboard_url"].rstrip("/")
+        message = {**digest, "click": f"{base}/tools/missing" if base else ""}
+        topic = cfg["miss.topic"] or cfg["dc.topic"] or "Double_Chapters"
+        oid = await self.outbox.enqueue_raw(channel="ntfy", target=topic, message=message)
+        if oid is None:
+            return {"queued": False, "reason": "no ntfy server is set (Settings, Notifications)"}
+        await audit(self.sm, "system", "missing.digest", digest["title"], {"forced": force})
+        if force:
+            out = await self.outbox.deliver_due()
+            return {"queued": True, "sent": out["sent"] > 0}
+        if self.on_outbox:
+            self.on_outbox()
+        return {"queued": True}
+
+    async def notify_tick(self) -> dict:
+        """Frequent check: send this week's digest once it is due and a check has finished."""
+        cfg = await self.settings.all()
+        if not (cfg["miss.notify_enabled"] and cfg["notify.ntfy_url"]):
+            return {"idle": True, "message": "digest is off or ntfy is not set"}
+        meta, now = await self.meta(), datetime.now().astimezone()
+        if not (digest_due(now, int(cfg["miss.notify_weekday"]), int(cfg["miss.notify_hour"]), meta.get("lastDigestWeek"))
+                and (await self.result()).get("checked") and not self.running):
+            return {"idle": True, "message": "not due"}
+        sent = await self.send_digest()
+        snap = snapshot_keys(await self.open_series())
+        await self.kv.update("meta", lambda m: {**(m or {}), "lastDigestWeek": iso_week(now), "lastDigestSnapshot": snap}, {})
+        log.info("Weekly missing-chapters digest handled for %s", iso_week(now))
+        return {"message": f"digest for {iso_week(now)}: " + ("queued" if sent.get("queued") else sent.get("reason", "skipped"))}

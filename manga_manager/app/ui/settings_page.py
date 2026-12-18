@@ -84,7 +84,7 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("kavita.public_url", "Public Kavita address",
          "Links to series open this address, for example https://kavita.example.com. Empty uses KAVITA_PUBLIC_URL, then the internal address."),
         ("ui.blur_categories", "Blur covers of these libraries", "Comma separated names or patterns, for example hentai*; tap a cover to reveal it."),
-        ("ui.mature_categories", "Mark these libraries 18+", "Comma separated names or patterns, not case sensitive: adult* also matches ADULT_COMPLETE, a plain name also matches name_... Their covers also get a decorative frame: put your own images in the frames folder (/config/frames/adult/, hentai/ or mature/, or MM_FRAMES_DIR); one is picked at random."),
+        ("ui.mature_categories", "Mark these libraries 18+", "Comma separated names or patterns, not case sensitive: adult* also matches ADULT_COMPLETE, a plain name also matches name_..., *18+* matches a library such as '+18 Fanfiction'. Works for manga, novel and fanfiction libraries. Their covers also get a decorative frame: put your own images in the frames folder (/config/frames/adult/, hentai/ or mature/, or MM_FRAMES_DIR); one is picked at random."),
     ]),
     ("Paths and cache", [
         ("paths.suwayomi_downloads", "Suwayomi downloads folder",

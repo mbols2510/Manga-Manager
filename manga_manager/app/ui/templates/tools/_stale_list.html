@@ -1,0 +1,17 @@
+<div id="stale-list" {% if running or tries %}hx-get="/tools/stale/list?category={{ category|urlencode }}&tries={{ tries - 1 if tries else 0 }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <div class="tl-status"><div class="status{% if running %} running{% elif error %} error{% endif %}"><span class="dot"></span>
+    {% if running %}Checking Suwayomi…{% elif error %}Last check failed{% else %}{{ series|length }} stale manga{% endif %}</div>
+    <span class="meta">{% if checked %}Last check {{ checked[:16]|replace("T", " ") }} UTC{% else %}Not checked yet{% endif %}{% if scheduled %} · every {{ interval }} h{% else %} · schedule off{% endif %}</span>
+    {% if error %}<span class="meta" style="color:var(--warn)">{{ error }}</span>{% endif %}
+    {% if cats|length > 1 %}<span class="grow">{% for c in cats %}<a class="btn sm {{ '' if c == category else 'ghost' }}" href="/tools/stale?category={{ c|urlencode }}">{{ c }}</a> {% endfor %}{% if category %}<a class="btn sm ghost" href="/tools/stale">All</a>{% endif %}</span>{% endif %}</div>
+  <div class="tl-list">
+    {% for s in series %}
+    <div class="tl-row"><div class="tl-miss-row">
+      <span><h3>{{ s.name }}</h3>
+        <span class="tl-miss">{% if s.last %}Last chapter {{ s.last[:10] }} · {{ s.months }} months ago{% else %}No chapter dates known{% endif %}</span>
+        <span class="sub">· {{ s.chapters }} chapter{{ "s" if s.chapters != 1 }} · {{ s.categories|join(", ") }}{% if s.sources %} · {{ s.sources|join(", ") }}{% endif %}</span></span>
+      {% if suwayomi_url %}<a class="btn sm ghost" href="{{ suwayomi_url }}/manga/{{ s.id }}" target="_blank" rel="noopener">Open in Suwayomi</a>{% endif %}
+    </div></div>
+    {% else %}<div class="empty"><p>{% if checked %}Nothing is stale. Every watched manga had a chapter in the last {{ months }} months.{% else %}Nothing has been checked yet.{% endif %}</p></div>{% endfor %}
+  </div>
+</div>

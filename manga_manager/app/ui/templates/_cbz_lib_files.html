@@ -1,0 +1,10 @@
+<form hx-post="/tools/cbz/library/add" hx-target="#cbz-list" hx-swap="outerHTML" hx-disabled-elt="find button">
+  <input type="hidden" name="library_id" value="{{ lib.id }}"><input type="hidden" name="rel" value="{{ rel }}">
+  {% if files %}
+  <fieldset class="field"><legend class="lbl">Chapters to edit</legend>
+    <label class="check"><input type="checkbox" data-select-all="#c-files"> Select all</label>
+    {% for f in files %}<label class="check"><input type="checkbox" name="files" value="{{ f }}">{{ f }}</label>{% endfor %}
+  </fieldset>
+  <button class="btn sig" type="submit">Add to editor</button>
+  {% else %}<p class="hint">No .cbz files in this folder.</p>{% endif %}
+</form>

@@ -20,6 +20,12 @@ query Library { mangas(condition: {inLibrary: true}) { nodes {
 """
 
 
+ACTIVITY_QUERY = """
+query Activity($first: Int!, $offset: Int!) { mangas(condition: {inLibrary: true}, first: $first, offset: $offset) {
+  totalCount nodes { id title source { id displayName } categories { nodes { name } }
+  chapters { nodes { uploadDate fetchedAt } } } } }
+"""
+
 DOWNLOAD_QUEUE_QUERY = """
 query DownloadQueue { downloadStatus { queue { state manga { id title } } } }
 """
@@ -74,6 +80,32 @@ class AsyncSuwayomiClient:
                      "source": (n.get("source") or {}).get("displayName") or "",
                      "categories": [c["name"] for c in (n.get("categories") or {}).get("nodes", [])]} for n in nodes]
         return await self.cache.get("suwayomi:library", load)
+
+    async def library_activity(self, batch: int = 40) -> list[dict]:
+        """Every in-library manga with the newest chapter dates, fetched in batches (never cached; it is big):
+        [{id, title, source, categories: [name], last_upload_ms, last_fetch_ms, chapters}]. Dates are epoch
+        milliseconds (0 when unknown); every chapter counts, not only the highest-numbered one, because an
+        official version of an older chapter is often uploaded later."""
+        out: list[dict] = []
+        offset, total = 0, None
+        while total is None or offset < total:
+            page = (await self.graphql(ACTIVITY_QUERY, {"first": batch, "offset": offset})).get("mangas") or {}
+            nodes = page.get("nodes") or []
+            total = int(page.get("totalCount") or 0)
+            for n in nodes:
+                ch = (n.get("chapters") or {}).get("nodes") or []
+                uploads = [int(c["uploadDate"]) for c in ch if str(c.get("uploadDate") or "0").lstrip("-").isdigit()]
+                fetches = [int(c["fetchedAt"]) for c in ch if str(c.get("fetchedAt") or "0").lstrip("-").isdigit()]
+                out.append({"id": int(n["id"]), "title": n.get("title") or "",
+                            "source": (n.get("source") or {}).get("displayName") or "",
+                            "categories": [c["name"] for c in (n.get("categories") or {}).get("nodes", [])],
+                            "last_upload_ms": max(uploads, default=0),
+                            "last_fetch_ms": max(fetches, default=0) * 1000,   # fetchedAt is in seconds
+                            "chapters": len(ch)})
+            if not nodes:
+                break
+            offset += len(nodes)
+        return out
 
     async def ping(self) -> None:
         await self.graphql("{ __typename }")

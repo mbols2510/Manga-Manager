@@ -1,0 +1,3 @@
+<div class="field"><label for="c-rel">Series folder</label>
+  <select id="c-rel" name="rel" hx-get="/tools/cbz/library/files" hx-include="#c-lib" hx-target="#c-files" hx-trigger="change">
+    <option value="">Choose a folder</option>{% for f in folders %}<option>{{ f }}</option>{% endfor %}</select></div>
