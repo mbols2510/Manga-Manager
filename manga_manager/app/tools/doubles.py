@@ -678,6 +678,7 @@ class Doubles:
             raise ValueError("The trashed file is gone")
         await asyncio.to_thread(atomic_move, trashed, original)
         await self.store.mark_restored(trash_id)
+        await asyncio.to_thread(self.sweep_empty_batches)
         await audit(self.sm, actor, "doubles.restore", item.series_name, {"file": str(original)})
         if item.series_id is not None:
             await self.after_fix_quiet(item.series_id, item.library_id)
@@ -693,6 +694,25 @@ class Doubles:
         except Exception:  # noqa: BLE001
             pass
         await self.refresh_series(series_id, library_id)
+
+    def sweep_empty_batches(self) -> int:
+        """Remove the empty timestamp folders (one per move batch) that purging or restoring leaves in the trash.
+        os.rmdir only ever removes an empty folder, and only direct children of the trash root are looked at."""
+        removed = 0
+        try:
+            entries = [e for e in os.scandir(self.trash_dir) if e.is_dir(follow_symlinks=False)]
+        except OSError:
+            return 0
+        now = time.time()
+        for e in entries:
+            try:
+                if now - e.stat().st_mtime < 60:
+                    continue               # a batch that is being filled right now
+                os.rmdir(e.path)
+                removed += 1
+            except OSError:
+                pass                       # not empty (or busy): leave it
+        return removed
 
     async def purge_trash(self, ids: list[str], *, actor: str = "system") -> int:
         purged = 0
@@ -711,6 +731,7 @@ class Doubles:
             async with self.sm() as s, s.begin():
                 await s.execute(delete(TrashItem).where(TrashItem.id == tid))
             purged += 1
+        await asyncio.to_thread(self.sweep_empty_batches)
         if purged:
             await audit(self.sm, actor, "doubles.purge", None, {"count": purged})
         return purged
