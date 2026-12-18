@@ -68,7 +68,7 @@ DEFAULTS: dict[str, tuple[Any, type]] = {
     # ---- dashboard pages
     # library / category names or globs (adult*, hentai*): plain names also match "<name>_..." and "<name> ..."
     "ui.blur_categories": (["hentai*"], list),            # covers blurred until revealed
-    "ui.mature_categories": (["adult*", "hentai*"], list),  # get an 18+ badge and a frame
+    "ui.mature_categories": (["adult*", "hentai*", "*18+*", "*+18*"], list),  # get an 18+ badge and a frame (manga, novel and fanfic libraries alike)
 }
 
 

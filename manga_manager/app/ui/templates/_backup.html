@@ -13,5 +13,6 @@
     </form>
   </div>
   <div id="bk-out" aria-live="polite"></div>
+  <div id="bk-scheduled" hx-get="/settings/backups" hx-trigger="load" hx-swap="innerHTML"></div>
   {% else %}<p class="hint">Only admins can export or import.</p>{% endif %}
 </section>

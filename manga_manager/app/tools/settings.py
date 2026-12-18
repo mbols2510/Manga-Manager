@@ -20,6 +20,22 @@ TOOL_DEFAULTS = {
     "miss.enabled": (True, bool),
     "miss.interval_hours": (6, int),
     "miss.library_ids": ([], list),
+    "miss.notify_enabled": (True, bool),
+    "miss.topic": ("", str),                 # empty = the doubles digest topic
+    "miss.notify_weekday": (0, int),
+    "miss.notify_hour": (10, int),
+    "miss.notify_always": (False, bool),
+    # Stale manga
+    "stale.enabled": (True, bool),
+    "stale.interval_hours": (24, int),
+    "stale.months": (6, int),
+    "stale.categories": (["REGULAR", "ADULT"], list),   # Suwayomi category names; case-insensitive, globs allowed
+    # Scheduled backup
+    "backup.enabled": (True, bool),
+    "backup.hour": (3, int),
+    "backup.every_days": (1, int),
+    "backup.keep": (14, int),
+    "backup.dir": ("/backups", str),
 }
 
 GROUPS = [
@@ -40,6 +56,24 @@ GROUPS = [
         ("miss.enabled", "Check on a schedule", "Check now always works."),
         ("miss.interval_hours", "Check every (hours)", ""),
         ("miss.library_ids", "Kavita library ids to check", "Comma separated. Empty checks every manga library you mapped."),
+        ("miss.notify_enabled", "Send the weekly missing-chapters digest", "Needs the ntfy server URL under Notifications."),
+        ("miss.topic", "Digest ntfy topic", "Empty uses the doubles digest topic."),
+        ("miss.notify_weekday", "Digest weekday (0 = Monday)", ""),
+        ("miss.notify_hour", "Digest hour (0-23)", "Container time zone."),
+        ("miss.notify_always", "Also send the digest when nothing is missing", ""),
+    ]),
+    ("Stale manga", [
+        ("stale.enabled", "Check on a schedule", "Check now always works."),
+        ("stale.interval_hours", "Check every (hours)", ""),
+        ("stale.months", "No update for (months)", "Listed when no chapter, from any source, was uploaded for this long."),
+        ("stale.categories", "Suwayomi categories to watch", "Comma separated, not case sensitive; * matches anything. A manga counts once, whichever sources carry it."),
+    ]),
+    ("Scheduled backup", [
+        ("backup.enabled", "Back up on a schedule", "Writes the same JSON file as Download backup."),
+        ("backup.hour", "Backup hour (0-23)", "Container time zone."),
+        ("backup.every_days", "Back up every (days)", ""),
+        ("backup.keep", "Keep this many backups", "Once there are more, the oldest are deleted."),
+        ("backup.dir", "Backup folder", "A path inside the container, for example /backups (mount a folder there)."),
     ]),
 ]
 

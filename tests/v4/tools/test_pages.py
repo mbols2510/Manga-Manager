@@ -248,7 +248,7 @@ async def test_tool_settings_show_up_on_the_settings_page(tapp, admin):
 
 async def test_jobs_are_registered_and_the_hooks_are_wired(tapp):
     names = set(tapp.app.state.runner.jobs)
-    assert {"dc-scan", "dc-trash", "dc-digest", "missing"} <= names
+    assert {"dc-scan", "dc-trash", "dc-digest", "missing", "missing-digest", "stale", "backup"} <= names
     hooks = tapp.app.state.pipeline.pipeline.hooks
     assert hooks.skip_category and hooks.after_move and hooks.after_run
     for job in ("dc-trash", "dc-digest"):
@@ -257,7 +257,7 @@ async def test_jobs_are_registered_and_the_hooks_are_wired(tapp):
 
 async def test_every_tool_tab_is_always_in_the_tab_bar(tapp, admin, viewer):
     """The CBZ editor, Collections and Combine tabs used to depend on a route-table probe and could go missing."""
-    expected = ["/tools/doubles", "/tools/missing", "/tools/cbz", "/tools/collections", "/tools/combine",
+    expected = ["/tools/doubles", "/tools/missing", "/tools/stale", "/tools/cbz", "/tools/collections", "/tools/combine",
                 "/tools/workflow"]
     for c in (admin, viewer):
         for path in expected:

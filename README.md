@@ -65,14 +65,14 @@ Open `http://<host>:8080` and log in with the admin from `.env`.
 The `compose.yaml` of this repository (shown in full so you can see what the container gets; `.env.example` lists every variable):
 
 ```yaml
-# Manga Manager 4.0.0: download this file and .env.example, then
+# Manga Manager 4.1.0: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.0.0) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.1.0) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -98,6 +98,7 @@ services:
     volumes:
       - ./data:/data                                                    # trash (/data/trash) and the CBZ editor's scratch folder; logs go to docker logs
       - ./config:/config                                                # optional cover frames (/config/frames); config.yml only for the 3.x import
+      - ${BACKUP_DIR:-./backups}:/backups                               # scheduled backups (Settings > Scheduled backup)
       # Suwayomi's downloads and the Kavita libraries should be on ONE mount for instant moves: with a NAS, mount the
       # parent once (for example /mnt/nas/books:/nas) and use /nas/suwayomi/downloads/mangas and /nas/manga in Settings
       # and Libraries. Two separate bind mounts of one share make every chapter a network copy (README, "Performance notes").
@@ -304,14 +305,28 @@ a weekly ntfy digest (`dc.notify_*`, topic `Double_Chapters`).
 Kavita manga series with gaps in the whole chapter numbers between the lowest and highest one (decimals, chapter 0,
 volume-only files and specials are ignored; a file covering a range counts for the range). Checked every `miss.interval_hours`
 (6) and on **Check now**, for the libraries in `miss.library_ids` or every enabled manga library; failed series keep their
-previous result. Ignore a series per row (and un-ignore it).
+previous result. Ignore a series per row (and un-ignore it). A **weekly digest** goes out through ntfy like the doubles
+digest (`miss.notify_weekday`, `miss.notify_hour`, `miss.topic`, empty uses the doubles topic, `miss.notify_always`); it
+lists the gaps per series and what is new since last week.
+
+### Tools > Stale
+
+Manga in the Suwayomi categories listed in `stale.categories` (default `REGULAR`, `ADULT`; names are not case sensitive,
+globs work) with no new chapter for `stale.months` (6). Checked every `stale.interval_hours` (24) and on **Check now**.
+The source does not matter: entries with the same title (or the same Alias) from different sources and categories count
+as one manga, and the newest upload date of any of their chapters decides. Looking at every chapter, not just the
+highest number, keeps a manga off the list when an official version of an older chapter was uploaded recently. Read-only,
+oldest first, with a link to the manga in Suwayomi.
 
 ### Tools > CBZ editor
 
 Upload `.cbz` files (scratch folder, wiped on start; largest upload `cbz.max_upload_mb`, 2048), edit every simple ComicInfo
 v2.1 field, run **bulk operations** (set a value, number files with start/step/zero padding, regex replace; at most 20
 operations on 2000 files) with a preview, and download the result (one file or a zip). Archives are treated as untrusted:
-nothing is extracted to disk, names, sizes and entry counts are capped. The libraries are never touched.
+nothing is extracted to disk, names, sizes and entry counts are capped. You can also **pick from a library** (library,
+series folder, tick the chapters, as in Combine CBZ): the files are copied into the editor and the library is only read.
+**Save to library** on such a file replaces the original with the edited copy; the old file goes to the trash (restorable)
+and the save is refused if the library file changed after you picked it.
 
 ### Tools > Collections
 
@@ -479,6 +494,10 @@ the old 3.x code with `python -m manga_manager serve-legacy` (it reads `config.y
   collection rules and Workflow steps are all in it.
 - **Settings > Backup** is a portable JSON of aliases, hidden titles, libraries and settings, without secrets, users or
   history. Good for moving to a new install; it does not replace `pg_dump`.
+- **Scheduled backup**: the same JSON is written to `backup.dir` (`/backups` in the container, `BACKUP_DIR` in
+  `compose.yaml`) every `backup.every_days` day(s) after `backup.hour` (default daily, 03:00), and the oldest files are
+  deleted so that `backup.keep` (14) remain. Only `manga-manager-backup-*.json` files are ever deleted. **Back up now**
+  is on Settings > Backup.
 - Keep `.env` (connections, bootstrap admin) and `/data/trash` (restorable files) if you care about them. Cover frames
   in `/config/frames` are only decoration.
 

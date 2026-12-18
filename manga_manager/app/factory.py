@@ -114,7 +114,7 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
                                          settings=settings_store, data_dir=cfg.data_dir)
 
     tools_service = register_tools(runner, sessionmaker=sessionmaker, kavita=kavita, settings=settings_store,
-                                   pipeline_service=pipeline_service, data_dir=cfg.data_dir)
+                                   pipeline_service=pipeline_service, data_dir=cfg.data_dir, suwayomi=suwayomi)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

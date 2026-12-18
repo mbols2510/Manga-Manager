@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block actions %}{% if is_admin %}<button class="btn sig" type="button" hx-post="/tools/stale/check?category={{ category|urlencode }}" hx-target="#stale-list" hx-swap="outerHTML">Check now</button>{% endif %}{% endblock %}
+{% block content %}
+{% include "tools/_tabs.html" %}
+<p class="lead">Manga in your watched Suwayomi categories with no new chapter for {{ months }} months or more. Every source counts together, and every chapter is checked, so a late official upload of an older chapter keeps a manga off this list.</p>
+{% include "tools/_stale_list.html" %}
+{% endblock %}
