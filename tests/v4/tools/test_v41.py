@@ -92,3 +92,19 @@ async def test_missing_digest_sent_once_a_week(env):
     assert (await c.notify_tick())["idle"]                                # not twice in one week
     await c.ignore(1)
     assert [s["id"] for s in await c.open_series()] == [2]
+
+
+async def test_purge_removes_empty_batch_folders(env):
+    import os
+    import time
+    trash = env.dc.trash_dir
+    old, fresh, full = trash / "20260101T000000", trash / "20260102T000000", trash / "20260103T000000"
+    for d in (old, fresh, full):
+        d.mkdir(parents=True)
+    (full / "keep.cbz").write_bytes(b"x")
+    past = time.time() - 3600
+    for d in (old, full):
+        os.utime(d, (past, past))
+    assert env.dc.sweep_empty_batches() == 1
+    assert not old.exists() and fresh.exists() and full.exists()      # fresh batch may still be filling; full is not empty
+    assert await env.dc.purge_all() == 0

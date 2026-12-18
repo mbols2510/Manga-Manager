@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.1.1 - 2026-12-18
+
+### Fixed
+- Emptying the trash (or purging, restoring, or the retention job) now also removes the empty timestamp folders it leaves behind.
+- The Stale tab no longer squeezes titles into a narrow column; each manga is one row with category chips.
+
 ## 4.1.0 - 2026-12-18
 
 ### Added

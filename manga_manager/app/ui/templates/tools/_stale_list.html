@@ -6,10 +6,11 @@
     {% if cats|length > 1 %}<span class="grow">{% for c in cats %}<a class="btn sm {{ '' if c == category else 'ghost' }}" href="/tools/stale?category={{ c|urlencode }}">{{ c }}</a> {% endfor %}{% if category %}<a class="btn sm ghost" href="/tools/stale">All</a>{% endif %}</span>{% endif %}</div>
   <div class="tl-list">
     {% for s in series %}
-    <div class="tl-row"><div class="tl-miss-row">
-      <span><h3>{{ s.name }}</h3>
+    <div class="tl-row"><div class="tl-stale-row">
+      <div><h3>{{ s.name }}</h3>
         <span class="tl-miss">{% if s.last %}Last chapter {{ s.last[:10] }} · {{ s.months }} months ago{% else %}No chapter dates known{% endif %}</span>
-        <span class="sub">· {{ s.chapters }} chapter{{ "s" if s.chapters != 1 }} · {{ s.categories|join(", ") }}{% if s.sources %} · {{ s.sources|join(", ") }}{% endif %}</span></span>
+        <span class="sub">{{ s.chapters }} chapter{{ "s" if s.chapters != 1 }}{% if s.sources %} · {{ s.sources|join(", ") }}{% endif %}</span>
+        <div class="chips">{% for c in s.categories %}<span class="chip">{{ c }}</span>{% endfor %}</div></div>
       {% if suwayomi_url %}<a class="btn sm ghost" href="{{ suwayomi_url }}/manga/{{ s.id }}" target="_blank" rel="noopener">Open in Suwayomi</a>{% endif %}
     </div></div>
     {% else %}<div class="empty"><p>{% if checked %}Nothing is stale. Every watched manga had a chapter in the last {{ months }} months.{% else %}Nothing has been checked yet.{% endif %}</p></div>{% endfor %}
