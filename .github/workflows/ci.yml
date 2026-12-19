@@ -20,6 +20,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'release' }}
 
 jobs:
+  # Dependabot edits requirements*.txt but cannot regenerate the hashed lock files that the tests and the image install from.
+  # This fails a PR whose .txt and .lock files disagree; fix: run dev/update-locks.sh and commit the result.
+  locks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Regenerate the lock files with the pinned uv
+        run: |
+          uv_version=$(sed -n 's/^UV_VERSION="\(.*\)"$/\1/p' dev/update-locks.sh)
+          pip install -q "uv==$uv_version"
+          sh dev/update-locks.sh
+      - name: Lock files must be up to date
+        run: |
+          git diff --exit-code -- requirements.lock requirements-dev.lock || {
+            echo "::error::requirements*.lock are out of date. Run dev/update-locks.sh and commit the result." >&2
+            exit 1
+          }
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10      # the suite takes ~1.5 min; a hang must fail, not sit for 6 hours

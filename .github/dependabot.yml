@@ -1,14 +1,56 @@
+# Dependabot only edits requirements.txt / requirements-dev.txt. It cannot regenerate requirements.lock and
+# requirements-dev.lock (the hashed files CI and the image install from), so every Python update PR fails the
+# "lock files are up to date" CI check until `dev/update-locks.sh` has been run on its branch (see dev/README.md).
 version: 2
 updates:
-  - package-ecosystem: docker
-    directory: /
-    schedule:
-      interval: weekly
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
+  # ---- Python dependencies
   - package-ecosystem: pip
     directory: /
     schedule:
       interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Brussels
+    open-pull-requests-limit: 5
+    cooldown:                       # let a new release settle for a few days before proposing it (supply-chain risk)
+      default-days: 3
+      semver-major-days: 7
+    groups:                         # minor and patch updates arrive as one PR per group (one lock regeneration); majors stay separate
+      dev-tools:
+        applies-to: version-updates
+        patterns: ["pytest*"]
+        update-types: [minor, patch]
+      runtime:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # ---- Base image in the Dockerfile (pinned by digest)
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Brussels
+    cooldown:
+      default-days: 3
+    ignore:                         # the lock files and the Dockerfile's --abi cp312 are tied to Python 3.12: upgrade it by hand
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  # ---- GitHub Actions used by the workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Brussels
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
