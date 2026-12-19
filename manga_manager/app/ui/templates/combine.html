@@ -3,22 +3,22 @@
 {% if is_admin %}
 <button class="btn ghost" type="button" hx-post="/tools/combine/scan" hx-target="#combine-groups" hx-swap="outerHTML" hx-disabled-elt="this">Scan libraries</button>
 <button class="btn sig" type="button" id="approve-all" hx-post="/tools/combine/approve" hx-vals='{"all": "1"}' hx-target="#combine-progress" hx-swap="outerHTML"
-  hx-confirm="Combine every ready group? The originals go to the trash and can be restored.">Approve all ready</button>
+  hx-confirm="Combine every ready group? The originals go to Trash and can be restored.">Combine all ready groups</button>
 {% endif %}
 {% endblock %}
 {% block content %}
 {% include "_tools_head.html" %}
-<p class="lead">Some sources split one chapter into parts (1.1 and 1.2). This finds them, shows what the merged chapter would be, and on approval joins the pages in order into one file. The parts go to the trash, where you can restore them, and Kavita rescans.</p>
+<p class="lead">Join split chapters into one CBZ. Review the reading order and output before combining.</p>
 <div id="combine-progress" hx-get="/tools/combine/progress" hx-trigger="load" hx-swap="outerHTML"></div>
 {% include "_combine_groups.html" %}
 {% if is_admin %}
 <section class="sect" aria-labelledby="manual-h">
-  <header><h2 id="manual-h">Pick files by hand</h2></header>
+  <header><h2 id="manual-h">Manual merge</h2></header>
   <div class="card">
-    <p class="mapto">For splits the scan does not recognise. Choose a series, tick the parts in reading order, check the preview, then approve.</p>
+    <p class="mapto">Choose a series and the files you want to join.</p>
     <div class="grid2">
       <div class="field"><label for="m-lib">Library</label>
-        <select id="m-lib" name="library_id" hx-get="/tools/combine/manual/folders" hx-target="#m-folders" hx-trigger="change">
+        <select id="m-lib" name="library_id" hx-get="/tools/combine/manual/folders" hx-target="#m-folders" hx-trigger="change" hx-sync="#m-folders:replace">
           <option value="">Choose a library</option>{% for l in libraries %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></div>
       <div id="m-folders"></div>
     </div>

@@ -30,3 +30,87 @@
   document.body.addEventListener("htmx:afterSwap", sync);
   document.addEventListener("DOMContentLoaded", sync);
 })();
+
+// Moving the actual checkboxes keeps their form submission order in sync with the reading order.
+(() => {
+  const picker = "[data-combine-picker]";
+  const output = document.getElementById("m-card");
+  if (!output) return;
+
+  function sync(form) {
+    const available = form.querySelector("[data-combine-available]");
+    const selected = form.querySelector("[data-combine-selected]");
+    const rows = [...selected.children];
+    form.querySelector("[data-combine-count]").textContent = `${rows.length} selected`;
+    form.querySelector("[data-combine-empty]").hidden = rows.length > 0;
+    form.querySelector("[data-combine-available-empty]").hidden = available.children.length > 0;
+    form.querySelector("[data-combine-preview]").disabled = rows.length < 2;
+    rows.forEach((row, index) => {
+      row.querySelector('[data-move="up"]').setAttribute("aria-disabled", String(index === 0));
+      row.querySelector('[data-move="down"]').setAttribute("aria-disabled", String(index === rows.length - 1));
+    });
+  }
+
+  function clearPreview(form) {
+    if (form && window.htmx) htmx.trigger(form, "htmx:abort");
+    output.replaceChildren();
+  }
+
+  document.addEventListener("change", event => {
+    const form = event.target.closest(picker);
+    if (event.target.matches("#m-lib, #m-rel")) {
+      clearPreview(document.querySelector(picker));
+      document.getElementById("m-files").replaceChildren();
+      if (event.target.id === "m-lib") document.getElementById("m-folders").replaceChildren();
+      return;
+    }
+    if (!form || event.target.name !== "files") return;
+    const row = event.target.closest("[data-file-row]");
+    const available = form.querySelector("[data-combine-available]");
+    const selected = form.querySelector("[data-combine-selected]");
+    const hadFocus = document.activeElement === event.target;
+    const neighbor = row.nextElementSibling || row.previousElementSibling;
+    row.querySelector(".pick-move").hidden = !event.target.checked;
+    if (event.target.checked) {
+      selected.append(row);
+    } else {
+      const next = [...available.children].find(file => Number(file.dataset.fileRow) > Number(row.dataset.fileRow));
+      available.insertBefore(row, next || null);
+    }
+    clearPreview(form);
+    sync(form);
+    if (hadFocus) (neighbor?.querySelector("input") || event.target).focus({preventScroll: true});
+  }, true);
+
+  document.addEventListener("input", event => {
+    if (event.target.matches("#m-dest, #m-num")) {
+      const form = event.target.closest(picker);
+      clearPreview(form);
+      sync(form);
+    }
+  });
+
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-move]");
+    if (!button || button.getAttribute("aria-disabled") === "true") return;
+    const form = button.closest(picker);
+    const row = button.closest("[data-file-row]");
+    const list = row.parentElement;
+    if (button.dataset.move === "up") list.insertBefore(row, row.previousElementSibling);
+    else list.insertBefore(row.nextElementSibling, row);
+    clearPreview(form);
+    sync(form);
+    button.focus();
+    const position = [...list.children].indexOf(row) + 1;
+    form.querySelector("[data-combine-announcement]").textContent =
+      `${row.querySelector("input").value} is now part ${position} of ${list.children.length}.`;
+  });
+
+  document.body.addEventListener("htmx:afterSwap", event => {
+    if (event.detail.target?.id !== "m-files") return;
+    const form = event.detail.target.querySelector(picker);
+    if (!form) return;
+    form.querySelector("[data-combine-queue]").hidden = false;
+    sync(form);
+  });
+})();

@@ -64,3 +64,77 @@
     if (appearance && !appearance.contains(event.target)) appearance.open = false;
   });
 })();
+
+(() => {
+  const search = document.getElementById("settings-search");
+  if (!search) return;
+  const result = document.getElementById("settings-results");
+  const overview = document.getElementById("settings-overview");
+  const migration = document.getElementById("v3-h");
+  const openedForSearch = new Set();
+  const normalize = value => value.toLocaleLowerCase().replace(/[._-]/g, " ");
+
+  function filterSettings() {
+    const words = normalize(search.value).trim().split(/\s+/).filter(Boolean);
+    const matches = text => words.every(word => normalize(text).includes(word));
+    const searching = words.length > 0;
+    let count = 0;
+    overview.hidden = searching;
+    migration.hidden = searching && !matches(migration.textContent);
+    document.querySelectorAll("[data-settings-group]").forEach(group => {
+      const fields = [...group.querySelectorAll("[data-setting-name]")];
+      fields.forEach(field => { field.hidden = !matches(field.dataset.settingName); });
+      const visible = fields.filter(field => !field.hidden).length;
+      count += visible;
+      group.hidden = visible === 0;
+      if (searching && visible && group.tagName === "DETAILS" && !group.open) {
+        group.open = true;
+        openedForSearch.add(group);
+      }
+    });
+    if (!searching) {
+      openedForSearch.forEach(group => {
+        if (!group.querySelector('[aria-invalid="true"]')) group.open = false;
+      });
+      openedForSearch.clear();
+    }
+    if (searching && !migration.hidden) count++;
+    result.hidden = !searching;
+    result.textContent = count ? `${count} match${count === 1 ? "" : "es"}` : "No settings match your search.";
+  }
+
+  search.addEventListener("input", filterSettings);
+  filterSettings();
+  document.querySelector(".settings-index").addEventListener("click", event => {
+    const link = event.target.closest("a[href^='#']");
+    if (!link) return;
+    search.value = "";
+    filterSettings();
+    const target = document.getElementById(link.hash.slice(1));
+    if (target?.tagName === "DETAILS") target.open = true;
+  });
+  document.body.addEventListener("htmx:afterSettle", event => {
+    if (event.target.id !== "settings-form") return;
+    const invalid = event.target.querySelector('[aria-invalid="true"]');
+    if (invalid) {
+      search.value = "";
+      invalid.closest("details")?.setAttribute("open", "");
+    }
+    filterSettings();
+    if (invalid) invalid.focus();
+  });
+})();
+
+(() => {
+  let diagramOpen = false;
+  document.body.addEventListener("htmx:beforeSwap", event => {
+    if (event.detail.target?.id === "wf-graph") {
+      diagramOpen = Boolean(event.detail.target.querySelector("[data-workflow-diagram]")?.open);
+    }
+  });
+  document.body.addEventListener("htmx:afterSwap", event => {
+    if (event.target.id !== "wf-graph") return;
+    const diagram = event.target.querySelector("[data-workflow-diagram]");
+    if (diagram) diagram.open = diagramOpen;
+  });
+})();

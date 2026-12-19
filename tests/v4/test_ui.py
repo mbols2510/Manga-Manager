@@ -421,10 +421,17 @@ async def test_settings_save_secret_write_only(ui, client):
 
 
 async def test_settings_validation_error(ui, client):
-    r = await ui.post("/settings", headers=H(ui), data={"present:run.interval_minutes": "1",
-                                                        "run.interval_minutes": "abc"})
-    assert r.status_code == 422 and "needs a number" in r.text
-    assert (await client.get("/api/settings")).json()["run.interval_minutes"] == 15
+    r = await ui.post("/settings", headers=H(ui), data={
+        "present:run.interval_minutes": "1", "run.interval_minutes": "abc",
+        "present:pipeline.settle_seconds": "1", "pipeline.settle_seconds": "75",
+        "present:notify.ntfy_token": "1", "notify.ntfy_token": "token-from-invalid-form",
+    })
+    assert r.status_code == 422 and "Enter a whole number." in r.text
+    assert 'aria-describedby="s-run.interval_minutes-error' in r.text
+    assert 'name="pipeline.settle_seconds" value="75"' in r.text
+    assert "token-from-invalid-form" not in r.text
+    saved = (await client.get("/api/settings")).json()
+    assert saved["run.interval_minutes"] == 15 and saved["pipeline.settle_seconds"] != 75
 
 
 async def test_settings_page_has_lazy_status_cards(ui, ui_viewer):

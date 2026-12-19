@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% block content %}
 <nav class="settings-index" aria-label="Settings sections"><a href="#conn-h">Connections</a><a href="#notif-h">Notifications</a><a href="#bk-h">Backup</a><a href="#v3-h">Migration</a>{% for g in groups %}<a href="#g-{{ loop.index }}">{{ g.title }}</a>{% endfor %}</nav>
+<div class="card settings-finder">
+  <label for="settings-search">Find a setting</label>
+  <input id="settings-search" type="search" placeholder="Search by name, e.g. scan delay" autocomplete="off" aria-controls="settings-form">
+  <p class="review-note" id="settings-results" role="status" hidden></p>
+</div>
+<div id="settings-overview">
 <p class="lead">Connections come from <code>.env</code>. Everything else is stored in the database and applies on the next run.{% if not is_admin %} You have read-only access.{% endif %}</p>
 <section class="sect" aria-labelledby="conn-h">
   <header><h2 id="conn-h">Connections</h2>
@@ -12,6 +18,7 @@
 <section class="sect" aria-labelledby="notif-h"><header><h2 id="notif-h">Notifications</h2></header>
   {% include "_notify_panel.html" %}</section>
 {% include "_backup.html" %}
-{% include "_migrate_v3.html" %}
+</div>
 {% include "_settings_form.html" %}
+{% include "_migrate_v3.html" %}
 {% endblock %}

@@ -1,31 +1,43 @@
 <form id="settings-form" hx-post="/settings" hx-target="this" hx-swap="outerHTML" autocomplete="off">
+  {% set errors_by_key = field_errors|default({}) %}
+  {% for e in errors|default([]) %}<p class="formerr" role="alert">{{ e }}</p>{% endfor %}
   <fieldset{% if not is_admin %} disabled{% endif %}>
   {% for g in groups %}
-  <section class="card" aria-labelledby="g-{{ loop.index }}">
-    <h2 id="g-{{ loop.index }}">{{ g.title }}</h2>
+  {% set group_id = "g-" ~ loop.index %}
+  {% if g.advanced %}
+  <details class="card tool-disclosure" id="{{ group_id }}" data-settings-group
+    {% if g["items"]|selectattr("key", "in", errors_by_key)|list %}open{% endif %}>
+    <summary>{{ g.title }}</summary>
+  {% else %}
+  <section class="card" data-settings-group aria-labelledby="{{ group_id }}">
+    <h2 id="{{ group_id }}">{{ g.title }}</h2>
+  {% endif %}
     <div class="grid2">
       {% for i in g["items"] %}
-      <div class="field">
+      {% set error = errors_by_key.get(i.key) %}
+      {% set input_id = "s-" ~ i.key %}
+      <div class="field{% if error %} bad{% endif %}" data-setting-name="{{ g.title }} {{ i.label }} {{ i.key }}">
         <input type="hidden" name="present:{{ i.key }}" value="1">
         {% if i.kind == "bool" %}
         <label class="check"><input type="checkbox" name="{{ i.key }}"{% if i.value %} checked{% endif %}> {{ i.label }}</label>
         {% elif i.kind == "secret" %}
-        <label for="s-{{ loop.index }}-{{ g.title|length }}-{{ i.key }}">{{ i.label }} <span class="pill {{ 'ok' if i.set else '' }}">{{ ("from .env" if i.source == "env" else "saved") if i.set else "not set" }}</span></label>
-        <input type="password" id="s-{{ loop.index }}-{{ g.title|length }}-{{ i.key }}" name="{{ i.key }}" placeholder="{{ 'Type a new value to replace it' if i.set else 'Paste the value' }}" autocomplete="new-password">
+        <label for="{{ input_id }}">{{ i.label }} <span class="pill {{ 'ok' if i.set else '' }}">{{ ("from .env" if i.source == "env" else "saved") if i.set else "not set" }}</span></label>
+        <input type="password" id="{{ input_id }}" name="{{ i.key }}" placeholder="{{ 'Type a new value to replace it' if i.set else 'Paste the value' }}" autocomplete="new-password">
         {% if i.set and i.source != "env" %}<label class="check"><input type="checkbox" name="clear:{{ i.key }}"> Remove the saved value</label>{% endif %}
         {% else %}
-        <label for="s-{{ i.key }}">{{ i.label }}</label>
-        <input id="s-{{ i.key }}" name="{{ i.key }}" value="{{ i.value }}"
+        <label for="{{ input_id }}">{{ i.label }}</label>
+        <input id="{{ input_id }}" name="{{ i.key }}" value="{{ i.value }}"
+          {% if error %}aria-invalid="true" aria-describedby="{{ input_id }}-error{% if i.hint %} {{ input_id }}-hint{% endif %}"{% elif i.hint %}aria-describedby="{{ input_id }}-hint"{% endif %}
           type="{{ 'number' if i.kind in ('int', 'float') else 'text' }}"{% if i.kind == 'float' %} step="any"{% endif %}{% if i.kind == 'int' %} step="1" inputmode="numeric"{% endif %} spellcheck="false">
         {% endif %}
-        {% if i.hint %}<span class="hint">{{ i.hint }}</span>{% endif %}
+        {% if error %}<span class="err" id="{{ input_id }}-error">{{ error }}</span>{% endif %}
+        {% if i.hint %}<span class="hint" id="{{ input_id }}-hint">{{ i.hint }}</span>{% endif %}
       </div>
       {% endfor %}
     </div>
-  </section>
+  {% if g.advanced %}</details>{% else %}</section>{% endif %}
   {% endfor %}
   </fieldset>
-  {% for e in errors|default([]) %}<p class="formerr" role="alert">{{ e }}</p>{% endfor %}
   {% if is_admin %}
   <div class="savebar"><button class="btn sig" type="submit">Save settings</button>
     {% if saved %}<span class="pill ok" role="status">Saved</span>{% endif %}</div>

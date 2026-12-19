@@ -145,3 +145,178 @@ dialog.modal { background:var(--surface);border-color:#41374f;border-radius:15px
   .main .wf-node { min-width:0;max-width:calc(100% - 30px); }
   .menu-toggle,.workspace-actions .icon-btn { width:36px;height:36px; }
 }
+
+/* Decision screens and their shared details panels. */
+.review-heading, .review-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.review-footer { justify-content: space-between; }
+.review-note {
+  color: var(--ink-soft);
+  font-size: .8125rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.review-note strong { color: var(--ink); }
+.main .tl-chap { padding: 18px; gap: 12px; }
+.main .review-heading h4 { font-size: 1rem; }
+.copy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 12px;
+}
+.copy-card {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.copy-card:has(input:checked) {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--signal) 9%, var(--surface));
+}
+.copy-card:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.copy-card:has(input:disabled) { cursor: default; }
+.copy-choice, .copy-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+}
+.copy-choice input { accent-color: var(--signal); width: 16px; height: 16px; margin: 0; }
+.copy-choice .pill { margin-left: auto; }
+.copy-state { font-size: .75rem; color: var(--ink-soft); }
+.keep-state { display: none; }
+.copy-card:has(input:checked) .keep-state { display: inline; color: var(--ink); font-weight: 600; }
+.copy-card:has(input:checked) .other-state { display: none; }
+.copy-name { font-size: .875rem; overflow-wrap: anywhere; }
+.copy-facts { color: var(--ink-soft); font-size: .75rem; }
+.copy-facts:empty { display: none; }
+.bulk-review {
+  margin-block: 0 16px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+.bulk-review legend { padding-inline: 5px; font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
+.bulk-review .review-note { margin-bottom: 10px; }
+#bulk.modal { width: min(840px, calc(100% - 24px)); }
+
+.combine-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  gap: 16px;
+  margin: 10px 0 20px;
+}
+.pick-pane { padding: 10px; border: 1px solid var(--rule); border-radius: 9px; }
+.pick-pane legend { padding-inline: 5px; font-size: .875rem; font-weight: 600; }
+.pick-pane legend .pill { margin-left: 4px; }
+.pick-pane .review-note { padding: 8px 4px; }
+.pick-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.pick-files li {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  background: var(--ground);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+}
+.pick-files .check { flex: 1 1 160px; padding-block: 4px; font-size: .8125rem; overflow-wrap: anywhere; }
+.pick-order { counter-reset: reading-order; }
+.pick-order li { counter-increment: reading-order; }
+.pick-order li::before, .cmb .part-number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: .6875rem;
+  font-weight: 650;
+}
+.pick-order li::before { content: counter(reading-order); }
+.pick-move { display: flex; flex-wrap: wrap; gap: 4px; }
+.pick-move button[aria-disabled="true"] { opacity: .46; cursor: default; }
+#m-card:not(:empty) { margin-top: 16px; }
+.cmb .parts li { flex-wrap: wrap; align-items: baseline; overflow-wrap: anywhere; }
+.cmb .parts li > span:first-child { flex: 1 1 125px; min-width: 0; }
+.cmb .part-number { margin-right: 7px; }
+.cmb .part-problem { flex: 1 0 100%; color: var(--warn); font-size: .75rem; }
+.cmb .result-name strong { font-size: .9375rem; }
+
+.metadata-file { color: var(--ink-soft); margin: 4px 0 19px; overflow-wrap: anywhere; }
+.metadata-wide { grid-column: 1 / -1; }
+.metadata-wide textarea { min-height: 84px; font: inherit; padding: 10px 12px; }
+.tool-disclosure {
+  padding: 0 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.tool-disclosure > summary {
+  padding-block: 12px;
+  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.tool-disclosure[open] > summary { border-bottom: 1px solid var(--rule); margin-bottom: 12px; }
+.workflow-overview h2 { margin: 0; }
+.workflow-overview time { display: block; color: var(--ink-soft); margin-top: 5px; font-size: .8125rem; }
+.workflow-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 10px;
+  margin-block: 16px;
+}
+.workflow-totals div { padding: 12px 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--ground); }
+.workflow-totals dt { color: var(--ink-soft); font-size: .8125rem; }
+.workflow-totals dd { margin: 4px 0 0; font-size: 1.375rem; font-weight: 650; }
+.workflow-message { margin: 10px 0; overflow-wrap: anywhere; }
+.workflow-issue { border-color: color-mix(in srgb, var(--amber) 45%, var(--rule)); }
+.workflow-issue p, .workflow-issue ul { margin-block: 8px 12px; overflow-wrap: anywhere; }
+.workflow-diagram { padding-bottom: 6px; }
+.workflow-diagram[open] { padding-bottom: 12px; }
+.settings-finder label { display: block; margin-bottom: 6px; font-weight: 600; }
+.settings-finder input {
+  width: min(100%, 440px);
+  min-height: 40px;
+  padding-inline: 10px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: var(--ground);
+}
+.settings-finder .review-note { margin-top: 8px; }
+.migration-settings { padding-bottom: 4px; }
+.migration-settings[open] { padding-bottom: 14px; }
+#settings-form .field .err { font-size: .8125rem; }
+
+@media (max-width: 760px) {
+  .main .lead, .main .field .hint, .main .mapto { font-size: .8125rem; }
+  .main .btn, .modal .btn {
+    min-height: 40px;
+    height: auto;
+    padding-block: 8px;
+    font-size: .8125rem;
+    white-space: normal;
+    text-align: center;
+  }
+  .main .tl-tabs a { min-height: 40px; font-size: .75rem; }
+  .menu-toggle, .workspace-actions .icon-btn, .appearance > summary { min-width: 42px; min-height: 42px; }
+  .copy-grid { grid-template-columns: 1fr; }
+  .main .review-footer .btn { flex: 1 0 100%; }
+  .pick-move { margin-left: auto; }
+  .cmb .arrow { display: none; }
+}

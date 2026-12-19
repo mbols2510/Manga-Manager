@@ -39,6 +39,7 @@ class Part:
     index: int
     pages: int | None = None
     ignored: int = 0          # non-image entries that would not be carried over
+    problem: str | None = None
 
 
 @dataclass
@@ -207,6 +208,7 @@ def check_group(g: Group, root: str, *, whole: str | None = None, existing: set[
     for p in g.parts:
         pages, ignored, problem, info = inspect_part(p.path, root)
         p.pages, p.ignored = pages, ignored
+        p.problem = problem
         if problem:
             g.blocked.append(f"{p.name} {problem}")
         infos.append(info)

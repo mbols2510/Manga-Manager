@@ -192,7 +192,10 @@ async def save_back(file_id: str, request: Request, sess: Session = Depends(admi
 @router.get("/f/{file_id}")
 async def edit_form(file_id: str, request: Request, _: Session = Depends(require_login)):
     info = await _run(store(request).describe, file_id)
-    return await render(request, "_cbz_edit.html", f=info, fields=archive.SIMPLE_FIELDS)
+    basics = ("Series", "Title", "Volume", "Number", "Summary")
+    credits = ("Writer", "Penciller", "Inker", "Colorist", "Letterer", "CoverArtist", "Editor", "Translator")
+    other = [field for field in archive.SIMPLE_FIELDS if field not in basics and field not in credits]
+    return await render(request, "_cbz_edit.html", f=info, basics=basics, credits=credits, other=other)
 
 
 @router.post("/f/{file_id}")

@@ -1,11 +1,31 @@
-<form hx-post="/tools/combine/manual/preview" hx-target="#m-card">
+<form data-combine-picker hx-post="/tools/combine/manual/preview" hx-target="#m-card" hx-sync="this:replace">
   <input type="hidden" name="library_id" value="{{ lib.id }}"><input type="hidden" name="rel" value="{{ rel }}">
-  <fieldset class="field"><legend class="lbl">Parts to join, in the order listed</legend>
-    {% for f in files %}<label class="check"><input type="checkbox" name="files" value="{{ f }}">{{ f }}</label>{% endfor %}
-  </fieldset>
+  <div class="combine-picker">
+    <fieldset class="pick-pane">
+      <legend>Available files</legend>
+      <ul class="pick-files" data-combine-available>
+        {% for f in files %}
+        <li data-file-row="{{ loop.index0 }}">
+          <label class="check"><input type="checkbox" name="files" value="{{ f }}"><span>{{ f }}</span></label>
+          <div class="pick-move" hidden>
+            <button type="button" class="btn sm" data-move="up" aria-label="Move {{ f }} up">Move up</button>
+            <button type="button" class="btn sm" data-move="down" aria-label="Move {{ f }} down">Move down</button>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="review-note" data-combine-available-empty{% if files %} hidden{% endif %}>No more files in this folder.</p>
+    </fieldset>
+    <fieldset class="pick-pane" data-combine-queue hidden>
+      <legend>Merge order <span class="pill" data-combine-count role="status">0 selected</span></legend>
+      <ol class="pick-files pick-order" data-combine-selected></ol>
+      <p class="review-note" data-combine-empty>Choose at least two files to preview the merge.</p>
+      <span class="sr" data-combine-announcement role="status"></span>
+    </fieldset>
+  </div>
   <div class="grid2">
     <div class="field"><label for="m-dest">Result file name</label><input id="m-dest" type="text" name="dest" placeholder="Filled in from the first part"></div>
     <div class="field"><label for="m-num">Chapter number</label><input id="m-num" type="text" name="number" placeholder="Filled in from the name"></div>
   </div>
-  <button class="btn" type="submit">Preview</button>
+  <button class="btn sig" type="submit" data-combine-preview hx-disabled-elt="this">Preview merge</button>
 </form>

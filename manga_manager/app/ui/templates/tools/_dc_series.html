@@ -1,16 +1,23 @@
+{% from "tools/_dc_compare.html" import copies %}
 {% if not series %}<p class="mapto">This series has no doubles any more.</p>{% else %}
 {% if is_admin and series.chapters %}<div class="row" style="margin-bottom:10px">
-  <button class="btn sm ghost" type="button" hx-post="/tools/doubles/series/{{ series_id }}/recheck" hx-target="#dc-b-{{ series_id }}" hx-swap="innerHTML" hx-disabled-elt="this" title="Read this series again from Kavita and the disk. A copy you deleted by hand disappears; Kavita is asked to rescan.">Recheck</button><button class="btn sm" type="button" hx-post="/tools/doubles/bulk/preview?series_id={{ series_id }}" hx-target="#bulk-body" hx-swap="innerHTML" hx-disabled-elt="this">Process all {{ series.chapters|length }} chapters of this series</button></div>{% endif %}
+  <button class="btn sm ghost" type="button" hx-post="/tools/doubles/series/{{ series_id }}/recheck" hx-target="#dc-b-{{ series_id }}" hx-swap="innerHTML" hx-disabled-elt="this">Recheck</button><button class="btn sm" type="button" hx-post="/tools/doubles/bulk/preview?series_id={{ series_id }}" hx-target="#bulk-body" hx-swap="innerHTML" hx-disabled-elt="this">Review {{ series.chapters|length }} {{ "chapter" if series.chapters|length == 1 else "chapters" }}</button></div>{% endif %}
 {% for c in series.chapters %}
+{% set review = reviews.get(c.id, {}) %}
+{% set plan = review.get("plan") %}
+{% set refusal = review.get("refusal") %}
+{% set chapter_label = c.title or ("Chapter " ~ (c.range or c.number or "?")) %}
+{% set extras = c.files|length - 1 %}
 <form class="tl-chap" hx-post="/tools/doubles/series/{{ series_id }}/chapters/{{ c.id }}/remediate" hx-target="#dc-b-{{ series_id }}" hx-swap="innerHTML">
-  <h4>{{ c.title or ("Chapter " ~ (c.range or c.number or "?")) }}</h4>
-  {% if notes.get(c.id) %}{% set n = notes[c.id] %}<p class="dc-note" role="note"><b>Process all skips this chapter:</b> {{ n.reason }}{% if n.overridable %}. Keeping a file by hand below overrides this.{% endif %}</p>{% endif %}
-  <fieldset>{% for f in c.files %}
-    <label class="tl-file"><input type="radio" name="keep" value="{{ f.id }}"{% if loop.first %} checked{% endif %}{% if not is_admin %} disabled{% endif %}>
-      <span><span class="nm">{{ f.filePath.rsplit("/", 1)[-1] }}</span>
-        <span class="tags">{{ size(f.bytes) }}{% if f.pages %} · {{ f.pages }} pages{% endif %}{% if f.modifiedAt %} · {{ f.modifiedAt[:10] }}{% endif %}
-          {% if f.isOfficial %}<span class="pill ok">Official</span>{% endif %}{% if f.isNewest %}<span class="pill">Newest</span>{% endif %}{% if f.isLargest %}<span class="pill">Largest</span>{% endif %}</span></span></label>
-  {% endfor %}</fieldset>
-  {% if is_admin %}<div class="row"><button class="btn sm sig" type="submit" hx-disabled-elt="this">Keep selected, trash the rest</button></div>{% endif %}
+  <div class="review-heading"><h4>{{ chapter_label }}</h4><span class="pill">{{ c.files|length }} copies</span></div>
+  {% if refusal %}<p class="dc-note" role="note"><b>Process all skips this chapter.</b> {{ refusal.reason }}{% if refusal.overridable %}. Choose a copy below to resolve it manually.{% endif %}</p>
+  {% elif plan %}<p class="review-note"><strong>Why this copy?</strong> {{ plan.reason }}.</p>{% endif %}
+  <fieldset><legend class="sr">Choose a copy to keep for {{ chapter_label }}</legend>
+    {{ copies(plan.files if plan else c.files, "keep", plan.keep.id if plan else none, plan.keep.id if plan else none, size, not is_admin) }}
+  </fieldset>
+  {% if is_admin %}<div class="review-footer">
+    <span class="review-note">Restore extras from Trash if needed.</span>
+    <button class="btn sig" type="submit" hx-disabled-elt="this">Keep selected and move {{ extras }} {{ "extra" if extras == 1 else "extras" }} to trash</button>
+  </div>{% endif %}
 </form>
 {% endfor %}{% endif %}

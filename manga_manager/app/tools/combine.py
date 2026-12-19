@@ -6,6 +6,7 @@ except a group id. Every apply re-checks the files, so a stale preview can only 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import time
@@ -140,7 +141,9 @@ class CombineService:
         wl = det.whole_label(dest[:-4])
         num = (number or "").strip() or (wl or (sp[1] if sp else "") or "")
         num = str(int(num)) if num.isdigit() else num
-        g = det.Group(id=det.group_id(folder, names, dest), library_id=lib.id, library_name=lib.name,
+        result_metadata = json.dumps([dest, num])
+        preview_id = f"manual-{det.group_id(folder, names, result_metadata)}"
+        g = det.Group(id=preview_id, library_id=lib.id, library_name=lib.name,
                       kavita_library_id=lib.kavita_library_id, series_dir=folder, series_name=Path(folder).name,
                       base=num, kind="manual", parts=parts, dest_name=dest, number=num)
         if not num:
