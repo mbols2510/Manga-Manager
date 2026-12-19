@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# Manga Manager 4.2.0 (FastAPI + uvicorn). Runtime: python:3.12-slim, amd64 and arm64.
+# Manga Manager 4.3.0 (FastAPI + uvicorn). Runtime: python:3.12-slim, amd64 and arm64.
 #
 # Nothing in this file RUNs under emulation: the multi-arch (amd64 + arm64) image is built on an amd64 runner and every
 # step that would execute arm64 code under qemu (pip install, apt-get) is done natively instead:
