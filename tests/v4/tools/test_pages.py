@@ -248,7 +248,7 @@ async def test_tool_settings_show_up_on_the_settings_page(tapp, admin):
 
 async def test_jobs_are_registered_and_the_hooks_are_wired(tapp):
     names = set(tapp.app.state.runner.jobs)
-    assert {"dc-scan", "dc-trash", "dc-digest", "missing", "missing-digest", "stale", "backup"} <= names
+    assert {"dc-scan", "dc-trash", "dc-digest", "missing", "missing-digest", "stale", "backup", "upgrades", "thumbs", "thumbs-trash"} <= names
     hooks = tapp.app.state.pipeline.pipeline.hooks
     assert hooks.skip_category and hooks.after_move and hooks.after_run
     for job in ("dc-trash", "dc-digest"):
@@ -257,7 +257,7 @@ async def test_jobs_are_registered_and_the_hooks_are_wired(tapp):
 
 async def test_every_tool_tab_is_always_in_the_tab_bar(tapp, admin, viewer):
     """The CBZ editor, Collections and Combine tabs used to depend on a route-table probe and could go missing."""
-    expected = ["/tools/doubles", "/tools/missing", "/tools/stale", "/tools/cbz", "/tools/collections", "/tools/combine",
+    expected = ["/tools/doubles", "/tools/missing", "/tools/stale", "/tools/upgrades", "/tools/thumbs", "/tools/cbz", "/tools/collections", "/tools/combine",
                 "/tools/workflow"]
     for c in (admin, viewer):
         for path in expected:
@@ -347,3 +347,19 @@ async def test_series_detail_says_why_process_all_skips_a_chapter_and_recheck_wo
     assert r.status_code == 200 and "no doubles any more" in r.text
     assert (1, 2) in tapp.kavita.scans
     assert "1 file deleted from the disk" in json.loads(r.headers["HX-Trigger"])["mm-toast"]["message"]
+
+
+async def test_pages_render_results(tapp, admin):
+    tools = tapp.tools
+    await tools.upgrades.kv.set("result", {"checked": "2026-12-19T10:00:00+00:00", "error": None, "dry": False, "tracked": 3,
+                                           "sources": ["MangaFire*"], "found": [{"manga_id": 7, "title": "Arelyn", "chapter_id": 9,
+                                                                                  "number": 66.0, "redownload": True}]})
+    page = await admin.get("/tools/upgrades")
+    assert page.status_code == 200 and "Arelyn" in page.text and "Chapter 66" in page.text
+    await tools.thumbs.kv.set("result", {"checked": "2026-12-19T10:00:00+00:00", "error": None, "dry": False, "files": 3,
+                                         "ignored": 2, "refused": None, "dir": "/t", "moved": 1, "batch": "20261219-100000",
+                                         "orphans": [{"id": 5, "name": "5.jpg", "size": 2048}]})
+    await tools.thumbs.kv.set("batches", [{"batch": "20261219-100000", "at": "2026-12-19T10:00:00+00:00", "dir": "/t",
+                                           "files": ["5.jpg"], "size": 2048, "restored": False}])
+    page = await admin.get("/tools/thumbs")
+    assert page.status_code == 200 and "5.jpg" in page.text and "Restore" in page.text

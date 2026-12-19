@@ -65,14 +65,14 @@ Open `http://<host>:8080` and log in with the admin from `.env`.
 The `compose.yaml` of this repository (shown in full so you can see what the container gets; `.env.example` lists every variable):
 
 ```yaml
-# Manga Manager 4.1.1: download this file and .env.example, then
+# Manga Manager 4.2.0: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.1.1) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.2.0) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -317,6 +317,32 @@ The source does not matter: entries with the same title (or the same Alias) from
 as one manga, and the newest upload date of any of their chapters decides. Looking at every chapter, not just the
 highest number, keeps a manga off the list when an official version of an older chapter was uploaded recently. Read-only,
 oldest first, with a link to the manga in Suwayomi.
+
+### Tools > Official
+
+For sources that add the official version of a chapter later (tag `official` next to `unofficial` in Suwayomi, for
+example MangaFire). Turn **Ignore re-uploaded chapters** ON in Suwayomi, so an extension update no longer downloads
+every chapter again, and let this tab download only the chapters that **became official** afterwards: the tag of a chapter
+flipped, or an official entry appeared next to an unofficial one with the same number. The replacement of the
+unofficial file is the normal pipeline's job (Doubles keeps the official file, the other goes to the trash).
+
+No bulk downloads, by design: the first time a manga is seen it is only recorded (every chapter and its tag); for
+`upgrade.grace_days` (7) after that the record keeps absorbing what Suwayomi lists, so a newly added manga never
+downloads twice; official chapters that were never unofficial are left to Suwayomi's own rules; at most
+`upgrade.max_per_run` (10) chapters are queued per run; a manga that still has chapters in Suwayomi's download queue is
+skipped for that run. Only sources matching `upgrade.sources` (default `MangaFire*`, globs, not case sensitive) are
+touched. **Preview** shows what a run would queue without queueing anything; **Run now** queues it. Scheduled every
+`upgrade.interval_hours` (6).
+
+### Tools > Thumbnails
+
+Suwayomi stores a cover as `<manga id>.<ext>` in its thumbnails folder (Settings > Suwayomi thumbnails folder; the folder
+name is matched without regard to case). When that id is no longer known to Suwayomi (`thumbs.scope` = `database`, or no
+longer in the library with `library`) the file is an orphan. Orphans are moved to `/data/thumb-trash/<date-time>/`, can be
+restored there, and are deleted after `thumbs.keep_days` (14). Only files named `<digits>.jpg|png|webp|gif|...` are
+considered (`@eaDir`, `Thumbs.db` and other clutter are ignored), files younger than an hour are left alone, and a run
+is refused when Suwayomi returns no ids or when more than `thumbs.max_percent` (50) of the files would go. Runs every
+`thumbs.every_days` (7); **Preview** and **Clean up now** are on the tab.
 
 ### Tools > CBZ editor
 

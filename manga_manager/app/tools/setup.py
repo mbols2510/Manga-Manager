@@ -11,11 +11,14 @@ from datetime import datetime, timezone
 from fastapi import FastAPI
 
 from . import settings as tool_settings
+from ..pipeline.config import PipelineConfig
 from ..services import backup
 from .doubles import Doubles
 from .kv import KV
 from .missing import Checker
 from .stale import StaleChecker
+from .thumbs import ThumbnailCleaner
+from .upgrades import Upgrader
 from .workflow import Workflow
 
 log = logging.getLogger(__name__)
@@ -46,6 +49,8 @@ class ToolsService:
     doubles: Doubles
     missing: Checker
     stale: StaleChecker
+    upgrades: Upgrader
+    thumbs: ThumbnailCleaner
     workflow: Workflow
     runner: object
     _tasks: set = field(default_factory=set)
@@ -75,9 +80,12 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
     missing = Checker(sessionmaker=sessionmaker, kavita=kavita, settings=settings, outbox=pipeline_service.outbox,
                       on_outbox=on_outbox)
     stale = StaleChecker(sessionmaker=sessionmaker, suwayomi=suwayomi, settings=settings)
+    upgrades = Upgrader(sessionmaker=sessionmaker, suwayomi=suwayomi, settings=settings)
+    thumbs = ThumbnailCleaner(sessionmaker=sessionmaker, suwayomi=suwayomi, settings=settings, data_dir=data_dir,
+                              default_dir=PipelineConfig().thumbnails)
     workflow = Workflow(sessionmaker=sessionmaker, settings=settings, outbox=pipeline_service.outbox,
                         doubles=doubles, transport=http_transport, on_outbox=on_outbox)
-    service = ToolsService(doubles, missing, stale, workflow, runner)
+    service = ToolsService(doubles, missing, stale, upgrades, thumbs, workflow, runner)
 
     # the engine hooks that exist for the Workflow tab
     pipeline.hooks.skip_category = workflow.skip_category
@@ -129,6 +137,41 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
             return {"idle": True, "message": "already running"}
         return {"message": f"{len(result['series'])} stale manga", "series": len(result["series"])}
 
+    async def upgrade_gate() -> str | None:
+        if suwayomi is None or not suwayomi.configured:
+            return "Suwayomi is not configured"
+        if not await upgrades.due():
+            return "not due yet"
+        offline = await pipeline_service.guard.status(("suwayomi",))
+        bad = {k: v for k, v in offline.items() if v}
+        return ("offline: " + ", ".join(f"{k} ({v})" for k, v in bad.items())) if bad else None
+
+    async def upgrade_job() -> dict:
+        result = await upgrades.run()
+        if result.get("error"):
+            raise RuntimeError(result["error"])
+        if result.get("skipped"):
+            return {"idle": True, "message": "already running"}
+        n = len(result["found"])
+        return {"idle": not n, "message": f"{n} official chapter(s) queued, {result['tracked']} manga tracked",
+                "queued": n}
+
+    async def thumbs_gate() -> str | None:
+        if suwayomi is None or not suwayomi.configured:
+            return "Suwayomi is not configured"
+        return None if await thumbs.due() else "not due yet"
+
+    async def thumbs_job() -> dict:
+        result = await thumbs.run()
+        if result.get("error"):
+            raise RuntimeError(result["error"])
+        if result.get("skipped"):
+            return {"idle": True, "message": "already running"}
+        if result.get("refused"):
+            raise RuntimeError(result["refused"])
+        return {"idle": not result["moved"], "message": f"{result['moved']} orphan thumbnail(s) moved to the trash",
+                "moved": result["moved"]}
+
     async def backup_gate() -> str | None:
         cfg = await settings.all()
         if not cfg["backup.enabled"]:
@@ -148,12 +191,36 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
     runner.register("missing", missing_job, interval=MISSING_TICK_SECONDS, gate=missing_gate)
     runner.register("missing-digest", missing.notify_tick, interval=DIGEST_SECONDS, record_idle=False)
     runner.register("stale", stale_job, interval=MISSING_TICK_SECONDS, gate=stale_gate)
+    async def upgrade_preview() -> dict:
+        result = await upgrades.run(dry=True)
+        if result.get("error"):
+            raise RuntimeError(result["error"])
+        return {"message": f"{len(result.get('found', []))} official chapter(s) would be queued", "dry": True}
+
+    async def thumbs_preview() -> dict:
+        result = await thumbs.run(dry=True)
+        if result.get("error"):
+            raise RuntimeError(result["error"])
+        return {"message": f"{len(result.get('orphans', []))} orphan thumbnail(s) found", "dry": True}
+
+    async def thumbs_manual() -> dict:
+        result = await thumbs.run()
+        if result.get("error") or result.get("refused"):
+            raise RuntimeError(result.get("error") or result["refused"])
+        return {"message": f"{result['moved']} orphan thumbnail(s) moved to the trash", "moved": result["moved"]}
+
+    runner.register("upgrades-preview", upgrade_preview)
+    runner.register("thumbs-preview", thumbs_preview)
+    runner.register("thumbs-manual", thumbs_manual)
+    runner.register("upgrades", upgrade_job, interval=MISSING_TICK_SECONDS, gate=upgrade_gate)
+    runner.register("thumbs", thumbs_job, interval=MISSING_TICK_SECONDS, gate=thumbs_gate)
+    runner.register("thumbs-trash", thumbs.purge_old, interval=TRASH_SECONDS, record_idle=False)
     runner.register("backup", backup_job, interval=BACKUP_TICK_SECONDS, gate=backup_gate)
     return service
 
 
 def install_routes(app: FastAPI) -> None:
-    from . import doubles_ui, missing_ui, stale_ui, ui_common, workflow_ui
+    from . import doubles_ui, missing_ui, stale_ui, thumbs_ui, ui_common, upgrades_ui, workflow_ui
     tool_settings.register()
-    for module in (ui_common, doubles_ui, missing_ui, stale_ui, workflow_ui):
+    for module in (ui_common, doubles_ui, missing_ui, stale_ui, upgrades_ui, thumbs_ui, workflow_ui):
         app.include_router(module.router)

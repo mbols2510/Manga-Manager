@@ -31,6 +31,26 @@ query DownloadQueue { downloadStatus { queue { state manga { id title } } } }
 """
 
 
+LIBRARY_SOURCES_QUERY = """
+query Sources { mangas(condition: {inLibrary: true}) { nodes { id title source { displayName } } } }
+"""
+
+CHAPTERS_QUERY = """
+query Chapters($ids: [Int!]!) { mangas(filter: {id: {in: $ids}}) { nodes { id title source { displayName }
+  chapters { nodes { id chapterNumber scanlator isDownloaded } } } } }
+"""
+
+ALL_IDS_QUERY = "query AllIds { mangas { nodes { id } } }"
+
+ENQUEUE_MUTATION = """
+mutation Enqueue($ids: [Int!]!) { enqueueChapterDownloads(input: {ids: $ids}) { downloadStatus { state } } }
+"""
+
+DELETE_DOWNLOADS_MUTATION = """
+mutation Drop($ids: [Int!]!) { deleteDownloadedChapters(input: {ids: $ids}) { chapters { id } } }
+"""
+
+
 class AsyncSuwayomiClient:
     def __init__(self, base_url: str, username: str = "", password: str = "", *, cache: TTLCache | None = None,
                  timeout: float = 30.0, transport: httpx.AsyncBaseTransport | None = None):
@@ -106,6 +126,33 @@ class AsyncSuwayomiClient:
                 break
             offset += len(nodes)
         return out
+
+    async def library_chapters(self, ids: list[int], batch: int = 25) -> list[dict]:
+        """Chapters of the given manga, never cached: [{id, title, source, chapters: [{id, number, scanlator,
+        downloaded}]}]."""
+        out: list[dict] = []
+        for i in range(0, len(ids), batch):
+            nodes = (await self.graphql(CHAPTERS_QUERY, {"ids": ids[i:i + batch]})).get("mangas", {}).get("nodes", [])
+            for n in nodes:
+                out.append({"id": int(n["id"]), "title": n.get("title") or "",
+                            "source": (n.get("source") or {}).get("displayName") or "",
+                            "chapters": [{"id": int(c["id"]), "number": float(c.get("chapterNumber") or 0),
+                                          "scanlator": c.get("scanlator") or "", "downloaded": bool(c.get("isDownloaded"))}
+                                         for c in (n.get("chapters") or {}).get("nodes", [])]})
+        return out
+
+    async def all_manga_ids(self) -> set[int]:
+        """Every manga id Suwayomi still knows, in the library or not. Never cached."""
+        nodes = (await self.graphql(ALL_IDS_QUERY)).get("mangas", {}).get("nodes", [])
+        return {int(n["id"]) for n in nodes}
+
+    async def enqueue_downloads(self, chapter_ids: list[int]) -> None:
+        if chapter_ids:
+            await self.graphql(ENQUEUE_MUTATION, {"ids": chapter_ids})
+
+    async def delete_downloads(self, chapter_ids: list[int]) -> None:
+        if chapter_ids:
+            await self.graphql(DELETE_DOWNLOADS_MUTATION, {"ids": chapter_ids})
 
     async def ping(self) -> None:
         await self.graphql("{ __typename }")

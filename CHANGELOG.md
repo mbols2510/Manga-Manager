@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.2.0 - 2026-12-19
+
+### Added
+- **Official tab** (Tools): queues the download of a chapter's official version for sources that publish it later, so
+  Suwayomi's *Ignore re-uploaded chapters* can stay ON (an extension update no longer re-downloads every chapter).
+  Safe by design: a manga is only recorded the first time it is seen, newly seen manga wait `upgrade.grace_days` (7),
+  only chapters that became official afterwards qualify, at most `upgrade.max_per_run` (10) per run, manga with queued
+  downloads are skipped, and only sources in `upgrade.sources` (default `MangaFire*`) are touched. Preview and Run now
+  on the tab. Settings: `Official upgrades`.
+- **Thumbnails tab** (Tools): moves cover files whose manga id Suwayomi no longer has to `/data/thumb-trash` (restorable,
+  purged after `thumbs.keep_days`, 14). Ignores `@eaDir`/`Thumbs.db`, refuses when Suwayomi returns no ids or when more
+  than `thumbs.max_percent` of the files would go. Weekly, plus Preview and Clean up now. Settings: `Thumbnail cleanup`.
+
 ## 4.1.1 - 2026-12-18
 
 ### Fixed

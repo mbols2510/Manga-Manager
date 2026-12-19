@@ -1,0 +1,17 @@
+<div id="th-list" {% if running or tries %}hx-get="/tools/thumbs/list?mode={{ mode }}&tries={{ tries - 1 if tries else 0 }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <div class="tl-status"><div class="status{% if running %} running{% elif res.error or res.refused %} error{% endif %}"><span class="dot"></span>
+    {% if running %}Comparing with Suwayomi…{% elif res.error %}Last run failed{% elif res.refused %}Refused{% elif res.dry %}Preview: {{ res.orphans|length }} orphan{{ "s" if res.orphans|length != 1 }}{% else %}{{ res.moved }} moved to the trash{% endif %}</div>
+    <span class="meta">{% if res.checked %}{{ "Preview" if res.dry else "Last run" }} {{ res.checked[:16]|replace("T", " ") }} UTC · {{ res.files }} cover file{{ "s" if res.files != 1 }}{% if res.ignored %} · {{ res.ignored }} other entr{{ "ies" if res.ignored != 1 else "y" }} ignored{% endif %}{% else %}Not run yet{% endif %}{% if scheduled %} · every {{ every }} d{% else %} · schedule off{% endif %}</span>
+    {% if res.error %}<span class="meta" style="color:var(--warn)">{{ res.error }}</span>{% endif %}
+    {% if res.refused %}<span class="meta" style="color:var(--warn)">{{ res.refused }}</span>{% endif %}</div>
+  {% if res.dir %}<p class="meta">{{ res.dir }} · orphan = {{ "no longer in the library" if scope == "library" else "id unknown to Suwayomi" }}</p>{% endif %}
+  <div class="tl-list">
+    {% for o in res.orphans %}<div class="tl-row"><div class="tl-stale-row"><div><h3>{{ o.name }}</h3><span class="tl-miss">{{ human_size(o.size) }}</span></div></div></div>
+    {% else %}<div class="empty"><p>{% if res.checked %}No orphan thumbnails. Every cover file belongs to a manga Suwayomi knows.{% else %}Nothing has run yet. Use Preview to compare the folder with Suwayomi.{% endif %}</p></div>{% endfor %}
+  </div>
+  {% if batches %}<h3 style="margin-top:24px">Thumbnail trash{% if keep %} <span class="meta">· emptied after {{ keep }} days</span>{% endif %}</h3>
+  <div class="tl-list">
+    {% for b in batches %}<div class="tl-row"><div class="tl-stale-row"><div><h3>{{ b.at[:16]|replace("T", " ") }} UTC</h3><span class="tl-miss">{{ b.files|length }} file{{ "s" if b.files|length != 1 }} · {{ human_size(b.size) }}{% if b.restored %} · restored{% endif %}</span></div>
+      {% if is_admin and not b.restored %}<button class="btn sm ghost" type="button" hx-post="/tools/thumbs/restore/{{ b.batch }}" hx-target="#th-list" hx-swap="outerHTML">Restore</button>{% endif %}</div></div>{% endfor %}
+  </div>{% endif %}
+</div>
