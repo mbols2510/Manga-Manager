@@ -67,3 +67,18 @@ Tear down: `docker compose -f dev/compose.test.yml --profile full --profile test
 - Settings > Backup (or `GET /api/backup/export`, `POST /api/backup/import?dry_run=true`) exports aliases, hidden titles,
   libraries and settings as JSON; secrets (ntfy token, Discord webhook) are never exported and never imported.
 - Tests: pass the pytest args with `-e PYTEST_ARGS="tests/v4 -q"` to `docker compose run`, or as an environment variable as above.
+
+## Dependencies and lock files
+
+`requirements.txt` (runtime) and `requirements-dev.txt` (test tools) list the direct dependencies. The Docker image installs
+`requirements.lock` and CI and the test container install `requirements-dev.lock`: the same packages plus every transitive
+dependency, with hashes (`pip install --require-hashes`). After editing a `requirements*.txt`, regenerate both:
+
+    dev/update-locks.sh        # uses uv when it is the pinned version, otherwise Docker
+
+Dependabot (`.github/dependabot.yml`) opens weekly PRs (minor and patch updates grouped, a 3 day cooldown, Python 3.12 itself
+is not bumped) but it only edits the `.txt` files, so each Python PR fails the CI job "locks" until the locks are regenerated:
+
+    gh pr checkout <number> && dev/update-locks.sh && git commit -am "Regenerate lock files" && git push
+
+Keep `UV_VERSION` in `dev/update-locks.sh` in step with the check (CI reads it from there).
