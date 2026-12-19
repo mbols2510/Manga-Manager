@@ -257,7 +257,7 @@ async def test_jobs_are_registered_and_the_hooks_are_wired(tapp):
 
 async def test_every_tool_tab_is_always_in_the_tab_bar(tapp, admin, viewer):
     """The CBZ editor, Collections and Combine tabs used to depend on a route-table probe and could go missing."""
-    expected = ["/tools/doubles", "/tools/missing", "/tools/stale", "/tools/upgrades", "/tools/thumbs", "/tools/cbz", "/tools/collections", "/tools/combine",
+    expected = ["/tools/doubles", "/tools/missing", "/tools/stale", "/tools/upgrades", "/tools/thumbs", "/tools/media", "/tools/cbz", "/tools/collections", "/tools/combine",
                 "/tools/workflow"]
     for c in (admin, viewer):
         for path in expected:
@@ -363,3 +363,9 @@ async def test_pages_render_results(tapp, admin):
                                            "files": ["5.jpg"], "size": 2048, "restored": False}])
     page = await admin.get("/tools/thumbs")
     assert page.status_code == 200 and "5.jpg" in page.text and "Restore" in page.text
+
+
+async def test_media_tab_renders_even_when_kavita_has_no_answer(tapp, admin):
+    r = await admin.get("/tools/media")
+    assert r.status_code == 200 and "Media Issues" in r.text and "Automatic repair after a move" in r.text
+    assert (await admin.get("/tools/media/list")).status_code == 200

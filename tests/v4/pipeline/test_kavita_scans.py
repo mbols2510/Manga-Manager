@@ -261,3 +261,33 @@ async def test_upload_prefers_file_then_falls_back_to_base64_and_probes_once():
     k2 = FakeKavita()
     assert await k2.client().upload_series_cover(5, jpeg_bytes(), mime="image/jpeg") == "file"
     assert ("cover", 5, True) in k2.calls
+
+
+# ---------------------------------------------------------------- Kavita 0.9.2's /api/Server/activity
+def _activity_client(body):
+    import httpx
+    from manga_manager.app.cache import TTLCache
+    from manga_manager.app.clients.kavita import AsyncKavitaClient
+
+    def handler(request):
+        if request.url.path == "/api/Plugin/authenticate":
+            return httpx.Response(200, json={"token": "t"})
+        if request.url.path == "/api/Server/activity":
+            return httpx.Response(200, json=body)
+        return httpx.Response(200, json=False)
+    return AsyncKavitaClient("http://k", "key", cache=TTLCache(1), transport=httpx.MockTransport(handler))
+
+
+IDLE_092 = {"bootId": "x", "running": [], "scheduled": [], "scheduledTotal": 0, "scheduledFolderScans": [],
+            "upcoming": [{"taskId": "cleanup", "cron": "0 0 * * *"}], "recentJobs": [{"correlationId": "a"}],
+            "recentEntries": [{"name": "Info"}]}
+
+
+async def test_092_idle_activity_with_history_and_cron_lists_is_not_busy():
+    assert await _activity_client(IDLE_092).is_scan_busy() is False
+
+
+async def test_092_running_or_scheduled_scans_mean_busy():
+    assert await _activity_client({**IDLE_092, "running": [{"name": "ScanProgress"}]}).is_scan_busy() is True
+    assert await _activity_client({**IDLE_092, "scheduled": [{"jobId": "37"}], "scheduledTotal": 1}).is_scan_busy() is True
+    assert await _activity_client({**IDLE_092, "scheduledFolderScans": [{"x": 1}]}).is_scan_busy() is True

@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.4.0 - 2026-12-19
+
+### Added
+- **Media issues** (Tools tab and an automatic step after every move). Chapters Manga Manager just moved that Kavita lists
+  under Media Issues (usually pages with an image extension Kavita does not support) are repaired: every page is re-saved as
+  PNG (names and order kept), `ComicInfo.xml` is kept and other files are dropped. The original is kept in the trash, the series is
+  scanned again (Kavita drops the entry of a file it can read), and a chapter that is still listed afterwards (or cannot be
+  repaired) is tried only once and reported by ntfy. The tab lists the CBZ files currently in Media Issues and repairs them
+  with **Fix now**. Settings: `media.auto_fix`, `media.notify`, `media.topic`.
+
+### Fixed
+- **Kavita 0.9.2: "is Kavita scanning?" always answered yes.** `/api/Server/activity` now also returns lists that are never
+  empty (`upcoming`, `recentJobs`, `recentEntries`), which were read as pending scans. Every scan wait therefore ran into
+  `kavita.scan_wait_timeout` (30 minutes) before scanning anyway, and read progress was restored late. Only `running`,
+  `scheduled` and `scheduledFolderScans` count now. Checked against a live 0.9.2: a 200-chapter series scan is waited for
+  in about 30 seconds.
+
 ## 4.3.1 - 2026-12-19
 
 ### Fixed

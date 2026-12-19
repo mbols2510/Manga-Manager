@@ -42,6 +42,10 @@ TOOL_DEFAULTS = {
     "thumbs.scope": ("database", str),            # "database": id unknown to Suwayomi; "library": id not in the library
     "thumbs.keep_days": (14, int),
     "thumbs.max_percent": (50, int),
+    # Media issues
+    "media.auto_fix": (True, bool),
+    "media.notify": (True, bool),
+    "media.topic": ("Media_Issues", str),
     # Scheduled backup
     "backup.enabled": (True, bool),
     "backup.hour": (3, int),
@@ -93,6 +97,13 @@ GROUPS = [
         ("thumbs.scope", "Orphan means", "database = the id is unknown to Suwayomi (safe); library = the manga is no longer in the library."),
         ("thumbs.keep_days", "Delete trashed thumbnails after (days)", "0 keeps them until you remove them by hand."),
         ("thumbs.max_percent", "Refuse above (% of the files)", "A run that would remove more than this share of the covers is refused."),
+    ]),
+    ("Media issues", [
+        ("media.auto_fix", "Repair Kavita's Media Issues after a move",
+         "After a run, CBZ files it just moved that Kavita lists under Media Issues get all pages re-saved as PNG (the original goes to the trash). "
+         "Each file is tried once. Fix now on the Media Issues tab always works."),
+        ("media.notify", "Send an ntfy message when a repair fails", "Needs the ntfy server URL under Notifications."),
+        ("media.topic", "ntfy topic", ""),
     ]),
     ("Scheduled backup", [
         ("backup.enabled", "Back up on a schedule", "Writes the same JSON file as Download backup."),

@@ -18,6 +18,21 @@ class KavitaError(Exception):
     pass
 
 
+def activity_is_busy(body) -> bool:
+    """Does a /api/Server/activity answer mean a scan is running or queued?
+
+    Kavita 0.9.2 answers with `running`, `scheduled` (delayed scans), `scheduledTotal` and `scheduledFolderScans`, plus
+    always-filled informational lists (`upcoming` cron jobs, `recentJobs`, `recentEntries`) that must NOT count.
+    Older dev builds only returned lists of pending work, where any non-empty list meant busy."""
+    if not isinstance(body, dict):
+        return bool(body)
+    if any(k in body for k in ("running", "scheduled", "scheduledTotal", "scheduledFolderScans")):
+        def pending(v):
+            return bool(v) if isinstance(v, (list, int, float)) else False
+        return any(pending(body.get(k)) for k in ("running", "scheduled", "scheduledTotal", "scheduledFolderScans"))
+    return any(isinstance(v, list) and v for v in body.values())
+
+
 class ScanStateMixin:
     """is_scan_busy() for any client that has `_request(method, path, **kw) -> Response`.
 
@@ -37,7 +52,7 @@ class ScanStateMixin:
     def is_scan_busy(self) -> bool:
         """True while Kavita runs (or has queued) a scan. Raises KavitaError when that can't be told.
 
-        /api/Server/activity (dev versions) also lists delayed scans; it is used when present and
+        /api/Server/activity (0.9.2+) also lists delayed scans; it is used when present and
         skipped for good after a 404. /api/Server/is-task-running only knows running/queued
         tasks, so False there does not prove that delayed scans are done. Needs an admin user.
         """
@@ -49,11 +64,7 @@ class ScanStateMixin:
             else:
                 self._scan_check(resp, "reading scan activity")
                 self._activity_supported = True
-                body = resp.json()
-                if isinstance(body, dict):
-                    busy = any(isinstance(v, list) and v for v in body.values())
-                else:
-                    busy = bool(body)
+                busy = activity_is_busy(resp.json())
                 if busy:
                     return True
         for task in self.SCAN_TASKS:

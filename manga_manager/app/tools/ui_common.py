@@ -15,7 +15,7 @@ from ..ui.session import Session, require_login
 # the tab bar should second-guess (it used to probe the route table, and tabs silently vanished).
 TABS = [("doubles", "Doubles", "/tools/doubles"), ("missing", "Missing", "/tools/missing"),
         ("stale", "Stale", "/tools/stale"), ("upgrades", "Official", "/tools/upgrades"),
-        ("thumbs", "Thumbnails", "/tools/thumbs"),
+        ("thumbs", "Thumbnails", "/tools/thumbs"), ("media", "Media issues", "/tools/media"),
         ("cbz", "CBZ editor", "/tools/cbz"), ("collections", "Collections", "/tools/collections"),
         ("combine", "Combine CBZ", "/tools/combine"), ("workflow", "Workflow", "/tools/workflow")]
 

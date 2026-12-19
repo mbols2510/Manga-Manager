@@ -29,6 +29,10 @@ How a 4.x run goes from a finished Suwayomi download to a Kavita series. Setting
  job "pipeline-followup" (every 2 minutes, only does something when work is pending):
    wait for Kavita's scans ► link new series to their updates ► restore read progress ► upload Suwayomi covers
         │
+ job "media" (every minute, only while chapters are being watched): wait for Kavita's scans ► read Media Issues ►
+   repair the moved CBZ files Kavita lists (pages re-saved as PNG, original to the trash) ►
+   scan the series again ► a second look one scan later: still listed = one ntfy alert, never a second repair
+        │
  job "outbox" (every minute): deliver ntfy / Discord messages, retry with backoff, digest, quiet hours
 ```
 
