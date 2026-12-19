@@ -13,5 +13,5 @@ alembic==1.20.1
 pydantic-settings==2.16.4
 Jinja2==3.1.6
 itsdangerous==2.2.0
-python-multipart==0.0.20
+python-multipart==0.0.34
 beautifulsoup4==4.13.4
