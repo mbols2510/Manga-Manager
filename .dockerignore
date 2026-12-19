@@ -8,3 +8,13 @@ config
 .env
 **/__pycache__
 *.pyc
+dev
+.env.*
+!.env.example
+.venv
+venv
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.md
+!README.md

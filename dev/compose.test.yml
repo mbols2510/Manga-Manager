@@ -41,7 +41,7 @@ services:
       - ..:/app
       - pipcache:/pipcache
     command: >
-      sh -c "pip install -q -r requirements.txt -r requirements-dev.txt &&
+      sh -c "pip install -q --require-hashes -r requirements-dev.lock &&
              python -m pytest -p no:cacheprovider $${PYTEST_ARGS:-}"
 
   kavita:

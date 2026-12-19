@@ -26,7 +26,7 @@ From a host Python with the requirements installed:
 the legacy code that still ships for `serve-legacy` and the importer; it uses the `public` schema of the same database).
 Under `pytest -n N` (pytest-xdist) every worker gets its own database (`<name>_gwN`, created and dropped by `tests/conftest.py`),
 which is how CI runs: `pytest -q -n auto --dist loadfile`. Kavita/Suwayomi are mocked in the unit tests. The `tests` service
-installs `requirements.txt` and `requirements-dev.txt` on every run (pip cache in a named volume).
+installs `requirements-dev.lock` on every run (pip cache in a named volume).
 
 Other scripts: `dev/bench_move.py` (synthetic benchmark of moves across mounts), `dev/ui_preview.py` (the UI with mocked services,
 for looking at pages; see its docstring).
