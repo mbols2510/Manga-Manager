@@ -1,5 +1,26 @@
 # Changelog
 
+## 4.3.0 - 2026-12-19
+
+### Changed
+- **New interface.** A shared dark design system across Updates, Libraries, Aliases, Settings and all nine tools, with a
+  sidebar, a mobile navigation drawer and a refreshed login page. *Appearance* in the top bar switches between Royal
+  purple and Classic dark (saved in the browser only). Ctrl+K / Cmd+K opens page search. Routes, forms, roles and
+  chapter operations are unchanged; see `docs/INTERFACE.md`.
+- **Updates is the home page.** `/` and the default after logging in now open Updates instead of Libraries.
+- Updates: stat cards, and the filters are grouped into search, library, update type and media.
+- Settings: section shortcuts, a "Find a setting" search, an *Advanced settings* section, and per-field error messages that
+  keep what you typed (secrets are never echoed back).
+- Doubles: each chapter compares its copies side by side with a recommended copy and the reason.
+- Combine CBZ: manual merges pick files into an explicit, reorderable merge order. "Combine all ready groups" no longer
+  includes a manual preview.
+- CBZ editor: fields grouped into basics, credits and more ComicInfo fields.
+- Workflow: a *Last run* summary above the pipeline diagram, which now collapses.
+
+### Fixed
+- The connection status cards on Settings logged an `htmx:evalDisallowedError` for every card on each load. They still
+  refresh every minute, and skip it while the tab is hidden.
+
 ## 4.2.0 - 2026-12-19
 
 ### Added
