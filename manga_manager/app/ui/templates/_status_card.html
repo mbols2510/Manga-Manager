@@ -1,7 +1,7 @@
 {# One status card. `loading`: the placeholder drawn with the page; it checks itself as soon as it loads. #}
 {% set key = c.key %}
 <article class="sc {{ 'is-loading' if loading else 'is-' ~ c.state }}" id="sc-{{ key }}" hx-get="/settings/status/{{ key }}" hx-swap="outerHTML"
-  hx-trigger="{% if loading %}load, {% endif %}every 60s [document.visibilityState === 'visible'], recheck from:body" aria-live="polite">
+  hx-trigger="{% if loading %}load, {% endif %}every 60s, recheck from:body" aria-live="polite">
   <header><span class="dot" aria-hidden="true"></span><h3>{{ c.name }}</h3>
     <span class="state">{% if loading %}Checking…{% elif c.state == "ok" %}Working{% elif c.state == "down" %}Not working{% else %}Not set up{% endif %}</span></header>
   {% if loading %}

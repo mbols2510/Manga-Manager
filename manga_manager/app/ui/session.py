@@ -129,7 +129,7 @@ def safe_next(value: str | None) -> str:
     """Only same-site relative paths are accepted as a post-login redirect."""
     if value and value.startswith("/") and not value.startswith("//") and "\\" not in value:
         return value
-    return "/libraries"
+    return "/updates"
 
 
 def login_url(next_url: str) -> str:

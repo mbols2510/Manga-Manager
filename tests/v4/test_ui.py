@@ -60,10 +60,11 @@ async def test_login_flow(app, anon):
     cookie = ok.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=lax" in cookie
     assert (await anon.get("/settings")).status_code == 200
+    assert (await anon.get("/")).headers["location"] == "/updates"      # Updates is the home page
     # no open redirect
     anon.cookies.clear()
     evil = await anon.post("/login", data={"username": "admin", "password": "adminpw", "next": "//evil.example"})
-    assert evil.headers["location"] == "/libraries"
+    assert evil.headers["location"] == "/updates"
 
 
 async def test_login_throttle(anon):

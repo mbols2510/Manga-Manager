@@ -23,7 +23,7 @@ PLACEHOLDERS: dict[str, tuple[str, str, str]] = {}   # every page of the nav is 
 @router.get("/")
 async def root(request: Request):
     sess = await current_session(request)
-    return RedirectResponse("/libraries" if sess else "/login", status_code=303)
+    return RedirectResponse("/updates" if sess else "/login", status_code=303)
 
 
 @router.get("/login")
