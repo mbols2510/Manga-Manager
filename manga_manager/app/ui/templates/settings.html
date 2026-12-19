@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+<nav class="settings-index" aria-label="Settings sections"><a href="#conn-h">Connections</a><a href="#notif-h">Notifications</a><a href="#bk-h">Backup</a><a href="#v3-h">Migration</a>{% for g in groups %}<a href="#g-{{ loop.index }}">{{ g.title }}</a>{% endfor %}</nav>
 <p class="lead">Connections come from <code>.env</code>. Everything else is stored in the database and applies on the next run.{% if not is_admin %} You have read-only access.{% endif %}</p>
 <section class="sect" aria-labelledby="conn-h">
   <header><h2 id="conn-h">Connections</h2>

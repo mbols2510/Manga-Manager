@@ -93,15 +93,16 @@ for _page in PLACEHOLDERS:
 async def manifest():
     data = {"id": "/", "name": "Manga Manager", "short_name": "Manga Manager",
             "description": "Your manga library, updates and chapter tools", "start_url": "/", "scope": "/",
-            "display": "standalone", "background_color": "#08080a", "theme_color": "#08080a",
-            "icons": [{"src": f"/static/icons/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png",
+            "display": "standalone", "background_color": "#101016", "theme_color": "#101016",
+            "icons": [{"src": f"/static/brand-logo.png?v={ASSET_V}", "sizes": "1254x1254", "type": "image/png", "purpose": "any"}] +
+                     [{"src": f"/static/icons/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png",
                        "purpose": "any maskable"} for n in (192, 512)]}
     return Response(json.dumps(data), media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/service-worker.js")
 async def service_worker(request: Request):
-    assets = [f"/static/{n}?v={ASSET_V}" for n in ("app.css", "pages.css", "htmx.min.js", "app.js", "pwa.js")]
+    assets = [f"/static/{n}?v={ASSET_V}" for n in ("app.css", "pages.css", "royal.css", "interface.js", "brand-logo.png", "htmx.min.js", "app.js", "pwa.js")]
     assets += [f"/static/{n}" for n in ("icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png",
                                         "fonts/dela.woff2", "fonts/zen-400.woff2", "fonts/zen-700.woff2",
                                         "fonts/zen-900.woff2")]

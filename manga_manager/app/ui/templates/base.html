@@ -1,50 +1,68 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="royal">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#08080a">
+<meta name="theme-color" content="#101016">
 <title>{% block title %}{{ page_title }}{% endblock %} · Manga Manager</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/static/icons/icon-180.png">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23e4002b'/><text x='50' y='72' font-size='64' text-anchor='middle' font-family='sans-serif' font-weight='900' fill='white'>M</text></svg>">
+<link rel="apple-touch-icon" href="/static/brand-logo.png?v={{ asset_v }}">
+<link rel="icon" href="/static/brand-logo.png?v={{ asset_v }}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="preload" href="/static/fonts/dela.woff2" as="font" type="font/woff2" crossorigin>
+{% include "_theme_boot.html" %}
 <link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
 <link rel="stylesheet" href="/static/pages.css?v={{ asset_v }}">
+<link rel="stylesheet" href="/static/royal.css?v={{ asset_v }}">
 <script defer src="/static/htmx.min.js?v={{ asset_v }}"></script>
 <script defer src="/static/app.js?v={{ asset_v }}"></script>
+<script defer src="/static/interface.js?v={{ asset_v }}"></script>
 <script defer src="/static/pwa.js?v={{ asset_v }}" data-worker="/service-worker.js" data-scope="/"></script>
 </head>
-<body hx-headers='{{ {"X-CSRF-Token": csrf}|tojson }}'>
-{% macro navlinks() %}
-  {% for key, label, href, icon in nav %}
+<body hx-headers='{{ {"X-CSRF-Token": csrf}|tojson }}' data-page="{{ active|default('') }}">
+{% macro icon(key) %}<svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{ ui_icons.get(key, ui_icons['tools'])|safe }}</svg>{% endmacro %}
+{% macro brand() %}<a class="brand" href="/updates" aria-label="Manga Manager home"><img src="/static/brand-logo.png?v={{ asset_v }}" alt="" width="48" height="48"><span>Manga Manager<small>A place for every chapter.</small></span></a>{% endmacro %}
+{% macro navlinks(mobile=false) %}
+  <span class="nav-caption">WORKSPACE</span>
+  {% for key, label, href, old_icon in nav %}
   <a class="rb" href="{{ href }}"{% if active == key %} aria-current="page"{% endif %}>
-    <svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg>{{ label }}
-    {% if key == "libraries" and is_admin %}{% include "_badge.html" %}{% endif %}
+    {{ icon(key) }}<span>{{ label }}</span>
+    {% if key == 'libraries' and is_admin %}{% set badge_initial = true %}{% include '_badge.html' %}{% endif %}
+    {% if active == key %}<span class="nav-current" aria-hidden="true"></span>{% endif %}
   </a>
+  {% if key == 'tools' and active == 'tools' %}
+    <div class="tool-links" aria-label="Tool pages">{% for key, label, href in tool_nav %}<a href="{{ href }}"{% if request.url.path == href %} aria-current="page"{% endif %}>{{ icon(key) }}<span>{{ label }}</span></a>{% endfor %}</div>
+  {% endif %}
   {% endfor %}
 {% endmacro %}
+<a class="skip-link" href="#main-content">Skip to content</a>
 <div class="shell">
-  <nav class="rail" aria-label="Main">
-    <div class="mk" aria-hidden="true">M</div>
-    {{ navlinks() }}
-    <div class="sp"></div>
-    <div class="account"><div class="avatar" aria-hidden="true">{{ user.username[:1]|upper }}</div>
-      <span class="sr">Signed in as {{ user.username }} ({{ user.role }})</span>
-      <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Log out</button></form></div>
-  </nav>
-  <div class="main">
-    <header class="top"><h1>{{ page_title }}</h1>
-      <div class="acts">{% block actions %}{% endblock %}</div>
-    </header>
-    {% block content %}{% endblock %}
-    <footer class="pg">Manga Manager {{ version }} · {{ user.username }} ({{ user.role }}){% if not is_admin %} · read-only{% endif %}</footer>
+  <aside class="rail">
+    {{ brand() }}
+    <button class="nav-search" type="button" data-open-search>{{ icon('search') }}<span>Find a page</span><kbd data-shortcut-hint>Ctrl K</kbd></button>
+    <nav class="primary-nav" aria-label="Main">{{ navlinks() }}</nav>
+    <div class="rail-foot"><span class="edition"><span class="edition-dot"></span> YOUR PERSONAL LIBRARY</span>
+      <div class="account"><div class="avatar" aria-hidden="true">{{ user.username[:1]|upper }}</div><div class="account-name"><b>{{ user.username }}</b><span>{{ user.role|capitalize }}</span></div>
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" aria-label="Log out" title="Log out">{{ icon('logout') }}</button></form></div>
+    </div>
+  </aside>
+  <div class="workspace">
+    <div class="workspace-bar"><button class="icon-btn menu-toggle" type="button" data-open-nav aria-label="Open navigation">{{ icon('menu') }}</button>
+      <span class="breadcrumb">Workspace <span aria-hidden="true">/</span> <b>{{ page_title }}</b></span>
+      <div class="workspace-actions"><button class="icon-btn mobile-search" type="button" data-open-search aria-label="Find a page">{{ icon('search') }}</button>
+        <details class="appearance"><summary>{{ icon('palette') }}<span>Appearance</span></summary><div class="appearance-menu"><p>MAKE IT YOURS</p><button type="button" data-theme-choice="royal"><i class="theme-swatch royal"></i><span>Royal purple<small>Deep purple, after dark</small></span><b data-theme-check="royal" aria-hidden="true">✓</b></button><button type="button" data-theme-choice="classic"><i class="theme-swatch classic"></i><span>Classic dark<small>The original night palette</small></span><b data-theme-check="classic" aria-hidden="true">✓</b></button></div></details>
+      </div>
+    </div>
+    <main class="main" id="main-content" tabindex="-1">
+      <header class="top"><div class="page-heading"><p class="eyebrow">{{ 'LIBRARY TOOLS' if active == 'tools' else 'YOUR WORKSPACE' }}</p><h1>{{ page_title }}</h1>{% if page_description %}<p class="page-description">{{ page_description }}</p>{% endif %}</div><div class="acts">{% block actions %}{% endblock %}</div></header>
+      {% block content %}{% endblock %}
+      <footer class="pg"><span>Manga Manager <b>{{ version }}</b></span><span>{{ user.username }} · {{ user.role }}{% if not is_admin %} · read-only{% endif %}</span></footer>
+    </main>
   </div>
 </div>
-<nav class="bottom" aria-label="Main">{{ navlinks() }}</nav>
+<dialog id="mobile-nav" class="nav-drawer" aria-label="Navigation"><div class="drawer-head">{{ brand() }}<button class="icon-btn" type="button" data-close aria-label="Close navigation">{{ icon('close') }}</button></div><nav aria-label="Mobile navigation">{{ navlinks(true) }}</nav><form class="mobile-logout" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Log out</button></form></dialog>
+<dialog id="page-search" class="search-dialog" aria-labelledby="page-search-title"><header><label id="page-search-title" for="page-search-input">Find your way</label><button class="icon-btn" type="button" data-close aria-label="Close search">{{ icon('close') }}</button></header><div class="search-field">{{ icon('search') }}<input id="page-search-input" type="search" placeholder="Find a page or tool…" autocomplete="off"></div><nav aria-label="Page search results">{% for key,label,href,old_icon in nav %}<a href="{{ href }}" data-search-page>{{ icon(key) }}<span>{{ label }}</span><small>Workspace</small></a>{% endfor %}{% for key,label,href in tool_nav %}<a href="{{ href }}" data-search-page>{{ icon(key) }}<span>{{ label }}</span><small>Tools</small></a>{% endfor %}<a href="/updates/simulate" data-search-page>{{ icon('play') }}<span>Simulate next run</span><small>Updates</small></a></nav><p class="search-empty" hidden>No matching pages. Try “libraries” or “CBZ”.</p><footer><span><kbd>↑</kbd> <kbd>↓</kbd> to navigate</span><span><kbd>esc</kbd> to close</span></footer></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 {% block dialogs %}{% endblock %}
 </body>
