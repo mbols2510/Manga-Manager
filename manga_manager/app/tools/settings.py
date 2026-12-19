@@ -30,6 +30,18 @@ TOOL_DEFAULTS = {
     "stale.interval_hours": (24, int),
     "stale.months": (6, int),
     "stale.categories": (["REGULAR", "ADULT"], list),   # Suwayomi category names; case-insensitive, globs allowed
+    # Official upgrades
+    "upgrade.enabled": (True, bool),
+    "upgrade.interval_hours": (6, int),
+    "upgrade.sources": (["MangaFire*"], list),    # Suwayomi source names (globs); other sources are never touched
+    "upgrade.grace_days": (7, int),
+    "upgrade.max_per_run": (10, int),
+    # Thumbnail cleanup
+    "thumbs.enabled": (True, bool),
+    "thumbs.every_days": (7, int),
+    "thumbs.scope": ("database", str),            # "database": id unknown to Suwayomi; "library": id not in the library
+    "thumbs.keep_days": (14, int),
+    "thumbs.max_percent": (50, int),
     # Scheduled backup
     "backup.enabled": (True, bool),
     "backup.hour": (3, int),
@@ -67,6 +79,20 @@ GROUPS = [
         ("stale.interval_hours", "Check every (hours)", ""),
         ("stale.months", "No update for (months)", "Listed when no chapter, from any source, was uploaded for this long."),
         ("stale.categories", "Suwayomi categories to watch", "Comma separated, not case sensitive; * matches anything. A manga counts once, whichever sources carry it."),
+    ]),
+    ("Official upgrades", [
+        ("upgrade.enabled", "Queue official versions on a schedule", "Turn 'Ignore re-uploaded chapters' ON in Suwayomi; this downloads only chapters that became official afterwards. Preview always works."),
+        ("upgrade.interval_hours", "Check every (hours)", ""),
+        ("upgrade.sources", "Suwayomi sources to watch", "Comma separated source names, not case sensitive; * matches anything, e.g. MangaFire*. Other sources are never touched."),
+        ("upgrade.grace_days", "Newly seen manga wait (days)", "A manga is only recorded when first seen and for this long after, so a new manga never downloads twice."),
+        ("upgrade.max_per_run", "Most chapters queued per run", "The rest wait for the next run."),
+    ]),
+    ("Thumbnail cleanup", [
+        ("thumbs.enabled", "Clean up on a schedule", "Moves cover files whose manga id Suwayomi no longer has to the thumbnail trash. Preview always works."),
+        ("thumbs.every_days", "Clean up every (days)", ""),
+        ("thumbs.scope", "Orphan means", "database = the id is unknown to Suwayomi (safe); library = the manga is no longer in the library."),
+        ("thumbs.keep_days", "Delete trashed thumbnails after (days)", "0 keeps them until you remove them by hand."),
+        ("thumbs.max_percent", "Refuse above (% of the files)", "A run that would remove more than this share of the covers is refused."),
     ]),
     ("Scheduled backup", [
         ("backup.enabled", "Back up on a schedule", "Writes the same JSON file as Download backup."),

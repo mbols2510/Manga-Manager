@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block actions %}{% if is_admin %}<button class="btn" type="button" hx-post="/tools/thumbs/preview" hx-target="#th-list" hx-swap="outerHTML">Preview</button> <button class="btn sig" type="button" hx-post="/tools/thumbs/run" hx-target="#th-list" hx-swap="outerHTML" hx-confirm="Move orphan thumbnails to the thumbnail trash?">Clean up now</button>{% endif %}{% endblock %}
+{% block content %}
+{% include "tools/_tabs.html" %}
+<p class="lead">Suwayomi names a cover file after the manga id. When that id is gone from Suwayomi the file is an orphan. Orphans are moved to a trash folder first and can be restored.</p>
+{% include "tools/_thumbs_list.html" %}
+{% endblock %}
