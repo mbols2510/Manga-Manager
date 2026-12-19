@@ -7,9 +7,9 @@ Two ways in, one repair:
 * by hand: the Media Issues tab lists the CBZ files Kavita has trouble with (Preview) and repairs them (Fix now).
 
 A repair re-saves every page as PNG (ComicInfo.xml is kept, other files are dropped, see `media_fix.py`), keeps the original
-in the shared trash (restorable from the Doubles tab), then, **before** the series is scanned again, empties Kavita's Media
-Issues list so a file that is still broken shows up again by itself. Each file is tried once: a chapter that is still listed
-after the second scan is reported (log, dashboard, ntfy) and left alone.
+in the shared trash (restorable from the Doubles tab) and scans the series again; Kavita 0.9.2 drops the Media Issues entry
+of a file it can read again by itself (checked live), so the list is not cleared. Each file is tried once: a chapter that is
+still listed after the second scan is reported (log, dashboard, ntfy) and left alone.
 """
 from __future__ import annotations
 
@@ -234,8 +234,8 @@ class MediaFixer:
 
     # ------------------------------------------------------------------ repair
     async def _fix(self, entries: list[dict], cfg: dict, out: dict) -> list[dict]:
-        """Repair the files, empty Media Issues, then scan the affected series. Returns the entries now waiting for
-        the second look (state "fixed")."""
+        """Repair the files, then scan the affected series. Returns the entries now waiting for the second look
+        (state "fixed")."""
         mapper = await self.mapper()
         repaired: list[dict] = []
         for e in entries:
@@ -261,11 +261,6 @@ class MediaFixer:
             repaired.append({k: v for k, v in e.items() if k != "error"})
         if not repaired:
             return []
-        # Media Issues first, so anything still broken after the next scan is listed again by Kavita itself.
-        try:
-            await self.kavita.clear_media_errors()
-        except Exception as exc:  # noqa: BLE001
-            log.warning("Could not clear Kavita's Media Issues list: %s", exc)
         await self._scan(repaired, mapper, cfg)
         stamp = _iso()
         return [{**e, "state": "fixed", "fixed_at": stamp} for e in repaired]

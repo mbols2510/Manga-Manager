@@ -141,10 +141,6 @@ class AsyncKavitaClient:
         body = (await self.request("GET", "/api/Server/media-errors")).json()
         return [e for e in body if isinstance(e, dict)] if isinstance(body, list) else []
 
-    async def clear_media_errors(self) -> None:
-        """Empty the Media Issues list. Kavita lists a file again on the next scan that still cannot read it."""
-        await self.request("POST", "/api/Server/clear-media-alerts")
-
     async def series_chapters(self, series_id: int) -> list[dict]:
         """Flat chapter list as Kavita reports it (id, volumeId, pages, pagesRead, files). Never cached."""
         resp = await self.request("GET", "/api/Series/volumes", params={"seriesId": series_id})

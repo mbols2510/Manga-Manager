@@ -5,8 +5,8 @@
 ### Added
 - **Media issues** (Tools tab and an automatic step after every move). Chapters Manga Manager just moved that Kavita lists
   under Media Issues (usually pages with an image extension Kavita does not support) are repaired: every page is re-saved as
-  PNG (names and order kept), `ComicInfo.xml` is kept and other files are dropped. The original is kept in the trash, Kavita's
-  Media Issues list is emptied before the series is scanned again, and a chapter that is still listed afterwards (or cannot be
+  PNG (names and order kept), `ComicInfo.xml` is kept and other files are dropped. The original is kept in the trash, the series is
+  scanned again (Kavita drops the entry of a file it can read), and a chapter that is still listed afterwards (or cannot be
   repaired) is tried only once and reported by ntfy. The tab lists the CBZ files currently in Media Issues and repairs them
   with **Fix now**. Settings: `media.auto_fix`, `media.notify`, `media.topic`.
 

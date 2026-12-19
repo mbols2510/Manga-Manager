@@ -350,11 +350,10 @@ Kavita lists a CBZ under **Media Issues** when it cannot read one of its pages, 
 extension Kavita does not support. After a run has moved chapters and Kavita has scanned them, Manga Manager reads that list
 (`/api/Server/media-errors`) and repairs every CBZ it just moved that is listed: each page is re-saved as a real PNG (same
 name, `.png` extension, so the reading order is unchanged), `ComicInfo.xml` is kept and everything else is dropped. The
-original goes to the trash (restore it on the Doubles tab). Kavita's Media Issues list is then **emptied first** and the
-series scanned again, so a file that is still broken shows up again by itself. Each file is tried once: one that is still
+original goes to the trash (restore it on the Doubles tab). The series is then scanned again; Kavita drops the Media Issues entry of a file it can
+read again by itself, so the list is not cleared. Each file is tried once: one that is still
 listed after the second scan, or cannot be repaired (for example a page that does not decode), is left alone and reported
-in the log, on the tab and by ntfy (`media.notify`, topic `media.topic`). Emptying the list also clears entries of files
-this run did not touch; Kavita lists them again when it next scans them. The automatic part is `media.auto_fix` (on); the tab
+in the log, on the tab and by ntfy (`media.notify`, topic `media.topic`). The automatic part is `media.auto_fix` (on); the tab
 lists the CBZ files currently in Media Issues and has **Fix now** for all of them.
 
 ### Tools > CBZ editor

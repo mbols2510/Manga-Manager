@@ -205,7 +205,7 @@ class P:      # what the engine hook gets: a Processed with moves
         self.library = type("L", (), {"kavita_library_id": lib})()
 
 
-async def test_a_moved_chapter_listed_in_media_issues_is_repaired_cleared_then_rescanned(fx):
+async def test_a_moved_chapter_listed_in_media_issues_is_repaired_then_rescanned(fx):
     fixer, kavita, root, data, ntfy, _ = fx
     path, kpath = broken_chapter(root)
     assert await fixer.register_moved([P(str(path)), P(str(root / "Series" / "notes.txt"))]) == 1
@@ -216,13 +216,13 @@ async def test_a_moved_chapter_listed_in_media_issues_is_repaired_cleared_then_r
 
     assert out["idle"] is False and not out["failed"]
     assert names(path) == ["001.png", "002.png", "ComicInfo.xml"]
-    assert kavita.cleared == 1 and kavita.scans == [(1, 7)]
-    assert kavita.order == ["clear", "scan"], "Media Issues are emptied BEFORE the series is scanned again"
+    assert kavita.cleared == 0 and kavita.scans == [(1, 7)], "the series is scanned again; the list is not cleared"
     trashed = list((data / "trash").rglob("Chapter 1.cbz"))
     assert len(trashed) == 1 and "002.jpe" in names(trashed[0]), "the original is kept in the trash"
     assert [e["state"] for e in await fixer.pending()] == ["fixed"]
 
-    # second look: Kavita reads it now, nothing is listed any more
+    # second look: Kavita reads it now and has dropped its entry
+    kavita.errors.clear()
     await fixer.kv.update("pending", lambda cur: [{**e, "fixed_at": "2020-01-01T00:00:00+00:00"} for e in cur], [])
     out = await fixer.run_pending()
     assert out["fixed"] == 1 and await fixer.pending() == []
@@ -290,6 +290,6 @@ async def test_only_cbz_files_are_looked_at_and_fix_now_repairs_what_is_listed(f
     assert [i["path"] for i in issues] == [str(path)] and issues[0]["series"]["id"] == 7 and issues[0]["exists"]
     out = await fixer.fix_now()
     assert out["repaired"] == 1 and names(path) == ["001.png", "002.png", "ComicInfo.xml"]
-    assert kavita.order == ["clear", "scan"]
+    assert kavita.order == ["scan"] and kavita.cleared == 0
     assert [e["state"] for e in await fixer.pending()] == ["fixed"]
 
