@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.3.1 - 2026-12-19
+
+### Fixed
+- Purging the trash by hand now removes the empty timestamp folders straight away. They were skipped because emptying a folder
+  makes its modified time "now", which the 60-second guard read as a batch still being filled. The scheduled retention job keeps the guard.
+
 ## 4.3.0 - 2026-12-19
 
 ### Changed

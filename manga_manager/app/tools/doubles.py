@@ -694,7 +694,7 @@ class Doubles:
             pass
         await self.refresh_series(series_id, library_id)
 
-    def sweep_empty_batches(self) -> int:
+    def sweep_empty_batches(self, min_age: float = 60) -> int:
         """Remove the empty timestamp folders (one per move batch) that purging or restoring leaves in the trash.
         os.rmdir only ever removes an empty folder, and only direct children of the trash root are looked at."""
         removed = 0
@@ -705,7 +705,7 @@ class Doubles:
         now = time.time()
         for e in entries:
             try:
-                if now - e.stat().st_mtime < 60:
+                if now - e.stat().st_mtime < min_age:
                     continue               # a batch that is being filled right now
                 os.rmdir(e.path)
                 removed += 1
@@ -730,7 +730,8 @@ class Doubles:
             async with self.sm() as s, s.begin():
                 await s.execute(delete(TrashItem).where(TrashItem.id == tid))
             purged += 1
-        await asyncio.to_thread(self.sweep_empty_batches)
+        # a manual purge just emptied these folders, so their mtime is "now": don't apply the age guard
+        await asyncio.to_thread(self.sweep_empty_batches, 0 if actor != "system" else 60)
         if purged:
             await audit(self.sm, actor, "doubles.purge", None, {"count": purged})
         return purged
