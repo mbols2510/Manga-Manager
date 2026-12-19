@@ -1,5 +1,20 @@
 # Changelog
 
+## 4.4.1 - 2026-12-19
+
+### Changed
+- **Reproducible image builds.** The `python:3.12-slim` base image is pinned by digest and the dependencies are installed from
+  hashed lock files (`requirements.lock`, `pip install --require-hashes`), so two builds of one commit contain the same packages.
+  CI and the test container install `requirements-dev.lock` (the same runtime versions plus the test tools). After editing a
+  `requirements*.txt`, run `dev/update-locks.sh`; a CI job fails when the lock files are out of date.
+- **Hardened `compose.yaml`.** The container drops all capabilities except `CHOWN`, `SETUID` and `SETGID` (the entrypoint needs
+  them to switch to `PUID:PGID`), runs with a read-only root filesystem and a `/tmp` tmpfs. If you add volumes or paths the app
+  writes to, mount them; everything the app uses (`/config`, `/data`, `/backups` and your library mounts) is already a volume.
+- **Supply chain.** Published images carry an SBOM and build provenance attestations.
+- **Dependabot** is configured: weekly, minor and patch updates grouped, a 3 day cooldown, and Python itself stays on 3.12.
+- Dependencies updated: fastapi 0.168.1, uvicorn 0.58.0, python-multipart 0.0.34, psycopg 3.3.10, psycopg-pool 3.3.4,
+  PyYAML 6.0.5 (limits base-60 integer parsing), beautifulsoup4 4.15.0.
+
 ## 4.4.0 - 2026-12-19
 
 ### Added
