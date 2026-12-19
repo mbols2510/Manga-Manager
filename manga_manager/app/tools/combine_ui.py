@@ -25,7 +25,7 @@ def _trigger(**events) -> dict:
 
 async def _page_ctx(request: Request) -> dict:
     s = svc(request)
-    groups = s.listing()
+    groups = [g for g in s.listing() if g.kind != "manual"]
     return {"groups": groups, "ready": sum(1 for g in groups if g.ready), "libraries": await s.libraries(),
             "state": s.state, "history": await s.history()}
 
@@ -59,7 +59,7 @@ async def approve(request: Request, _: Session = Depends(admin_write)):
     s = svc(request)
     ids = list(dict.fromkeys(form.getlist("ids")))
     if form.get("all"):
-        ids = [g.id for g in s.listing() if g.ready]
+        ids = [g.id for g in s.listing() if g.ready and g.kind != "manual"]
     if not ids:
         raise HTTPException(400, "Nothing is ready to combine")
     unknown = [i for i in ids if i not in s.groups]

@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
 {% include "tools/_tabs.html" %}
-<p class="lead">The pipeline as it runs. Open a node to tune its setting; add extra steps where the pipeline has a hook.{% if not is_admin %} You have read-only access.{% endif %}</p>
 {% include "tools/_wf_graph.html" %}
 <section class="sect" aria-labelledby="au-h" style="margin-top:28px"><header><h2 id="au-h">Audit log</h2></header>{% include "tools/_wf_audit.html" %}</section>
 {% endblock %}

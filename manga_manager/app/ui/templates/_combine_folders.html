@@ -1,3 +1,3 @@
 <div class="field"><label for="m-rel">Series folder</label>
-  <select id="m-rel" name="rel" hx-get="/tools/combine/manual/files" hx-include="#m-lib" hx-target="#m-files" hx-trigger="change">
+  <select id="m-rel" name="rel" hx-get="/tools/combine/manual/files" hx-include="#m-lib" hx-target="#m-files" hx-trigger="change" hx-sync="#m-folders:replace">
     <option value="">Choose a folder</option>{% for f in folders %}<option>{{ f }}</option>{% endfor %}</select></div>

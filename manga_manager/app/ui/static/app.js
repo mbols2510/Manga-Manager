@@ -9,6 +9,12 @@
     ];
     htmx.config.allowEval = false;
   }
+  // Status cards poll every 60 s; skip the poll while the tab is hidden. (An hx-trigger filter would need eval,
+  // which is switched off above.) The first check and "Check again" are never skipped.
+  document.addEventListener("htmx:beforeRequest", e => {
+    const el = e.detail.elt;
+    if (document.hidden && el && el.classList.contains("sc") && !el.classList.contains("is-loading")) e.preventDefault();
+  });
   const toasts = () => document.getElementById("toasts");
   function toast(msg, kind) {
     const el = document.createElement("div");

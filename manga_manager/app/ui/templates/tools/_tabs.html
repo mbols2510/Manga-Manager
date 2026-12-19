@@ -1,2 +1,2 @@
 <link rel="stylesheet" href="/static/tools.css?v={{ asset_v }}">
-<nav class="tl-tabs" aria-label="Tools">{% for key, label, href in tabs %}<a href="{{ href }}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+<nav class="tl-tabs" aria-label="Tools">{% for key, label, href in tabs %}<a href="{{ href }}"{% if tab == key %} aria-current="page"{% endif %}><svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{ ui_icons.get(key, ui_icons["tools"])|safe }}</svg>{{ label }}</a>{% endfor %}</nav>

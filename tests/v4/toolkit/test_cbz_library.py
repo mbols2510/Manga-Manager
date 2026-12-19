@@ -23,7 +23,7 @@ async def test_picker_lists_and_copies_without_touching_the_library(tapp, ui, li
     assert "My Series 001.cbz" in files.text and "My Series 002.cbz" in files.text
     r = await ui.post("/tools/cbz/library/add", data={"library_id": library.id, "rel": "My Series",
                                                       "files": ["My Series 001.cbz", "My Series 002.cbz"]})
-    assert r.status_code == 200 and "Save to library" in r.text
+    assert r.status_code == 200 and "Save back to library" in r.text
     assert len(tapp.state.cbz.list()) == 2
     assert (d / "My Series 001.cbz").read_bytes() == before
 

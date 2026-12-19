@@ -16,7 +16,7 @@ async def test_page_and_tabs(ui, viewer):
     assert r.status_code == 200 and "Combine CBZ" in r.text and "Scan libraries" in r.text
     assert all(h in r.text for h in ("/tools/combine", "/tools/cbz", "/tools/collections"))   # tab bar
     v = await viewer.get("/tools/combine")
-    assert v.status_code == 200 and "Scan libraries" not in v.text and "Pick files by hand" not in v.text
+    assert v.status_code == 200 and "Scan libraries" not in v.text and "Manual merge" not in v.text
 
 
 async def test_scan_shows_preview(tapp, ui, library):
@@ -26,7 +26,7 @@ async def test_scan_shows_preview(tapp, ui, library):
     t = r.text
     assert "Series A - Chapter 1.1.cbz" in t and "Series A - Chapter 1.2.cbz" in t
     assert "Series A - Chapter 1.cbz" in t and "3 pages" in t and "2 pages" in t
-    assert "5 pages, ComicInfo Number 1, PageCount 5" in t and "Approve" in t and "Ready" in t
+    assert "5 pages, ComicInfo Number 1, PageCount 5" in t and "Combine 2 parts" in t and "Ready" in t
     assert "1 found, 1 ready" in t
 
 
@@ -35,7 +35,7 @@ async def test_blocked_group_has_reason_and_no_approve(tapp, ui, library):
     write_cbz(f / "S - Chapter 1.1.cbz", "a")
     write_cbz(f / "S - Chapter 1.3.cbz", "b")
     t = (await ui.post("/tools/combine/scan")).text
-    assert "Refused" in t and "missing 2" in t and "hx-post=\"/tools/combine/approve\"" not in t.replace(
+    assert "Merge blocked" in t and "missing 2" in t and "hx-post=\"/tools/combine/approve\"" not in t.replace(
         'hx-post="/tools/combine/approve" hx-vals=\'{"all"', "")
     gid = tapp.state.combine.listing()[0].id
     r = await ui.post("/tools/combine/approve", data={"ids": gid})
@@ -120,12 +120,20 @@ async def test_manual_flow(tapp, ui, library):
     files = await ui.get(f"/tools/combine/manual/files?library_id={library.id}&rel=Odd")
     assert "a.cbz" in files.text and "b.cbz" in files.text
     prev = await ui.post("/tools/combine/manual/preview", data={
-        "library_id": library.id, "rel": "Odd", "files": ["a.cbz", "b.cbz"], "dest": "Odd 9.cbz", "number": "9"})
+        "library_id": library.id, "rel": "Odd", "files": ["b.cbz", "a.cbz"], "dest": "Odd 9.cbz", "number": "9"})
     assert prev.status_code == 200 and "Picked by hand" in prev.text and "Odd 9.cbz" in prev.text
     gid = tapp.state.combine.listing()[0].id
+    alternate = await ui.post("/tools/combine/manual/preview", data={
+        "library_id": library.id, "rel": "Odd", "files": ["b.cbz", "a.cbz"], "dest": "Odd 9.cbz", "number": "10"})
+    assert alternate.status_code == 200 and gid not in alternate.text
+    assert tapp.state.combine.groups[gid].number == "9"
+    assert gid not in (await ui.get("/tools/combine/groups")).text
+    assert (await ui.post("/tools/combine/approve", data={"all": "1"})).status_code == 400
+    assert (f / "a.cbz").exists() and (f / "b.cbz").exists()
     await ui.post("/tools/combine/approve", data={"ids": gid})
     await finish(tapp)
-    assert (f / "Odd 9.cbz").exists() and not (f / "a.cbz").exists()
+    assert [data for _, data in read_pages(f / "Odd 9.cbz")] == [b"b-p1", b"b-p2", b"a-p1", b"a-p2"]
+    assert not (f / "a.cbz").exists() and not (f / "b.cbz").exists()
 
 
 async def test_manual_errors_are_shown(ui, library):

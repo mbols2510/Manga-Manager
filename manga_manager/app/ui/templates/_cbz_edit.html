@@ -1,14 +1,28 @@
-<div class="modal-head"><h2>{{ f.name }}</h2><button class="btn sm ghost" type="button" data-close>Close</button></div>
+{% macro inputs(fields) %}
+  <div class="grid2">
+  {% for k in fields %}
+    <div class="field{% if k in ('Summary', 'Notes', 'Review') %} metadata-wide{% endif %}">
+      <label for="f_{{ k }}">{{ {"Number": "Chapter number", "CoverArtist": "Cover artist", "PageCount": "Page count", "LanguageISO": "Language code"}.get(k, k) }}</label>
+      {% if k in ("Summary", "Notes", "Review") %}
+      <textarea id="f_{{ k }}" name="f_{{ k }}" rows="3">{{ f.fields.get(k, "") }}</textarea>
+      {% else %}
+      <input type="text" id="f_{{ k }}" name="f_{{ k }}" value="{{ f.fields.get(k, '') }}">
+      {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+{% endmacro %}
+<div class="modal-head"><h2>Chapter metadata</h2><button class="btn sm ghost" type="button" data-close>Close</button></div>
+<p class="metadata-file">{{ f.name }}</p>
 {% if f.error %}<p class="formerr" role="alert">{{ f.error }}</p>{% endif %}
 <form hx-post="/tools/cbz/f/{{ f.id }}" hx-swap="none">
   <fieldset {% if not is_admin or f.error %}disabled{% endif %}>
-    <div class="grid2">
-    {% for k in fields %}
-      <div class="field"><label for="f_{{ k }}">{{ k }}</label>
-        {% if k in ("Summary", "Notes", "Review") %}<textarea id="f_{{ k }}" name="f_{{ k }}" rows="3" style="min-height:90px">{{ f.fields.get(k, "") }}</textarea>
-        {% else %}<input type="text" id="f_{{ k }}" name="f_{{ k }}" value="{{ f.fields.get(k, '') }}">{% endif %}</div>
-    {% endfor %}
-    </div>
+    {{ inputs(basics) }}
+    <details class="tool-disclosure"><summary>Credits</summary>{{ inputs(credits) }}</details>
+    <details class="tool-disclosure"><summary>More ComicInfo fields</summary>{{ inputs(other) }}</details>
   </fieldset>
-  {% if is_admin and not f.error %}<div class="modal-foot"><button class="btn sig" type="submit">Save</button></div>{% endif %}
+  {% if is_admin and not f.error %}<div class="modal-foot">
+    <span class="review-note">Edits are saved to the copy in the editor.</span>
+    <button class="btn sig" type="submit" hx-disabled-elt="this">Save to staged copy</button>
+  </div>{% endif %}
 </form>

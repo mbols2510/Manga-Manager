@@ -525,9 +525,8 @@ class Doubles:
             await self.kv.update("series", apply, {})
         return {"found": bool(dups), "missing": stats.get("missing", 0), "rescanned": rescanned}
 
-    async def chapter_notes(self, series: dict) -> dict[int, dict]:
-        """For the series detail: chapter id -> the refusal "Process all" would give that chapter (code, reason,
-        overridable), for the chapters it would leave alone. Reads the disk, so it runs in a thread."""
+    async def chapter_reviews(self, series: dict) -> dict[int, dict]:
+        """Return the bulk recommendation or refusal for each chapter in the comparison view."""
         from .doubles_bulk import chapter_plan
         mapper, pct = await self.mapper(), await self.bulk.min_page_pct()
 
@@ -535,9 +534,9 @@ class Doubles:
             out = {}
             for c in series.get("chapters", []):
                 try:
-                    chapter_plan(series, c, mapper, None, pct)
+                    out[c["id"]] = {"plan": chapter_plan(series, c, mapper, None, pct)}
                 except Refusal as exc:
-                    out[c["id"]] = exc.as_dict()
+                    out[c["id"]] = {"refusal": exc.as_dict()}
                 except (OSError, KeyError, TypeError, ValueError):
                     pass
             return out

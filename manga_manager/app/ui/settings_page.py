@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from urllib.parse import urlsplit
 
@@ -114,7 +115,7 @@ def _groups(values: dict, sources: dict | None = None) -> list[dict]:
             out.append({"title": title, "items": items})
     rest = [_item(k, k, "", values, sources) for k in DEFAULTS if k not in seen]
     if rest:
-        out.append({"title": "Other", "items": rest})
+        out.append({"title": "Advanced settings", "items": rest, "advanced": True})
     return out
 
 
@@ -158,7 +159,10 @@ def _coerce(item_kind: str, key: str, form) -> tuple[bool, object]:
     if item_kind == "int":
         return True, int(raw)
     if item_kind == "float":
-        return True, float(raw)
+        value = float(raw)
+        if not math.isfinite(value):
+            raise ValueError("Expected a finite number")
+        return True, value
     if item_kind == "list":
         return True, [p.strip() for p in raw.split(",") if p.strip()]
     return True, raw
@@ -168,7 +172,8 @@ def _coerce(item_kind: str, key: str, form) -> tuple[bool, object]:
 async def save_settings(request: Request, _: Session = Depends(admin_write)):
     form = await request.form()
     store = request.app.state.settings_store
-    changes, errors = {}, []
+    changes, field_errors, invalid_values = {}, {}, {}
+    errors = []
     for key in DEFAULTS:
         if f"present:{key}" not in form:
             continue
@@ -182,23 +187,29 @@ async def save_settings(request: Request, _: Session = Depends(admin_write)):
         try:
             present, value = _coerce(kind, key, form)
         except ValueError:
-            errors.append(f"{key} needs a number")
+            field_errors[key] = "Enter a whole number." if kind == "int" else "Enter a valid number."
+            invalid_values[key] = form.get(key, "")
             continue
         if present:
             if key == "kavita.public_url":
                 value = str(value).strip().rstrip("/")
                 if value and not value.lower().startswith(("http://", "https://")):
-                    errors.append("The public Kavita address must start with http:// or https://")
+                    field_errors[key] = "The public Kavita address must start with http:// or https://"
+                    invalid_values[key] = value
                     continue
             changes[key] = value
-    if not errors:
+    if not field_errors:
         try:
             await store.set_many(changes)
         except SettingsError as exc:
             errors.append(str(exc))
+    failed = bool(errors or field_errors)
     values = await store.all()
+    if failed:
+        values.update({key: value for key, value in changes.items() if key not in SECRETS})
+        values.update(invalid_values)
     resp = await render(request, "_settings_form.html", groups=_groups(values, await store.sources()), errors=errors,
-                        saved=not errors, status_code=422 if errors else 200)
+                        field_errors=field_errors, saved=not failed, status_code=422 if failed else 200)
     return resp
 
 

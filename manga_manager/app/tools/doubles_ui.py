@@ -97,9 +97,8 @@ async def scan(request: Request, _: Session = Depends(admin_write)):
 
 
 async def _chapter_block_ctx(request: Request, series: dict | None, series_id: int) -> dict:
-    """`notes`: chapter id -> why "Process all" would leave that chapter alone (exact reason), read from the disk."""
-    notes = await svc(request).chapter_notes(series) if series else {}
-    return {"series": series, "series_id": series_id, "size": human_size, "notes": notes}
+    reviews = await svc(request).chapter_reviews(series) if series else {}
+    return {"series": series, "series_id": series_id, "size": human_size, "reviews": reviews}
 
 
 @router.get("/series/{series_id}")

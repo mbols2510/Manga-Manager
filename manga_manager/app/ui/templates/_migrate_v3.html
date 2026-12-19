@@ -1,5 +1,5 @@
-<section class="card" aria-labelledby="v3-h">
-  <h2 id="v3-h">Migrate from 3.x</h2>
+<details class="tool-disclosure migration-settings" id="v3-h">
+  <summary>Migrate from 3.x</summary>
   <p class="hint" style="margin-top:-4px">Copies aliases, update history, users (passwords keep working), settings and the libraries from <code>config.yml</code> out of a 3.x database in the same PostgreSQL server (schema <code>public</code>). The 3.x tables are only read, never changed, and running it twice adds nothing twice. Preview first.</p>
   {% if is_admin %}
   <form hx-post="/settings/import-v3" hx-target="#v3-out" hx-swap="innerHTML" autocomplete="off">
@@ -9,4 +9,4 @@
   </form>
   <div id="v3-out" aria-live="polite"></div>
   {% else %}<p class="hint">Only admins can import.</p>{% endif %}
-</section>
+</details>

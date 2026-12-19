@@ -3,6 +3,10 @@
 <a class="btn sm" href="/updates/simulate">Simulate next run</a>
 {% endblock %}
 {% block content %}
+<div class="update-stats" aria-label="Collection overview">
+{% for value,label,foot,icon in [(stats.chapters,'Chapters filed','In your collection','cbz'),(stats.titles,'Titles updated','Across your libraries','libraries'),(stats.new_series,'New series','New stories to discover','updates'),(stats.updates,'Total updates','Every chapter, accounted for','stale')] %}
+<article class="stat"><div class="stat-label"><span>{{ label }}</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{ ui_icons[icon]|safe }}</svg></div><div class="stat-value">{{ '{:,}'.format(value) }}</div><div class="stat-foot">{{ foot }}</div></article>
+{% endfor %}</div>
 <p class="summary" id="summary">{% if stats.updates %}<strong>{{ "{:,}".format(stats.chapters) }}</strong> chapters and files filed across <strong>{{ "{:,}".format(stats.titles) }}</strong> titles, including <strong>{{ "{:,}".format(stats.new_series) }}</strong> new series.{% else %}Every manga, novel and story added to Kavita appears here.{% endif %}</p>
 {% if spot %}
 <section class="spot {{ spot.cat_class }}" id="spot" aria-label="Newest series">
@@ -14,23 +18,17 @@
 </section>
 {% endif %}
 {% include "_runbar.html" %}
+<div class="activity-heading"><h2>Recent activity</h2><span>The latest from your shelves</span></div>
 <form class="bar" id="uf" role="search" hx-get="/updates/list" hx-target="#ulist" hx-swap="innerHTML" hx-trigger="change, input delay:300ms from:#q, refresh" hx-push-url="false">
-  {% if has_novels %}
-  <span class="chip"><label><input type="radio" name="media" value=""{% if not f.media %} checked{% endif %}><span>Manga and novels</span></label></span>
-  <span class="chip"><label><input type="radio" name="media" value="manga"{% if f.media == "manga" %} checked{% endif %}><span>Manga</span></label></span>
-  <span class="chip"><label><input type="radio" name="media" value="novel"{% if f.media == "novel" %} checked{% endif %}><span>Novels</span></label></span>
-  <span class="vsep" aria-hidden="true"></span>
-  {% endif %}
-  <span class="chip"><label><input type="radio" name="library" value=""{% if not f.library %} checked{% endif %}><span>All libraries</span></label></span>
-  {% for l in libs %}<span class="chip"><label><input type="radio" name="library" value="{{ l.id }}"{% if f.library == l.id|string %} checked{% endif %}><span>{{ l.name }}</span></label></span>{% endfor %}
-  <span class="vsep" aria-hidden="true"></span>
-  <span class="chip"><label><input type="radio" name="kind" value=""{% if not f.kind %} checked{% endif %}><span>Everything</span></label></span>
-  <span class="chip"><label><input type="radio" name="kind" value="new"{% if f.kind == "new" %} checked{% endif %}><span>New series</span></label></span>
-  <span class="chip"><label><input type="radio" name="kind" value="updated"{% if f.kind == "updated" %} checked{% endif %}><span>New chapters</span></label></span>
-  <input class="bsearch" id="q" name="q" type="search" value="{{ f.q }}" placeholder="Search titles" aria-label="Search titles" autocomplete="off">
+  <label class="filter-search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{ ui_icons['search']|safe }}</svg><input class="bsearch" id="q" name="q" type="search" value="{{ f.q }}" placeholder="Search your updates…" aria-label="Search titles" autocomplete="off"></label>
+  <label class="sr" for="filter-library">Library</label><select class="filter-select" id="filter-library" name="library"><option value="">All libraries</option>{% for l in libs %}<option value="{{ l.id }}"{% if f.library == l.id|string %} selected{% endif %}>{{ l.name }}</option>{% endfor %}</select>
+  <label class="sr" for="filter-kind">Update type</label><select class="filter-select" id="filter-kind" name="kind"><option value="">Everything</option><option value="new"{% if f.kind == 'new' %} selected{% endif %}>New series</option><option value="updated"{% if f.kind == 'updated' %} selected{% endif %}>New chapters</option></select>
+  <div class="filter-secondary">
+  {% if has_novels %}<span class="chip"><label><input type="radio" name="media" value=""{% if not f.media %} checked{% endif %}><span>Manga and novels</span></label></span><span class="chip"><label><input type="radio" name="media" value="manga"{% if f.media == 'manga' %} checked{% endif %}><span>Manga</span></label></span><span class="chip"><label><input type="radio" name="media" value="novel"{% if f.media == 'novel' %} checked{% endif %}><span>Novels</span></label></span>{% endif %}
   <label class="reveal"><input type="checkbox" id="reveal"> Show all covers</label>
   <div class="vt"><button type="button" id="dense0" aria-label="Comfortable covers" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button>
     <button type="button" id="dense1" aria-label="Compact covers" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button></div>
+  </div>
 </form>
 <div class="legend" aria-hidden="true">
   <span class="g new"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>new chapter</span>

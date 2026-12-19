@@ -44,5 +44,49 @@ async def render(request: Request, name: str, status_code: int = 200, **ctx):
     ctx.setdefault("user", sess.user if sess else None)
     ctx.setdefault("is_admin", bool(sess and sess.user.role == "admin"))
     ctx.setdefault("csrf", sess.csrf if sess else "")
+    from ..tools.ui_common import TABS
     ctx.setdefault("nav", NAV)
+    ctx.setdefault("tool_nav", TABS)
+    ctx.setdefault("ui_icons", UI_ICONS)
+    ctx.setdefault("page_description", PAGE_DESCRIPTIONS.get(ctx.get("page_title", ""), ""))
     return templates.TemplateResponse(request, name, ctx, status_code=status_code)
+
+# Shared navigation keeps the same line-icon language across desktop, search and mobile.
+UI_ICONS = {
+    "updates": '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    "libraries": '<path d="M4 4v16M8 4v16M12 4v16M16 4l4 15"/>',
+    "aliases": '<path d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 1 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 0)"/>',
+    "tools": '<path d="m14 6 4-3a6 6 0 0 1-7 8L4 18a2 2 0 0 0 3 3l7-7a6 6 0 0 0 7-8l-3 4-4-4Z"/>',
+    "settings": '<path d="M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1 1-3Z"/><circle cx="12" cy="12" r="3"/>',
+    "search": '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/>',
+    "palette": '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16Z"/>',
+    "menu": '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    "close": '<path d="m6 6 12 12M6 18 18 6"/>',
+    "logout": '<path d="M9 4H4v16h5m5-12 4 4-4 4m-6-4h13"/>',
+    "doubles": '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
+    "missing": '<path d="M8 3H4v18h16V3h-4M9 3h6v4H9zM8 12h8m-8 4h4"/>',
+    "stale": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "upgrades": '<path d="m12 3 8 4v6c0 4-8 8-8 8s-8-4-8-8V7l8-4Z"/><path d="m8 12 3 3 5-6"/>',
+    "thumbs": '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1"/><path d="m3 17 5-5 4 4 4-6 5 7"/>',
+    "cbz": '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M8 12h8m-8 4h5"/>',
+    "collections": '<path d="M3 7h7l2 2h9v12H3V7Zm0 0V3h8l2 2h8v4"/>',
+    "combine": '<path d="M4 3v5c0 4 8 3 8 7v6m8-18v5c0 4-8 3-8 7m-4 2 4 4 4-4"/>',
+    "workflow": '<rect x="8" y="2" width="8" height="5" rx="1"/><rect x="2" y="17" width="7" height="5" rx="1"/><rect x="15" y="17" width="7" height="5" rx="1"/><path d="M12 7v5m-6.5 5v-5h13v5"/>',
+    "play": '<path d="m8 4 12 8-12 8V4Z"/>',
+}
+PAGE_DESCRIPTIONS = {
+    "Updates": "Your collection, one chapter at a time.",
+    "Libraries": "A home for everything you love to read.",
+    "Aliases": "Different names. The same great story.",
+    "Settings": "Make Manga Manager work your way.",
+    "Doubles": "A cleaner library starts with one good copy.",
+    "Missing chapters": "Find the gaps in your collection.",
+    "Stale manga": "See which stories have gone quiet.",
+    "Official upgrades": "Keep the best version of every chapter.",
+    "Thumbnail cleanup": "A little housekeeping for your covers.",
+    "CBZ editor": "The finishing touches for your chapter files.",
+    "Collections": "Thoughtful rules. Effortless organization.",
+    "Combine CBZ": "Put every part of the story together.",
+    "Workflow": "Your library, working in harmony.",
+    "Simulate next run": "See what happens next, before anything moves.",
+}

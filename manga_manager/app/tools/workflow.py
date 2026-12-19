@@ -307,7 +307,7 @@ class Workflow:
         if row is None:
             return None
         return {"status": row.status, "started_at": row.started_at, "finished_at": row.finished_at,
-                "moved": row.moved, "message": row.message}
+                "moved": row.moved, "covers": row.covers, "message": row.message}
 
     async def libraries(self) -> list[Library]:
         async with self.sm() as s:
@@ -406,4 +406,5 @@ def build_graph(values: dict, steps: list[dict], libraries: list[Library], last_
     return {"collect": collect, "land": land, "later": later, "adds": adds,
             "libraries": [{"id": l.id, "name": l.name, "rule": l.category_rule, "path": l.path,
                            "enabled": l.enabled, "kavita_library_id": l.kavita_library_id} for l in libraries],
-            "guard_offline": offline, "last_run": last_run}
+            "guard_offline": offline, "last_run": last_run, "scheduled": values["run.enabled"],
+            "interval_minutes": values["run.interval_minutes"], "outbox_pending": outbox_pending}

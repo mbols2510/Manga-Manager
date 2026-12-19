@@ -1,5 +1,37 @@
 <div id="wf-graph" hx-get="/tools/workflow/graph" hx-trigger="wf-changed from:body" hx-swap="outerHTML">
-  {% if g.guard_offline %}<p class="wf-warn" role="alert">Offline, so scheduled runs wait: {% for k, v in g.guard_offline.items() %}{{ k }} ({{ v }}){% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+  <section class="card workflow-overview" aria-labelledby="latest-run">
+    <div class="review-heading">
+      <h2 id="latest-run">Last run</h2>
+      {% if g.last_run %}
+      <span class="pill {{ 'ok' if g.last_run.status == 'ok' else 'bad' }}">{{ "Completed" if g.last_run.status == "ok" else "Failed" }}</span>
+      {% endif %}
+    </div>
+    {% if g.last_run %}
+    {% set when = g.last_run.finished_at or g.last_run.started_at %}
+    <time datetime="{{ when.isoformat() }}">{{ when.strftime("%d %b %Y at %H:%M %Z") }}</time>
+    <dl class="workflow-totals">
+      <div><dt>Files moved</dt><dd>{{ g.last_run.moved }}</dd></div>
+      <div><dt>Covers synced</dt><dd>{{ g.last_run.covers }}</dd></div>
+      <div><dt>Notifications waiting</dt><dd>{{ g.outbox_pending }}</dd></div>
+    </dl>
+    {% if g.last_run.message %}<p class="workflow-message">{{ g.last_run.message }}</p>{% endif %}
+    {% else %}<p class="workflow-message">The pipeline has not run yet.</p>{% endif %}
+    <div class="review-footer">
+      <span class="review-note">{{ ("Scheduled every " ~ g.interval_minutes ~ " minutes") if g.scheduled else "Automatic runs are paused" }}</span>
+      <a class="btn sm" href="/updates">View updates</a>
+    </div>
+  </section>
+  {% if g.guard_offline %}
+  <section class="card workflow-issue" aria-labelledby="workflow-attention">
+    <h2 id="workflow-attention">Connections need attention</h2>
+    <p>Scheduled runs wait until these connections are available.</p>
+    <ul>{% for service, reason in g.guard_offline.items() %}<li><strong>{{ service|capitalize }}</strong> · {{ reason }}</li>{% endfor %}</ul>
+    <a class="btn sm" href="/settings#conn-h">Check connections</a>
+  </section>
+  {% endif %}
+  <details class="tool-disclosure workflow-diagram" data-workflow-diagram>
+    <summary>Pipeline diagram and controls</summary>
+    <p class="lead">Open a step to see its settings.{% if not is_admin %} You have read-only access.{% endif %}</p>
   <section class="wf-stage" aria-label="Collect"><h3>1 · Collect and match</h3>
     <div class="wf-flow">{% for n in g.collect %}{% include "tools/_wf_node.html" %}{% endfor %}
       {% if is_admin %}<button class="btn sm ghost wf-add" type="button" hx-get="/tools/workflow/steps/new?anchor=before_move" hx-target="#wf-step-body" hx-swap="innerHTML">+ Skip a category</button>{% endif %}</div>
@@ -12,4 +44,5 @@
   <section class="wf-stage" aria-label="Later"><h3>3 · Deferred jobs</h3>
     <div class="wf-flow">{% for n in g.later %}{% include "tools/_wf_node.html" %}{% endfor %}</div></section>
   {% if is_admin and overridden %}<button class="btn sm ghost" type="button" hx-post="/tools/workflow/reset" hx-target="#wf-graph" hx-swap="outerHTML" hx-confirm="Restore the default settings for every node?">Reset to defaults</button>{% endif %}
+  </details>
 </div>

@@ -1,0 +1,24 @@
+{% macro copies(files, name, recommended, selected, size, read_only=false) %}
+<div class="copy-grid">
+  {% for file in files %}
+  <label class="copy-card">
+    <span class="copy-choice">
+      <input type="radio" name="{{ name }}" value="{{ file.id }}"{% if file.id == selected %} checked{% endif %}{% if read_only %} disabled{% else %} required{% endif %}>
+      <span class="copy-state"><span class="keep-state">Keep this copy</span><span class="other-state">Other copy</span></span>
+      {% if file.id == recommended %}<span class="pill ok">Recommended</span>{% endif %}
+    </span>
+    <strong class="copy-name">{{ file.filePath.rsplit("/", 1)[-1] }}</strong>
+    <span class="copy-facts">
+      <span>{{ size(file.bytes) }}</span>
+      {% if file.pages is defined and file.pages is not none %}<span>{{ file.pages }} pages</span>{% endif %}
+      {% if file.modifiedAt %}<span>{{ file.modifiedAt[:10] }}</span>{% endif %}
+    </span>
+    <span class="copy-facts">
+      {% if file.isOfficial %}<span class="pill ok">Official</span>{% endif %}
+      {% if file.isNewest %}<span class="pill">Newest</span>{% endif %}
+      {% if file.isLargest %}<span class="pill">Largest</span>{% endif %}
+    </span>
+  </label>
+  {% endfor %}
+</div>
+{% endmacro %}

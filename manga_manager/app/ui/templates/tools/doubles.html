@@ -5,9 +5,9 @@
 {% endif %}{% endblock %}
 {% block content %}
 {% include "tools/_tabs.html" %}
-<p class="lead">Chapters Kavita lists with more than one file. Keep one; the others go to the trash, where they can be restored until they expire.</p>
+<p class="lead">Compare the copies Kavita lists for each chapter. Keep your preferred copy and restore extras from Trash if needed.</p>
 {% include "tools/_dc_status.html" %}
-<section class="sect" aria-labelledby="dc-h"><header><h2 id="dc-h">Doubles</h2><span class="n" id="dc-n">{{ rows|length }}</span></header>
+<section class="sect" aria-labelledby="dc-h"><header><h2 id="dc-h">Series to review</h2><span class="n" id="dc-n">{{ rows|length }}</span></header>
   {% include "tools/_dc_list.html" %}</section>
 <section class="sect" aria-labelledby="tr-h"><header><h2 id="tr-h">Trash</h2><span class="n" id="tr-n">{{ items|length if items is not none else "…" }}</span></header>
   {% include "tools/_dc_trash.html" %}</section>
