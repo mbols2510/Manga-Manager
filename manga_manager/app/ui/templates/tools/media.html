@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block actions %}{% if is_admin %}<button class="btn" type="button" hx-get="/tools/media/list" hx-target="#md-list" hx-swap="outerHTML">Refresh</button> <button class="btn sig" type="button" hx-post="/tools/media/fix" hx-target="#md-list" hx-swap="outerHTML" hx-confirm="Re-save every page of the listed CBZ files as PNG? The originals go to the trash.">Fix now</button>{% endif %}{% endblock %}
+{% block content %}
+{% include "tools/_tabs.html" %}
+<p class="lead">Kavita lists a CBZ under Media Issues when it cannot read one of its pages, usually an unsupported image extension. The repair re-saves every page as PNG, keeps ComicInfo.xml, drops everything else and keeps the original in the trash (restore it on the Doubles tab). Kavita's list is emptied first, then the series is scanned again.</p>
+{% include "tools/_media_list.html" %}
+{% endblock %}

@@ -196,3 +196,15 @@ async def test_carry_stays_pending_until_kavita_lists_the_chapter(env):
     async with env.sm() as s:
         (carry,) = (await s.execute(select(Carry))).scalars()
     assert carry.status == "pending" and carry.attempts == 1 and len(carry.chapters_read) == 1
+
+
+async def test_after_scans_hook_gets_the_moved_files_and_cannot_break_the_run(env):
+    seen = []
+
+    async def hook(processed):
+        seen.append([m["dst"] for p in processed for m in p.moves if m["kind"] == "move"])
+        raise RuntimeError("a side job failed")
+    env.pipe.hooks.after_scans = hook
+    await run(env, 20, 20, 24)
+    assert len(seen) == 1 and seen[0][0].endswith("Chapter 5.cbz")
+    assert (await env.updates())[0].title, "the run still finished and recorded its update"

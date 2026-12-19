@@ -12,6 +12,20 @@ class KavitaError(Exception):
     pass
 
 
+def activity_is_busy(body) -> bool:
+    """Does a /api/Server/activity answer mean a scan is running or queued?
+
+    Kavita 0.9.2 answers with `running`, `scheduled` (delayed scans), `scheduledTotal` and `scheduledFolderScans`, plus
+    always-filled informational lists (`upcoming` cron jobs, `recentJobs`, `recentEntries`) that must NOT count.
+    Older dev builds only returned lists of pending work, where any non-empty list meant busy."""
+    if not isinstance(body, dict):
+        return bool(body)
+    keys = ("running", "scheduled", "scheduledTotal", "scheduledFolderScans")
+    if any(k in body for k in keys):
+        return any(bool(body.get(k)) if isinstance(body.get(k), (list, int, float)) else False for k in keys)
+    return any(isinstance(v, list) and v for v in body.values())
+
+
 LIBRARY_TYPES = {0: "manga", 1: "comic", 2: "book", 3: "image", 4: "lightNovel", 5: "comicVine"}
 
 
@@ -102,7 +116,7 @@ class AsyncKavitaClient:
     async def is_scan_busy(self) -> bool:
         """True while Kavita runs (or has queued) a scan. Raises KavitaError when that cannot be told.
 
-        /api/Server/activity (dev builds) also lists delayed scans; it is used when present and skipped for good
+        /api/Server/activity (0.9.2+) also lists delayed scans; it is used when present and skipped for good
         after a 404. /api/Server/is-task-running only knows running/queued tasks. Needs an admin user."""
         if self._activity_supported is not False:
             resp = await self.request("GET", "/api/Server/activity", check=False)
@@ -112,8 +126,7 @@ class AsyncKavitaClient:
                 raise KavitaError(f"Kavita reading scan activity failed: HTTP {resp.status_code}")
             else:
                 self._activity_supported = True
-                body = resp.json()
-                busy = any(isinstance(v, list) and v for v in body.values()) if isinstance(body, dict) else bool(body)
+                busy = activity_is_busy(resp.json())
                 if busy:
                     return True
         for task in self.SCAN_TASKS:
@@ -122,6 +135,15 @@ class AsyncKavitaClient:
             if resp.json() is True:
                 return True
         return False
+
+    async def media_errors(self) -> list[dict]:
+        """Kavita's "Media Issues" page: files it could not read (`filePath`, `comment`, `details`, `extension`...)."""
+        body = (await self.request("GET", "/api/Server/media-errors")).json()
+        return [e for e in body if isinstance(e, dict)] if isinstance(body, list) else []
+
+    async def clear_media_errors(self) -> None:
+        """Empty the Media Issues list. Kavita lists a file again on the next scan that still cannot read it."""
+        await self.request("POST", "/api/Server/clear-media-alerts")
 
     async def series_chapters(self, series_id: int) -> list[dict]:
         """Flat chapter list as Kavita reports it (id, volumeId, pages, pagesRead, files). Never cached."""

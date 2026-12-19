@@ -65,14 +65,14 @@ Open `http://<host>:8080` and log in with the admin from `.env`.
 The `compose.yaml` of this repository (shown in full so you can see what the container gets; `.env.example` lists every variable):
 
 ```yaml
-# Manga Manager 4.3.1: download this file and .env.example, then
+# Manga Manager 4.4.0: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.3.1) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.4.0) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -343,6 +343,19 @@ restored there, and are deleted after `thumbs.keep_days` (14). Only files named 
 considered (`@eaDir`, `Thumbs.db` and other clutter are ignored), files younger than an hour are left alone, and a run
 is refused when Suwayomi returns no ids or when more than `thumbs.max_percent` (50) of the files would go. Runs every
 `thumbs.every_days` (7); **Preview** and **Clean up now** are on the tab.
+
+### Tools > Media issues
+
+Kavita lists a CBZ under **Media Issues** when it cannot read one of its pages, most often because the pages have an image
+extension Kavita does not support. After a run has moved chapters and Kavita has scanned them, Manga Manager reads that list
+(`/api/Server/media-errors`) and repairs every CBZ it just moved that is listed: each page is re-saved as a real PNG (same
+name, `.png` extension, so the reading order is unchanged), `ComicInfo.xml` is kept and everything else is dropped. The
+original goes to the trash (restore it on the Doubles tab). Kavita's Media Issues list is then **emptied first** and the
+series scanned again, so a file that is still broken shows up again by itself. Each file is tried once: one that is still
+listed after the second scan, or cannot be repaired (for example a page that does not decode), is left alone and reported
+in the log, on the tab and by ntfy (`media.notify`, topic `media.topic`). Emptying the list also clears entries of files
+this run did not touch; Kavita lists them again when it next scans them. The automatic part is `media.auto_fix` (on); the tab
+lists the CBZ files currently in Media Issues and has **Fix now** for all of them.
 
 ### Tools > CBZ editor
 

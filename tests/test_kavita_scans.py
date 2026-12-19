@@ -281,3 +281,19 @@ def test_wait_logs_first_poll_then_every_30_seconds(caplog):
         coord.flush()
     assert sleeps == [15] * 8
     assert caplog.text.count("Waiting before scanning") == 4   # at 0, 30, 60 and 90 s
+
+
+IDLE_092 = {"running": [], "scheduled": [], "scheduledTotal": 0, "scheduledFolderScans": [],
+            "upcoming": [{"taskId": "cleanup"}], "recentJobs": [{"correlationId": "a"}], "recentEntries": [{"name": "Info"}]}
+
+
+def test_092_idle_activity_with_history_and_cron_lists_is_not_busy():
+    c, _ = client_with({"/api/Server/is-task-running": Resp(200, False), "/api/Server/activity": Resp(200, IDLE_092)})
+    assert c.is_scan_busy() is False
+
+
+def test_092_running_or_scheduled_scans_mean_busy():
+    for extra in ({"running": [{"n": 1}]}, {"scheduled": [{"j": 1}], "scheduledTotal": 1}, {"scheduledFolderScans": [{"x": 1}]}):
+        c, _ = client_with({"/api/Server/is-task-running": Resp(200, False),
+                            "/api/Server/activity": Resp(200, {**IDLE_092, **extra})})
+        assert c.is_scan_busy() is True

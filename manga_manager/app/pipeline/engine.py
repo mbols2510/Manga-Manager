@@ -41,6 +41,7 @@ class Hooks:
     skip_category: Callable[[SuwaManga, LibraryRule], Awaitable[bool]] | None = None
     after_move: Callable[["Processed"], Awaitable[None]] | None = None
     after_run: Callable[[dict], Awaitable[None]] | None = None
+    after_scans: Callable[[list["Processed"]], Awaitable[None]] | None = None   # scans queued; Media Issues watch
 
 
 @dataclass
@@ -223,6 +224,11 @@ class Pipeline:
             t0 = time.monotonic()
             out["scans"] = await self._scans(processed, rc)
             scan_wait = time.monotonic() - t0
+            if self.hooks.after_scans:
+                try:
+                    await self.hooks.after_scans(processed)
+                except Exception:  # noqa: BLE001 - a side job never stops the run
+                    log.exception("after_scans hook failed")
             self.covers_due = True
             if self.d.on_followup:
                 self.d.on_followup()

@@ -15,6 +15,7 @@ from ..pipeline.config import PipelineConfig
 from ..services import backup
 from .doubles import Doubles
 from .kv import KV
+from .media_issues import MediaFixer
 from .missing import Checker
 from .stale import StaleChecker
 from .thumbs import ThumbnailCleaner
@@ -53,6 +54,7 @@ class ToolsService:
     thumbs: ThumbnailCleaner
     workflow: Workflow
     runner: object
+    media: MediaFixer | None = None
     _tasks: set = field(default_factory=set)
 
     def trigger(self, job: str) -> None:
@@ -85,12 +87,16 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
                               default_dir=PipelineConfig().thumbnails)
     workflow = Workflow(sessionmaker=sessionmaker, settings=settings, outbox=pipeline_service.outbox,
                         doubles=doubles, transport=http_transport, on_outbox=on_outbox)
-    service = ToolsService(doubles, missing, stale, upgrades, thumbs, workflow, runner)
+    media = MediaFixer(sessionmaker=sessionmaker, kavita=kavita, settings=settings, store=pipeline.store,
+                       outbox=pipeline_service.outbox, data_dir=data_dir, mapper=doubles.mapper, sleep=sleep,
+                       on_outbox=on_outbox)
+    service = ToolsService(doubles, missing, stale, upgrades, thumbs, workflow, runner, media)
 
     # the engine hooks that exist for the Workflow tab
     pipeline.hooks.skip_category = workflow.skip_category
     pipeline.hooks.after_move = workflow.after_move
     pipeline.hooks.after_run = workflow.after_run
+    pipeline.hooks.after_scans = media.register_moved
 
     last = {"dc-scan": None}
 
@@ -172,6 +178,20 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
         return {"idle": not result["moved"], "message": f"{result['moved']} orphan thumbnail(s) moved to the trash",
                 "moved": result["moved"]}
 
+    async def media_gate() -> str | None:
+        if not await media.pending():
+            return "nothing to check"
+        return await kavita_gate()
+
+    async def media_job() -> dict:
+        return await media.run_pending()
+
+    async def media_manual() -> dict:
+        result = await media.fix_now()
+        if result.get("skipped"):
+            return {"idle": True, "message": "already running"}
+        return {"message": result["message"], "repaired": result["repaired"]}
+
     async def backup_gate() -> str | None:
         cfg = await settings.all()
         if not cfg["backup.enabled"]:
@@ -215,12 +235,14 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
     runner.register("upgrades", upgrade_job, interval=MISSING_TICK_SECONDS, gate=upgrade_gate)
     runner.register("thumbs", thumbs_job, interval=MISSING_TICK_SECONDS, gate=thumbs_gate)
     runner.register("thumbs-trash", thumbs.purge_old, interval=TRASH_SECONDS, record_idle=False)
+    runner.register("media", media_job, interval=TICK_SECONDS, gate=media_gate, record_idle=False)
+    runner.register("media-fix", media_manual)
     runner.register("backup", backup_job, interval=BACKUP_TICK_SECONDS, gate=backup_gate)
     return service
 
 
 def install_routes(app: FastAPI) -> None:
-    from . import doubles_ui, missing_ui, stale_ui, thumbs_ui, ui_common, upgrades_ui, workflow_ui
+    from . import doubles_ui, media_ui, missing_ui, stale_ui, thumbs_ui, ui_common, upgrades_ui, workflow_ui
     tool_settings.register()
-    for module in (ui_common, doubles_ui, missing_ui, stale_ui, upgrades_ui, thumbs_ui, workflow_ui):
+    for module in (ui_common, doubles_ui, missing_ui, stale_ui, upgrades_ui, thumbs_ui, media_ui, workflow_ui):
         app.include_router(module.router)
