@@ -10,6 +10,15 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:                                      # the entrypoint starts as root, chowns /data and drops to PUID:PGID
+      - CHOWN
+      - SETUID
+      - SETGID
+    read_only: true
+    tmpfs:
+      - /tmp
     env_file:
       - .env                                      # every variable of .env reaches the app: NTFY_TOKEN, DISCORD_WEBHOOK_URL, NOVELS_*, LOG_LEVEL, FORWARDED_ALLOW_IPS, ...
     environment:

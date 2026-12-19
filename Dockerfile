@@ -11,10 +11,13 @@
 # (fonts, dependencies), the application last.
 
 # ---------------------------------------------------------------- dependencies for the target platform
-FROM --platform=$BUILDPLATFORM python:3.12-slim AS deps
+FROM --platform=$BUILDPLATFORM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS deps
 ARG TARGETARCH
 WORKDIR /w
-COPY requirements.txt .
+# requirements.lock = requirements.txt + all transitive dependencies with hashes. Regenerate after editing requirements.txt:
+#   uv pip compile requirements.txt --generate-hashes --python-version 3.12 --universal -o requirements.lock
+#   uv pip compile requirements.txt requirements-dev.txt -c requirements.lock --generate-hashes --python-version 3.12 --universal -o requirements-dev.lock
+COPY requirements.lock .
 RUN --mount=type=cache,target=/root/.cache/pip \
     case "${TARGETARCH:-amd64}" in \
       arm64) arch=aarch64 ;; \
@@ -23,17 +26,17 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     esac \
  && pip install --no-compile --target /out --only-binary=:all: --python-version 3.12 --implementation cp --abi cp312 \
       --platform "manylinux_2_28_${arch}" --platform "manylinux_2_17_${arch}" --platform "manylinux2014_${arch}" \
-      -r requirements.txt \
+      --require-hashes -r requirements.lock \
  && rm -rf /out/bin
 
 # ---------------------------------------------------------------- fonts + tzdata (architecture independent files)
 # fonts-noto-cjk / fonts-dejavu-core: generated EPUB covers with Japanese, Chinese, Korean, Cyrillic or Greek titles
-FROM --platform=$BUILDPLATFORM python:3.12-slim AS assets
+FROM --platform=$BUILDPLATFORM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS assets
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tzdata fonts-noto-cjk fonts-dejavu-core
 
 # ---------------------------------------------------------------- the image
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 
 LABEL org.opencontainers.image.title="manga-manager" \
       org.opencontainers.image.description="Suwayomi to Kavita mover, double-chapter finder, collection manager and CBZ editor in one dashboard" \
