@@ -1,0 +1,34 @@
+name: Dependency submission
+
+# GitHub's dependency graph reads requirements.txt but not the hashed lock files the image installs from, so the transitive
+# packages (starlette, pydantic, urllib3, ...) were never checked by Dependabot alerts. This posts both lock files to the
+# dependency submission API after every change to them on main, so alerts and security updates cover them too.
+on:
+  push:
+    branches: [main]
+    paths:
+      - requirements.lock
+      - requirements-dev.lock
+      - .github/scripts/submit_dependencies.py
+      - .github/workflows/dependency-submission.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write      # required by the dependency submission API
+
+concurrency:
+  group: dependency-submission
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the snapshot
+        run: python3 .github/scripts/submit_dependencies.py "$GITHUB_SHA" "$GITHUB_REF" > snapshot.json
+      - name: Submit it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/dependency-graph/snapshots" --input snapshot.json
