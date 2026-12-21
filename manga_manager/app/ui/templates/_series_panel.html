@@ -24,12 +24,13 @@
     </div>
     <div class="sr-step">
       <h3><span class="sr-n" aria-hidden="true">3</span> Choose a cover</h3>
-      <div class="field"><label for="sr-cover">Upload an image</label>
-        <input id="sr-cover" type="file" name="cover" accept="image/*" data-series-upload>
-        <span class="hint">Or pick one of the covers of the series you selected. JPEG, PNG or WebP, up to 20 MB.</span></div>
+      <p class="hint">Pick one of the covers of the series you selected, or upload your own image. One of the two is needed.</p>
       <div id="series-covers" hx-get="/tools/combine/series/covers" hx-trigger="series-picked" hx-include="#sr-lib, #series-cards [name=rel]:checked" hx-sync="this:replace">
         <p class="review-note">Selected series show their covers here.</p>
       </div>
+      <div class="field"><label for="sr-cover">Or upload an image</label>
+        <input id="sr-cover" type="file" name="cover" accept="image/*" data-series-upload>
+        <span class="hint">JPEG, PNG or WebP, up to 20 MB. Choosing a file replaces the cover picked above.</span></div>
     </div>
     <div class="sr-step">
       <h3><span class="sr-n" aria-hidden="true">4</span> Check the result</h3>
