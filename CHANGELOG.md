@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.4.3 - 2026-12-21
+
+### Fixed
+- **Combine series: one-shots.** A series that holds a single file without a chapter number in its name or ComicInfo was refused
+  ("no chapter number found"). Its only file is now chapter 1. A series with several unnumbered files is still refused.
+- **EPUB repair no longer re-encodes images.** An image whose bytes do not match its extension (PNG data named `.jpeg`) used to be
+  converted to a lossy JPEG. It is now renamed to its real extension and every reference (manifest, pages, styles) is updated,
+  so the picture is not touched.
+- **EPUB repair: cover id clash.** Kavita's EPUB reader matches `<meta name="cover" content="cover"/>` to a manifest id ignoring
+  case. A book with both `id="Cover"` (a page) and `id="cover"` (the image) can make it pick the page and refuse the book
+  ("Incorrect EPUB manifest: item with href ... is missing"). The page's id is renamed (`Cover` becomes `Cover-page`, and the
+  reading order follows).
+
 ## 4.4.2 - 2026-12-21
 
 ### Added

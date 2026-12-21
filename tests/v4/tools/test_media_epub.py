@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -35,7 +36,7 @@ def picture(fmt="JPEG") -> bytes:
 
 
 def make_epub(tmp: Path, *, mimetype_first=True, bad_xhtml=False, missing_ref=False, bad_image=False,
-              wrong_image=False, name="book.epub") -> Path:
+              wrong_image=False, case_clash=False, name="book.epub") -> Path:
     manifest = ['<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>',
                 '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
                 '<item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>',
@@ -53,6 +54,10 @@ def make_epub(tmp: Path, *, mimetype_first=True, bad_xhtml=False, missing_ref=Fa
         manifest.append('<item id="p1" href="p1.png" media-type="image/png"/>')
         entries["OEBPS/p1.png"] = picture("PNG")[:40]                                  # truncated
         entries["OEBPS/ch1.xhtml"] = GOOD_XHTML.format(img='<img src="cover.jpg" alt=""/><img src="p1.png" alt=""/>').encode()
+    if case_clash:
+        manifest.append('<item id="Cover" href="cover.xhtml" media-type="application/xhtml+xml"/>')
+        spine.insert(0, '<itemref idref="Cover"/>')
+        entries["OEBPS/cover.xhtml"] = GOOD_XHTML.format(img='<img src="cover.jpg" alt=""/>').encode()
     if wrong_image:
         entries["OEBPS/cover.jpg"] = picture("PNG")                                   # PNG bytes, .jpg name
     opf = ('<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">'
@@ -135,15 +140,34 @@ def test_missing_manifest_target_removed(tmp_path):
     assert needs_repair(dst) == []
 
 
-def test_bad_image_reencoded(tmp_path):
+def test_mislabeled_image_is_renamed_losslessly(tmp_path):
     src, dst = make_epub(tmp_path, wrong_image=True), tmp_path / "out.epub"
     assert needs_repair(src)
     report = repair_epub(src, dst)
     assert report.images_fixed
-    img = Image.open(io.BytesIO(read(dst, "OEBPS/cover.jpg")))
-    img.load()
-    assert img.format == "JPEG"
+    with zipfile.ZipFile(dst) as z:
+        names = z.namelist()
+        assert "OEBPS/cover.png" in names and "OEBPS/cover.jpg" not in names
+        assert z.read("OEBPS/cover.png") == picture("PNG")                      # the bytes are untouched
+        assert b'src="cover.png"' in z.read("OEBPS/ch1.xhtml") and b"cover.jpg" not in z.read("OEBPS/ch1.xhtml")
+        opf = z.read("OEBPS/content.opf")
+        assert b'href="cover.png"' in opf and b"cover.jpg" not in opf
+        assert re.search(rb'href="cover.png"[^>]*media-type="image/png"|media-type="image/png"[^>]*href="cover.png"', opf)
     assert needs_repair(dst) == []
+
+
+def test_rename_is_skipped_when_it_could_hit_another_file(tmp_path):
+    src = make_epub(tmp_path, wrong_image=True)
+    with zipfile.ZipFile(src) as z:
+        files = {i.filename: z.read(i) for i in z.infolist()}
+    files["OEBPS/other/cover.jpg"] = picture("JPEG")                              # same old basename in another folder
+    clash = tmp_path / "clash.epub"
+    with zipfile.ZipFile(clash, "w") as z:
+        z.writestr("mimetype", b"application/epub+zip", zipfile.ZIP_STORED)
+        for n, d in files.items():
+            if n != "mimetype":
+                z.writestr(n, d)
+    assert needs_repair(clash) == []                                              # nothing is touched, nothing is flagged
 
 
 def test_undecodable_image_is_removed_with_its_references(tmp_path):
@@ -180,3 +204,17 @@ def test_no_content_document_raises(tmp_path):
     with pytest.raises(RepairError, match="content document"):
         repair_epub(path, dst)
     assert not dst.exists() and path.read_bytes() == before
+
+
+def test_manifest_id_that_differs_from_the_cover_id_only_by_case_is_renamed(tmp_path):
+    src, dst = make_epub(tmp_path, case_clash=True), tmp_path / "out.epub"
+    assert any("differs from the cover id" in r for r in needs_repair(src))
+    report = repair_epub(src, dst)
+    assert report.ids_renamed == ["Cover -> Cover-page"]
+    opf = read(dst, "OEBPS/content.opf")
+    assert b'id="Cover-page"' in opf and b'idref="Cover-page"' in opf and b'id="cover"' in opf and b'idref="Cover"' not in opf
+    assert needs_repair(dst) == []
+
+
+def test_a_lone_cover_id_is_not_touched(tmp_path):
+    assert needs_repair(make_epub(tmp_path)) == []

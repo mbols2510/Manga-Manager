@@ -180,3 +180,19 @@ async def test_apply_rolls_back_on_broken_source(svc, lib_id, two):
     res = await apply_series(svc, plan, png(), "png")
     assert not res["ok"]
     assert not (two / "Gamma").exists() and len(list((two / "Alpha").glob("*.cbz"))) == 2
+
+
+async def test_one_shot_without_a_number_is_chapter_one(svc, lib_id, tapp):
+    write_cbz(tapp.root / "Solo A" / "group, someone_Chapter.cbz", "s1")
+    write_cbz(tapp.root / "Solo B" / "someone_Chapter.cbz", "s2")
+    plan = await plan_series(svc, lib_id, "Gamma", [SeriesSource("Solo A", "1"), SeriesSource("Solo B", "2")])
+    assert plan.blocked == [] and [(i.dest_name, i.chapter) for i in plan.items] == [
+        ("Gamma Vol 01 Ch 001.cbz", "1"), ("Gamma Vol 02 Ch 001.cbz", "1")]
+
+
+async def test_several_unnumbered_files_still_block(svc, lib_id, tapp):
+    write_cbz(tapp.root / "Many" / "x_Chapter.cbz", "m1")
+    write_cbz(tapp.root / "Many" / "y_Chapter.cbz", "m2")
+    write_cbz(tapp.root / "Solo A" / "z_Chapter.cbz", "s1")
+    plan = await plan_series(svc, lib_id, "Gamma", [SeriesSource("Many", "1"), SeriesSource("Solo A", "2")])
+    assert not plan.ready and any("no chapter number found" in b for b in plan.blocked)
