@@ -154,6 +154,7 @@
       clearPlan(f);
     } else if (t.matches("[data-series-upload]")) {
       f.querySelectorAll("[data-series-radio]").forEach(r => { r.checked = false; });
+      clearPlan(f);
     }
   });
   document.addEventListener("input", e => {
@@ -171,6 +172,12 @@
   });
   document.body.addEventListener("htmx:afterSwap", e => {
     const f = form();
+    if (f && e.detail.target?.id === "series-covers") {
+      const up = f.querySelector("[data-series-upload]");
+      const radios = [...f.querySelectorAll("[data-series-radio]")];
+      if (radios.length && !(up && up.files && up.files.length) && !radios.some(r => r.checked)) radios[0].checked = true;
+      clearPlan(f);
+    }
     if (f && e.detail.target?.id === "series-cards") { sync(f); clearPlan(f); }
   });
 })();

@@ -181,6 +181,18 @@ def _grouped(plan: series.SeriesPlan) -> list[dict]:
     return [out[k] for k in sorted(out, key=int)]
 
 
+def _cover_choice(form) -> str | None:
+    """What the user chose as the cover, in words (None when nothing): an uploaded file or one of the existing covers."""
+    upload, pick = form.get("cover"), str(form.get("cover_from") or "")
+    if upload is not None and getattr(upload, "filename", ""):
+        return f"uploaded image {upload.filename}"
+    if pick.startswith("kavita:"):
+        return "the Kavita cover of a picked series"
+    if pick.startswith("file:"):
+        return "existing file " + pick[5:].replace("\\", "/").rsplit("/", 1)[-1]
+    return None
+
+
 @router.post("/series/preview")
 async def series_preview(request: Request, _: Session = Depends(admin_write)):
     form = await request.form()
@@ -189,8 +201,11 @@ async def series_preview(request: Request, _: Session = Depends(admin_write)):
         plan = await series.plan_series(svc(request), lib_id, target, sources)
     except CombineError as exc:
         return await render(request, "_series_plan.html", status_code=422, plan=None, groups=[], error=str(exc))
+    cover = _cover_choice(form)
+    if cover is None:
+        plan.blocked.append("Choose a cover: pick one of the existing covers or upload an image (step 3)")
     return await render(request, "_series_plan.html", status_code=200 if plan.ready else 422, plan=plan,
-                        groups=_grouped(plan), error="", lib=await svc(request).library(lib_id))
+                        groups=_grouped(plan), error="", lib=await svc(request).library(lib_id), cover=cover)
 
 
 async def _kavita_cover(request: Request, lib, sources: list[series.SeriesSource], sid: str) -> bytes:

@@ -84,9 +84,25 @@ async def test_covers_offers_kavita_and_folder_covers(admin, lib_id, lib):
 
 
 async def test_preview_shows_renames(admin, lib_id, lib):
-    r = await admin.post("/tools/combine/series/preview", data=form(lib_id))
+    r = await admin.post("/tools/combine/series/preview", data=form(lib_id, cover_from="file:Beta/cover.png"))
     assert r.status_code == 200
     assert "Gamma Vol 01 Ch 001.cbz" in r.text and "Gamma Vol 02 Ch 001.cbz" in r.text and "Combine 2 series" in r.text
+    assert "Cover: existing file cover.png" in r.text
+
+
+async def test_preview_without_a_cover_blocks_before_the_combine_button(admin, lib_id, lib):
+    r = await admin.post("/tools/combine/series/preview", data=form(lib_id))
+    assert r.status_code == 422 and "Choose a cover" in r.text and "Combine 2 series" not in r.text
+
+
+async def test_preview_with_an_uploaded_cover_is_ready(admin, lib_id, lib):
+    r = await admin.post("/tools/combine/series/preview", data=form(lib_id), files={"cover": ("mine.png", png(), "image/png")})
+    assert r.status_code == 200 and "Cover: uploaded image mine.png" in r.text and "Combine 2 series" in r.text
+
+
+async def test_panel_offers_both_ways_to_choose_a_cover(admin, lib_id, lib):
+    r = await admin.get("/tools/cbz?mode=series")
+    assert "Choose a cover" in r.text and "Or upload an image" in r.text and 'id="series-covers"' in r.text
 
 
 async def test_preview_duplicate_volume_is_422_with_reason(admin, lib_id, lib):

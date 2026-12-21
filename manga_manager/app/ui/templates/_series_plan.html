@@ -13,6 +13,7 @@
   </details>
   {% endfor %}
   {% if plan.ready %}
+  <p class="t-meta">Cover: {{ cover }}.</p>
   <p class="t-meta">New folder: {{ lib.name }} / {{ plan.target_name }}. {{ plan.items|length }} chapters from {{ plan.sources|length }} series. The originals move to Trash.</p>
   <button class="btn sig" type="button" hx-post="/tools/combine/series/apply" hx-encoding="multipart/form-data" hx-target="#combine-progress" hx-swap="outerHTML" hx-disabled-elt="this"
     hx-confirm="Combine {{ plan.sources|length }} series into {{ plan.target_name }}? The original chapters go to Trash and can be restored.">Combine {{ plan.sources|length }} series</button>

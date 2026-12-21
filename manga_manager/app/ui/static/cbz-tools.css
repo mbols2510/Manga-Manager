@@ -107,3 +107,6 @@
 .seg a:hover { color: var(--ink); background: var(--raise); }
 .seg a[aria-current] { color: var(--violet); background: var(--raise); box-shadow: inset 0 0 0 1px var(--accent-border); }
 .seg a:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+
+.sr-pick { position: relative; }
+.sr-pick:has(input:checked)::after { content: "\2713"; position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--signal); color: var(--ground); font-size: .8125rem; font-weight: 700; }
