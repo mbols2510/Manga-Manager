@@ -7,12 +7,12 @@
       <h3><span class="sr-n" aria-hidden="true">1</span> Pick the series</h3>
       <div class="grid2">
         <div class="field"><label for="sr-lib">Library</label>
-          <select id="sr-lib" name="library_id" hx-get="/tools/combine/series/list" hx-target="#series-cards" hx-trigger="change" hx-sync="#series-cards:replace">
+          <select id="sr-lib" name="library_id" hx-get="/tools/combine/series/list" hx-target="#series-cards" hx-disabled-elt="this" hx-trigger="change" hx-sync="#series-cards:replace">
             <option value="">Choose a library</option>{% for l in libraries %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></div>
         <div class="field"><label for="sr-find">Find a series</label>
           <input id="sr-find" type="search" data-series-filter placeholder="Type part of a name" autocomplete="off" aria-controls="series-cards"></div>
       </div>
-      <div id="series-cards" hx-get="/tools/combine/series/list" hx-trigger="combine-changed from:body" hx-include="#sr-lib">
+      <div id="series-cards" hx-get="/tools/combine/series/list" hx-target="this" hx-swap="innerHTML" hx-disabled-elt="this" hx-trigger="combine-changed from:body" hx-include="#sr-lib">
         <p class="review-note">Choose a library to list its series.</p>
       </div>
     </div>
@@ -25,7 +25,7 @@
     <div class="sr-step">
       <h3><span class="sr-n" aria-hidden="true">3</span> Choose a cover</h3>
       <p class="hint">Pick one of the covers of the series you selected, or upload your own image. One of the two is needed.</p>
-      <div id="series-covers" hx-get="/tools/combine/series/covers" hx-trigger="series-picked" hx-include="#sr-lib, #series-cards [name=rel]:checked" hx-sync="this:replace">
+      <div id="series-covers" hx-get="/tools/combine/series/covers" hx-target="this" hx-swap="innerHTML" hx-disabled-elt="this" hx-trigger="series-picked" hx-include="#sr-lib, #series-cards [name=rel]:checked" hx-sync="this:replace">
         <p class="review-note">Selected series show their covers here.</p>
       </div>
       <div class="field"><label for="sr-cover">Or upload an image</label>

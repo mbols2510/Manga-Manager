@@ -1,5 +1,6 @@
 """CBZ tools page: the Combine series routes and fragments (the mode switcher is tested with the page itself)."""
 import asyncio
+import re
 
 import pytest
 import pytest_asyncio
@@ -163,3 +164,11 @@ async def test_apply_blocked_plan_is_400(admin, lib_id, lib):
     r = await admin.post("/tools/combine/series/apply", data=form(lib_id, target="Alpha"),
                          files={"cover": ("c.png", png(), "image/png")})
     assert r.status_code == 400 and "already exists" in r.headers["hx-trigger"]
+
+
+async def test_covers_and_cards_boxes_swap_into_themselves(admin, lib_id, lib):
+    """The form targets #series-plan; a child that inherited it dropped the covers into the result area (4.4.4)."""
+    html = (await admin.get("/tools/cbz?mode=series")).text
+    for box in ("series-covers", "series-cards"):
+        tag = re.search(r'<div id="%s"[^>]*>' % box, html).group(0)
+        assert 'hx-target="this"' in tag, tag
