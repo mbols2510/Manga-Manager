@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.4.4 - 2026-12-21
+
+### Fixed
+- **Combine series: choosing the cover.** The preview did not check the cover, so **Combine** appeared and then refused with
+  "a cover is required". The cover is now part of the preview: the plan names the chosen cover, and without one it says what to
+  do and does not offer **Combine**. Step 3 shows the two options side by side (use an existing cover, or upload an image),
+  the first existing cover is preselected, and the selected cover carries a check mark.
+
 ## 4.4.3 - 2026-12-21
 
 ### Fixed
