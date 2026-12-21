@@ -63,10 +63,15 @@ class ToolsService:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def drain(self) -> None:
+    async def drain(self, timeout: float = 60) -> None:
+        deadline = asyncio.get_running_loop().time() + timeout
         while self._tasks:
-            await asyncio.gather(*list(self._tasks), return_exceptions=True)
-        await self.doubles.drain()
+            _, pending = await asyncio.wait(list(self._tasks), timeout=max(0.0, deadline - asyncio.get_running_loop().time()))
+            if pending:
+                raise TimeoutError(f"{len(pending)} job(s) still running after {timeout}s: "
+                                   + ", ".join(sorted(t.get_name() for t in pending)))
+            await asyncio.sleep(0)
+        await self.doubles.drain(max(1.0, deadline - asyncio.get_running_loop().time()))
 
 
 def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, data_dir, suwayomi=None,
