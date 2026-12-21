@@ -318,6 +318,8 @@ async def plan_series(svc: CombineService, library_id: int, target_name: str,
             for fn in cbz:
                 path = os.path.join(folder, fn)
                 ch = _chapter_of(path)
+                if ch is None and len(cbz) == 1:
+                    ch = "1"        # a one-shot: its only file is chapter 1
                 if ch is None:
                     plan.blocked.append(f"{label}: no chapter number found for {fn}")
                     continue
