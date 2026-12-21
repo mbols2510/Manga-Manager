@@ -19,11 +19,19 @@ permissions:
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/manga-manager
 
+# Publishing is serialised so two runs (a merge to main and the release cut right after it) cannot race to move :latest.
+# Never cancel one half-way: a cancelled push leaves a partly written tag set. (ci.yml has its own group, so the reused
+# test workflow does not wait on, or deadlock with, this one.)
+concurrency:
+  group: publish-${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   # A release is cut from a commit that was already tested (CI on the branch or on main). Do not run the 3+ minute suite
   # again for the same commit; anything else (push to main, manual run, untested commit) is tested here.
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       checks: read
@@ -55,8 +63,9 @@ jobs:
     needs: [check, test]
     if: ${{ always() && needs.check.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30      # amd64 + arm64 build, SBOM and provenance
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Release tag must match the application version
         if: github.event_name == 'release'
         env:
@@ -69,14 +78,14 @@ jobs:
           fi
       # no QEMU: the Dockerfile has no RUN step in the arm64 image (dependencies are fetched natively for the target
       # platform, fonts are plain files), so nothing has to be emulated
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
           tags: |
@@ -85,14 +94,14 @@ jobs:
             type=ref,event=branch
             type=raw,value=latest,enable={{is_default_branch}}
       - name: Build the amd64 image and smoke-test it before anything is pushed
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           load: true
           tags: manga-manager:ci
           cache-from: type=gha
       - run: .github/scripts/smoke.sh manga-manager:ci
-      - uses: docker/build-push-action@v7      # amd64 layers come from the build above, arm64 is COPY steps only
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0      # amd64 layers come from the build above, arm64 is COPY steps only
         with:
           context: .
           platforms: linux/amd64,linux/arm64

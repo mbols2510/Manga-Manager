@@ -412,10 +412,21 @@ class Doubles:
         task.add_done_callback(self._tasks.discard)
         return task
 
-    async def drain(self) -> None:
-        """Wait for background work (rescans after a fix). Tests and shutdown."""
+    async def drain(self, timeout: float = 60) -> None:
+        """Wait for background work (rescans after a fix). Tests and shutdown. A task that does not finish within `timeout`
+        seconds raises with where each pending task is stuck (it is not cancelled), instead of hanging the caller until an
+        outer timeout."""
+        deadline = asyncio.get_running_loop().time() + timeout
         while self._tasks:
-            await asyncio.gather(*list(self._tasks), return_exceptions=True)
+            _, pending = await asyncio.wait(list(self._tasks), timeout=max(0.0, deadline - asyncio.get_running_loop().time()))
+            if pending:
+                where = []
+                for task in pending:
+                    frames = [f"{f.f_code.co_filename.rsplit('/', 1)[-1]}:{f.f_lineno} {f.f_code.co_name}"
+                              for f in task.get_stack(limit=6)]
+                    where.append(f"{task.get_name()}: " + (" <- ".join(reversed(frames)) or "no frame"))
+                raise TimeoutError(f"{len(where)} background task(s) still running after {timeout}s:\n" + "\n".join(where))
+            await asyncio.sleep(0)         # let the done callbacks remove the finished tasks
 
     # -- scanning ---------------------------------------------------------------
     async def run_scan(self) -> dict:

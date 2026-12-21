@@ -306,3 +306,18 @@ async def test_recheck_one_series_drops_deleted_copies_and_rescans(env):
     await env.dc.run_scan()
     env.kavita.scans.clear()
     assert (await env.dc.recheck_series(1, 1))["rescanned"] is False and env.kavita.scans == []
+
+
+async def test_drain_gives_up_and_names_the_stuck_task(tapp):
+    """A hung background task must fail drain() with its stack (a CI hang used to run into the 120 s test timeout)."""
+    import asyncio
+    doubles = tapp.tools.doubles
+    stuck = doubles.spawn(asyncio.Event().wait())
+    await asyncio.sleep(0)
+    try:
+        with pytest.raises(TimeoutError, match=r"1 background task\(s\) still running after 0\.2s"):
+            await doubles.drain(timeout=0.2)
+    finally:
+        stuck.cancel()
+        await asyncio.gather(stuck, return_exceptions=True)
+    await doubles.drain()
