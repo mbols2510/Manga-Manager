@@ -1,12 +1,12 @@
 <div id="md-list" {% if running or tries %}hx-get="/tools/media/list?tries={{ tries - 1 if tries else 0 }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
   <div class="tl-status"><div class="status{% if running %} running{% elif error %} error{% endif %}"><span class="dot"></span>
-    {% if running %}Repairing…{% elif error %}Kavita unreachable{% else %}{{ issues|length }} CBZ file{{ "s" if issues|length != 1 }} in Media Issues{% endif %}</div>
+    {% if running %}Repairing…{% elif error %}Kavita unreachable{% else %}{{ issues|length }} CBZ/EPUB file{{ "s" if issues|length != 1 }} in Media Issues{% endif %}</div>
     <span class="meta">Automatic repair after a move: {{ "on" if auto else "off" }}{% if pending %} · {{ pending|length }} chapter{{ "s" if pending|length != 1 }} being watched{% endif %}</span>
     {% if error %}<span class="meta" style="color:var(--warn)">{{ error }}</span>{% endif %}</div>
   <div class="tl-list">
     {% for i in issues %}<div class="tl-row"><div class="tl-stale-row"><div><h3>{{ i.path.rsplit("/", 1)[-1] }}</h3>
       <span class="tl-miss">{{ i.series.name if i.series else "series not found" }}{% if i.comment %} · {{ i.comment }}{% endif %}{% if not i.exists %} · file not found at {{ i.path }}{% endif %}</span></div></div></div>
-    {% else %}<div class="empty"><p>{% if error %}Could not read Kavita's Media Issues.{% else %}Nothing in Media Issues. Every CBZ Kavita scanned could be read.{% endif %}</p></div>{% endfor %}
+    {% else %}<div class="empty"><p>{% if error %}Could not read Kavita's Media Issues.{% else %}Nothing in Media Issues. Kavita could read every CBZ and EPUB it scanned.{% endif %}</p></div>{% endfor %}
   </div>
   {% if history %}<h3 style="margin-top:24px">Recent repairs</h3>
   <div class="tl-list">

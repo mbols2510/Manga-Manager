@@ -1,0 +1,45 @@
+<section class="sect" id="series-panel" aria-labelledby="series-h">
+  <header><h2 id="series-h">Combine series</h2></header>
+  <p class="lead">Join separate series into one new series. Each series you pick becomes one volume and its chapters keep their numbers. The originals go to Trash and can be restored.</p>
+  {% if is_admin %}
+  <form id="series-form" class="sr-form" data-series-form hx-post="/tools/combine/series/preview" hx-target="#series-plan" hx-swap="innerHTML" hx-disabled-elt="find [data-series-preview]">
+    <div class="sr-step">
+      <h3><span class="sr-n" aria-hidden="true">1</span> Pick the series</h3>
+      <div class="grid2">
+        <div class="field"><label for="sr-lib">Library</label>
+          <select id="sr-lib" name="library_id" hx-get="/tools/combine/series/list" hx-target="#series-cards" hx-trigger="change" hx-sync="#series-cards:replace">
+            <option value="">Choose a library</option>{% for l in libraries %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="sr-find">Find a series</label>
+          <input id="sr-find" type="search" data-series-filter placeholder="Type part of a name" autocomplete="off" aria-controls="series-cards"></div>
+      </div>
+      <div id="series-cards" hx-get="/tools/combine/series/list" hx-trigger="combine-changed from:body" hx-include="#sr-lib">
+        <p class="review-note">Choose a library to list its series.</p>
+      </div>
+    </div>
+    <div class="sr-step">
+      <h3><span class="sr-n" aria-hidden="true">2</span> Name the new series</h3>
+      <div class="field"><label for="sr-target">Folder and series name</label>
+        <input id="sr-target" type="text" name="target" maxlength="100" autocomplete="off" required>
+        <span class="hint">A new folder with this name is made in the library. Files become &ldquo;Name Vol 01 Ch 001.cbz&rdquo;.</span></div>
+    </div>
+    <div class="sr-step">
+      <h3><span class="sr-n" aria-hidden="true">3</span> Choose a cover</h3>
+      <div class="field"><label for="sr-cover">Upload an image</label>
+        <input id="sr-cover" type="file" name="cover" accept="image/*" data-series-upload>
+        <span class="hint">Or pick one of the covers of the series you selected. JPEG, PNG or WebP, up to 20 MB.</span></div>
+      <div id="series-covers" hx-get="/tools/combine/series/covers" hx-trigger="series-picked" hx-include="#sr-lib, #series-cards [name=rel]:checked" hx-sync="this:replace">
+        <p class="review-note">Selected series show their covers here.</p>
+      </div>
+    </div>
+    <div class="sr-step">
+      <h3><span class="sr-n" aria-hidden="true">4</span> Check the result</h3>
+      <button class="btn" type="submit" data-series-preview disabled>Preview combine</button>
+      <p class="review-note" data-series-hint>Pick at least two series.</p>
+      <div id="series-plan" aria-live="polite"></div>
+    </div>
+  </form>
+  {% else %}
+  <div class="empty"><p>Only admins can combine series.</p></div>
+  {% endif %}
+  <div id="combine-progress" hx-get="/tools/combine/progress" hx-trigger="load" hx-swap="outerHTML"></div>
+</section>

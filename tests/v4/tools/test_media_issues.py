@@ -19,7 +19,9 @@ from manga_manager.app.settings_store import SettingsStore
 from manga_manager.app.tools import settings as tool_settings  # noqa: F401  (registers the media.* defaults)
 from manga_manager.app.tools.doubles import LibMap, PathMapper
 from manga_manager.app.tools.media_fix import RepairError, repair_cbz
-from manga_manager.app.tools.media_issues import MediaFixer, _iso, matches
+from manga_manager.app.tools.media_issues import MediaFixer, _iso, is_repairable, matches
+
+from .test_media_epub import make_epub
 
 
 def img(fmt="JPEG", mode="RGB", size=(30, 40)) -> bytes:
@@ -282,10 +284,10 @@ async def test_auto_fix_off_registers_nothing(fx):
     assert await fixer.register_moved([P(str(path))]) == 0 and await fixer.pending() == []
 
 
-async def test_only_cbz_files_are_looked_at_and_fix_now_repairs_what_is_listed(fx):
+async def test_only_cbz_and_epub_files_are_looked_at_and_fix_now_repairs_what_is_listed(fx):
     fixer, kavita, root, *_ = fx
     path, kpath = broken_chapter(root)
-    kavita.errors = [{"filePath": kpath, "comment": "x"}, {"filePath": "/manga/Regular/Series/book.epub"}]
+    kavita.errors = [{"filePath": kpath, "comment": "x"}, {"filePath": "/manga/Regular/Series/book.pdf"}]
     issues = await fixer.issues()
     assert [i["path"] for i in issues] == [str(path)] and issues[0]["series"]["id"] == 7 and issues[0]["exists"]
     out = await fixer.fix_now()
@@ -293,3 +295,62 @@ async def test_only_cbz_files_are_looked_at_and_fix_now_repairs_what_is_listed(f
     assert kavita.order == ["scan"] and kavita.cleared == 0
     assert [e["state"] for e in await fixer.pending()] == ["fixed"]
 
+
+
+# ------------------------------------------------------------------ EPUB
+def broken_epub(root: Path, name="Book.epub") -> tuple[Path, str]:
+    path = make_epub(root / "Series", mimetype_first=False, bad_xhtml=True, name=name)
+    return path, f"/manga/Regular/Series/{name}"
+
+
+def test_is_repairable_covers_cbz_zip_and_epub():
+    assert all(is_repairable(p) for p in ("a.cbz", "a.ZIP", "b.epub", "b.EPUB")) and not is_repairable("a.pdf")
+
+
+async def test_issues_lists_epub_files(fx):
+    fixer, kavita, root, *_ = fx
+    path, kpath = broken_epub(root)
+    kavita.errors = [{"filePath": kpath, "comment": "bad epub"}, {"filePath": "/manga/Regular/Series/x.pdf"}]
+    issues = await fixer.issues()
+    assert [i["path"] for i in issues] == [str(path)] and issues[0]["exists"] and issues[0]["series"]["id"] == 7
+
+
+async def test_fix_now_repairs_epub_and_trashes_original(fx):
+    fixer, kavita, root, data, *_ = fx
+    path, kpath = broken_epub(root)
+    original = path.read_bytes()
+    kavita.errors = [{"filePath": kpath}]
+    out = await fixer.fix_now()
+    assert out["repaired"] == 1 and out["failed"] == 0
+    assert path.read_bytes() != original
+    with zipfile.ZipFile(path) as z:
+        assert z.infolist()[0].filename == "mimetype" and z.infolist()[0].compress_type == zipfile.ZIP_STORED
+    trashed = list((data / "trash").rglob("Book.epub"))
+    assert len(trashed) == 1 and trashed[0].read_bytes() == original
+    assert kavita.scans == [(1, 7)] and kavita.cleared == 0
+    assert [e["state"] for e in await fixer.pending()] == ["fixed"]
+    assert (await fixer.history())[0]["status"] == "repaired"
+
+
+async def test_register_moved_remembers_epub(fx):
+    fixer, kavita, root, *_ = fx
+    path, kpath = broken_epub(root)
+    assert await fixer.register_moved([P(str(path)), P(str(root / "Series" / "notes.pdf"))]) == 1
+    await fixer.kv.update("pending", lambda cur: [old(e) for e in cur], [])
+    kavita.errors = [{"filePath": kpath}]
+    out = await fixer.run_pending()
+    assert not out["failed"] and kavita.scans == [(1, 7)]
+    assert zipfile.ZipFile(path).infolist()[0].filename == "mimetype"
+
+
+async def test_epub_that_needs_nothing_is_reported_not_rewritten(fx):
+    fixer, kavita, root, data, *_ = fx
+    path = make_epub(root / "Series", name="Fine.epub")
+    before = path.read_bytes()
+    kavita.errors = [{"filePath": "/manga/Regular/Series/Fine.epub"}]
+    out = await fixer.fix_now()
+    assert out["repaired"] == 0 and out["failed"] == 1
+    assert path.read_bytes() == before and not list((data / "trash").rglob("Fine.epub")) and kavita.scans == []
+    hist = await fixer.history()
+    assert hist[0]["status"] == "failed" and "nothing to repair" in hist[0]["detail"]
+    assert not list(root.rglob("*.mmtmp"))
