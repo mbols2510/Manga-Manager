@@ -7,7 +7,7 @@ Only the fixes a file needs are applied (the Kavita wiki lists the same classes 
 * references: manifest items, spine entries, the cover, guide entries and TOC entries that point at files that are not in
   the archive are dropped;
 * images: pages that cannot be decoded are removed (with the `<img>` that shows them); an image whose bytes do not match
-  its extension is re-saved in the format of its extension.
+  its extension is renamed to the extension of its real format (the bytes stay, references are updated).
 
 `needs_repair` lists what is wrong (empty = fine). `repair_epub` writes the repaired copy to `dst` and does not touch
 `src`; a file that needs nothing is reported (empty report) and `dst` is not written. The result is re-opened and must pass
@@ -39,6 +39,10 @@ XHTML_TYPES = {"application/xhtml+xml", "text/html"}
 NCX_TYPE = "application/x-dtbncx+xml"
 IMAGE_FORMATS = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".gif": "GIF", ".webp": "WEBP", ".bmp": "BMP",
                  ".tif": "TIFF", ".tiff": "TIFF"}
+REAL_EXTENSION = {"JPEG": ".jpg", "PNG": ".png", "GIF": ".gif", "WEBP": ".webp", "BMP": ".bmp", "TIFF": ".tif"}
+REAL_MIME = {".jpg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp",
+             ".tif": "image/tiff"}
+TEXT_EXTENSIONS = {".opf", ".xhtml", ".html", ".htm", ".xml", ".ncx", ".css", ".svg", ".smil"}
 KNOWN_PREFIXES = {"epub": "http://www.idpf.org/2007/ops", "xlink": "http://www.w3.org/1999/xlink",
                   "svg": "http://www.w3.org/2000/svg", "m": "http://www.w3.org/1998/Math/MathML"}
 XHTML_NS = "http://www.w3.org/1999/xhtml"
@@ -58,10 +62,11 @@ class EpubReport:
     xml_fixed: list[str] = field(default_factory=list)
     refs_removed: list[str] = field(default_factory=list)
     images_fixed: list[str] = field(default_factory=list)
+    ids_renamed: list[str] = field(default_factory=list)
 
     @property
     def changed(self) -> bool:
-        return bool(self.repacked or self.xml_fixed or self.refs_removed or self.images_fixed)
+        return bool(self.repacked or self.xml_fixed or self.refs_removed or self.images_fixed or self.ids_renamed)
 
     def summary(self) -> str:
         bits = []
@@ -73,6 +78,8 @@ class EpubReport:
             bits.append(f"{len(self.refs_removed)} broken reference(s) removed")
         if self.images_fixed:
             bits.append(f"{len(self.images_fixed)} image(s) fixed")
+        if self.ids_renamed:
+            bits.append(f"{len(self.ids_renamed)} manifest id(s) renamed")
         return ", ".join(bits) or "nothing to repair"
 
 
@@ -201,23 +208,6 @@ def _decode_image(data: bytes):
     return img, fmt
 
 
-def _encode_image(img, fmt: str) -> bytes:
-    out = io.BytesIO()
-    if fmt in ("JPEG", "BMP"):
-        if img.mode not in ("RGB", "L"):
-            if "A" in img.getbands() or "transparency" in img.info:
-                rgba = img.convert("RGBA")
-                flat = Image.new("RGB", rgba.size, (255, 255, 255))
-                flat.paste(rgba, mask=rgba.split()[3])
-                img = flat
-            else:
-                img = img.convert("RGB")
-        img.save(out, fmt, **({"quality": 92} if fmt == "JPEG" else {}))
-    else:
-        img.save(out, fmt)
-    return out.getvalue()
-
-
 # ---------------------------------------------------------------------------- analysis
 def _read(src: Path):
     try:
@@ -287,8 +277,9 @@ def _analyse(src: Path) -> _Result:
         reasons.append(f"{CONTAINER} is missing or does not point at an existing package document")
         report.repacked = True
 
-    # -- images: undecodable ones go, mismatching ones are re-saved in the format of their extension
+    # -- images: undecodable ones go, mismatching ones are renamed to match their real format
     removed_images: set[str] = set()
+    renames: dict[str, str] = {}
     for name in list(files):
         want = IMAGE_FORMATS.get(posixpath.splitext(name)[1].lower())
         if not want:
@@ -302,12 +293,25 @@ def _analyse(src: Path) -> _Result:
             reasons.append(f"image {name} cannot be decoded: {type(exc).__name__}")
             continue
         if fmt != want and not (fmt == "MPO" and want == "JPEG"):
-            try:
-                files[name] = _encode_image(img, want)
-            except Exception as exc:  # noqa: BLE001
-                raise RepairError(f"image {name} cannot be re-saved: {exc}") from exc
-            report.images_fixed.append(f"{name} re-saved as {want} (was {fmt})")
+            ext = REAL_EXTENSION.get(fmt)
+            new = posixpath.splitext(name)[0] + ext if ext else None
+            others = [n for n in files if n != name and posixpath.basename(n) == posixpath.basename(name)]
+            if new is None or new in files or others:
+                continue                      # unknown format, or a rename could hit another file: leave it alone
+            renames[name] = new
+            report.images_fixed.append(f"{name} renamed to {posixpath.basename(new)} (holds {fmt} data)")
             reasons.append(f"image {name} holds {fmt} data but is named like {want}")
+    for old, new in renames.items():          # lossless: the bytes stay, the name and every reference change
+        files[new] = files.pop(old)
+        order[order.index(old)] = new
+    if renames:
+        for path in [n for n in files if posixpath.splitext(n)[1].lower() in TEXT_EXTENSIONS]:
+            data = files[path]
+            for old, new in renames.items():
+                data = re.sub(rb"(?<![\w.%-])" + re.escape(posixpath.basename(old).encode()) + rb"(?!\w)",
+                              posixpath.basename(new).encode(), data)
+            files[path] = data
+    renamed_to = {new: REAL_MIME[posixpath.splitext(new)[1]] for new in renames.values()}
 
     # -- package document
     opf_dir = posixpath.dirname(opf_path)
@@ -342,7 +346,28 @@ def _analyse(src: Path) -> _Result:
             report.refs_removed.append(f"manifest item {item.get('href')}")
             reasons.append(f"manifest item {item.get('href')} points at a missing file")
         else:
+            if target in renamed_to and item.get("media-type") != renamed_to[target]:
+                item.set("media-type", renamed_to[target])
+                opf_changed = True
             items.append((item, target))
+    # Kavita's EPUB reader matches <meta name="cover" content="x"> to a manifest id ignoring case: with both id="Cover" (a
+    # page) and id="cover" (the image) it can pick the page and refuses the book ("manifest item ... is missing").
+    cover_ids = {m.get("content") for m in opf.iter() if _local(m.tag) == "meta" and m.get("name") == "cover"}
+    taken = {i.get("id") for i, _ in items if i.get("id")}
+    for item, _target in items:
+        old = item.get("id") or ""
+        if old and old not in cover_ids and any(old.casefold() == c.casefold() for c in cover_ids if c and c in taken):
+            new, n = f"{old}-page", 1
+            while new in taken:
+                n += 1
+                new = f"{old}-page{n}"
+            item.set("id", new)
+            taken.add(new)
+            for ref in [e for e in spine if _local(e.tag) == "itemref" and e.get("idref") == old]:
+                ref.set("idref", new)
+            opf_changed = True
+            report.ids_renamed.append(f"{old} -> {new}")
+            reasons.append(f"manifest id {old!r} differs from the cover id only by case")
     ids = {i.get("id") for i, _ in items if i.get("id")}
     for ref in [e for e in spine if _local(e.tag) == "itemref" and e.get("idref") not in ids]:
         spine.remove(ref)
