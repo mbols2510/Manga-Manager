@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.4.5 - 2026-12-21
+
+### Fixed
+- **Combine series: the existing covers did not show in step 3.** The form swaps its answers into the result area, and the
+  covers box (and the series list when it reloads) inherited that target. The covers appeared under "Check the result" instead
+  of in step 3, and previewing or changing a series removed them, so no cover was ever selected. Both boxes now swap into
+  themselves. The first existing cover is preselected, as 4.4.4 intended.
+
 ## 4.4.4 - 2026-12-21
 
 ### Fixed
