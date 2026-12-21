@@ -5,7 +5,7 @@ import asyncio
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 
 from ..ui.render import render
 from .cbz_pages import tool_page
@@ -34,7 +34,7 @@ async def _page_ctx(request: Request) -> dict:
 
 @router.get("")
 async def page(request: Request, _: Session = Depends(require_login)):
-    return await tool_page(request, "combine.html", "combine", "Combine CBZ", **await _page_ctx(request))
+    return RedirectResponse("/tools/cbz?mode=parts", status_code=307)
 
 
 @router.get("/groups")

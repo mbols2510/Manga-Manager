@@ -61,6 +61,7 @@ def make_epub(tmp: Path, *, mimetype_first=True, bad_xhtml=False, missing_ref=Fa
            f'<manifest>{"".join(manifest)}</manifest><spine toc="ncx">{"".join(spine)}</spine></package>')
     entries.update({"OEBPS/content.opf": opf.encode(), "OEBPS/toc.ncx": NCX.format(extra=ncx_extra).encode(),
                     "OEBPS/nav.xhtml": NAV.format(extra=nav_extra).encode(), "META-INF/container.xml": CONTAINER.encode()})
+    tmp.mkdir(parents=True, exist_ok=True)
     path = tmp / name
     with zipfile.ZipFile(path, "w") as z:
         if mimetype_first:

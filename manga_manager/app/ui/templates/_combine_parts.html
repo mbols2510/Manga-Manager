@@ -1,13 +1,3 @@
-{% extends "base.html" %}
-{% block actions %}
-{% if is_admin %}
-<button class="btn ghost" type="button" hx-post="/tools/combine/scan" hx-target="#combine-groups" hx-swap="outerHTML" hx-disabled-elt="this">Scan libraries</button>
-<button class="btn sig" type="button" id="approve-all" hx-post="/tools/combine/approve" hx-vals='{"all": "1"}' hx-target="#combine-progress" hx-swap="outerHTML"
-  hx-confirm="Combine every ready group? The originals go to Trash and can be restored.">Combine all ready groups</button>
-{% endif %}
-{% endblock %}
-{% block content %}
-{% include "_tools_head.html" %}
 <p class="lead">Join split chapters into one CBZ. Review the reading order and output before combining.</p>
 <div id="combine-progress" hx-get="/tools/combine/progress" hx-trigger="load" hx-swap="outerHTML"></div>
 {% include "_combine_groups.html" %}
@@ -36,4 +26,3 @@
   {% endfor %}</div>
 </section>
 {% endif %}
-{% endblock %}

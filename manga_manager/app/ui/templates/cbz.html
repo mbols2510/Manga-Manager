@@ -1,6 +1,13 @@
 {% extends "base.html" %}
+{% block actions %}{% if mode == "parts" %}{% include "_combine_actions.html" %}{% endif %}{% endblock %}
 {% block content %}
 {% include "_tools_head.html" %}
+<nav class="seg" aria-label="CBZ tool mode">{% for key, label in [("edit","Edit pages"),("parts","Combine parts"),("series","Combine series")] %}<a href="/tools/cbz?mode={{ key }}"{% if mode == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% if mode == "parts" %}
+{% include "_combine_parts.html" %}
+{% elif mode == "series" %}
+{% include "_series_panel.html" %}
+{% else %}
 <p class="lead">Fix ComicInfo before a chapter reaches the library. Upload archives or pick them from a library, edit their metadata one by one or in bulk, then download them. Your originals and the libraries are only changed if you press Save to library on a picked file (the old file goes to the trash).</p>
 {% if is_admin %}
 <form class="card t-drop" hx-post="/tools/cbz/upload" hx-encoding="multipart/form-data" hx-target="#cbz-list" hx-swap="outerHTML" hx-disabled-elt="find button">
@@ -22,7 +29,8 @@
 </section>
 {% endif %}
 {% include "_cbz_list.html" %}
+{% endif %}
 {% endblock %}
 {% block dialogs %}
-<dialog class="modal" id="cbz-dialog" aria-label="Edit ComicInfo"><div class="modal-body" id="cbz-dialog-body"></div></dialog>
+{% if mode == "edit" %}<dialog class="modal" id="cbz-dialog" aria-label="Edit ComicInfo"><div class="modal-body" id="cbz-dialog-body"></div></dialog>{% endif %}
 {% endblock %}

@@ -257,7 +257,7 @@ async def test_jobs_are_registered_and_the_hooks_are_wired(tapp):
 
 async def test_every_tool_tab_is_always_in_the_tab_bar(tapp, admin, viewer):
     """The CBZ editor, Collections and Combine tabs used to depend on a route-table probe and could go missing."""
-    expected = ["/tools/doubles", "/tools/missing", "/tools/stale", "/tools/upgrades", "/tools/thumbs", "/tools/media", "/tools/cbz", "/tools/collections", "/tools/combine",
+    expected = ["/tools/doubles", "/tools/missing", "/tools/stale", "/tools/upgrades", "/tools/thumbs", "/tools/media", "/tools/cbz", "/tools/collections",
                 "/tools/workflow"]
     for c in (admin, viewer):
         for path in expected:
@@ -265,7 +265,7 @@ async def test_every_tool_tab_is_always_in_the_tab_bar(tapp, admin, viewer):
             assert page.status_code == 200, path
             tabs = re.search(r'<nav class="tl-tabs".*?</nav>', page.text, re.S).group(0)
             assert re.findall(r'href="([^"]+)"', tabs) == expected, path
-            assert "CBZ editor" in tabs and "Collections" in tabs and "Combine CBZ" in tabs
+            assert "CBZ tools" in tabs and "Collections" in tabs and "Combine CBZ" not in tabs
 
 
 async def test_process_all_for_one_series_and_the_dialog_closes_when_done(tapp, admin):

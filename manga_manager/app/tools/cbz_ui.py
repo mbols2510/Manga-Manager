@@ -51,11 +51,16 @@ async def _run(fn, *a):
 
 
 @router.get("")
-async def page(request: Request, _: Session = Depends(require_login)):
-    return await tool_page(request, "cbz.html", "cbz", "CBZ editor",
-                        files=await _run(store(request).list),
-                        libraries=await _libraries(request),
-                        max_mb=(await _max_bytes(request)) // (1024 * 1024))
+async def page(request: Request, mode: str = "edit", _: Session = Depends(require_login)):
+    mode = mode if mode in ("edit", "parts", "series") else "edit"
+    ctx = {"mode": mode, "libraries": await _libraries(request)}
+    if mode == "edit":
+        ctx.update(files=await _run(store(request).list),
+                   max_mb=(await _max_bytes(request)) // (1024 * 1024))
+    elif mode == "parts":
+        from .combine_ui import _page_ctx
+        ctx.update(await _page_ctx(request))
+    return await tool_page(request, "cbz.html", "cbz", "CBZ tools", **ctx)
 
 
 @router.get("/list")

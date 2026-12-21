@@ -1,0 +1,5 @@
+{% if is_admin %}
+<button class="btn ghost" type="button" hx-post="/tools/combine/scan" hx-target="#combine-groups" hx-swap="outerHTML" hx-disabled-elt="this">Scan libraries</button>
+<button class="btn sig" type="button" id="approve-all" hx-post="/tools/combine/approve" hx-vals='{"all": "1"}' hx-target="#combine-progress" hx-swap="outerHTML"
+  hx-confirm="Combine every ready group? The originals go to Trash and can be restored.">Combine all ready groups</button>
+{% endif %}
