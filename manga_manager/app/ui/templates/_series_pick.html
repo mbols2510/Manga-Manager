@@ -1,0 +1,22 @@
+{% if cards %}
+<ul class="sr-grid" aria-label="Series in {{ lib.name }}">
+  {% for c in cards %}
+  <li class="sr-item{% if c.problem %} off{% endif %}" data-series-card data-name="{{ c.name|lower }} {{ c.rel|lower }}">
+    <label class="sr-card">
+      <input type="checkbox" name="rel" value="{{ c.rel }}"{% if c.problem %} disabled{% endif %}>
+      <span class="sr-cover">{% if c.kavita_id %}<img src="/tools/cover/{{ c.kavita_id }}" alt="" loading="lazy" width="120" height="180">{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5V3Zm11 0v3h3M9 11h6m-6 4h4"/></svg>{% endif %}</span>
+      <span class="sr-text"><strong>{{ c.name }}</strong>
+        {% if c.rel != c.name %}<span class="t-meta">{{ c.rel }}</span>{% endif %}
+        <span class="t-meta">{{ c.chapters }} chapter{{ "" if c.chapters == 1 else "s" }}</span>
+        {% if c.problem %}<span class="pill bad">{{ c.problem }}</span>{% endif %}</span>
+    </label>
+    {% if not c.problem %}
+    <label class="sr-vol"><span>Volume</span><input type="number" name="volume" min="1" max="999" inputmode="numeric" disabled required aria-label="Volume number for {{ c.name }}"></label>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+<p class="review-note" data-series-empty hidden>No series match.</p>
+{% else %}
+<div class="empty"><p>No series with CBZ files in this library.</p></div>
+{% endif %}

@@ -1,0 +1,21 @@
+{% if error %}<p class="formerr" role="alert">{{ error }}</p>{% elif plan %}
+<div class="sr-plan{% if plan.blocked %} blocked{% endif %}">
+  {% if plan.blocked %}
+  <p class="pill bad">Cannot combine yet</p>
+  <ul class="why">{% for b in plan.blocked %}<li>{{ b }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% for g in groups %}
+  <details class="sr-vol-plan" open>
+    <summary><strong>Volume {{ g.volume }}</strong> <span class="t-meta">from {{ g.source }}, {{ g.files|length }} chapter{{ "" if g.files|length == 1 else "s" }}</span></summary>
+    <ol class="sr-files">{% for it in g.files %}
+      <li><span class="sr-old">{{ it.src_name }}</span><span class="arrow" aria-hidden="true">&rarr;</span><strong>{{ it.dest_name }}</strong></li>{% endfor %}
+    </ol>
+  </details>
+  {% endfor %}
+  {% if plan.ready %}
+  <p class="t-meta">New folder: {{ lib.name }} / {{ plan.target_name }}. {{ plan.items|length }} chapters from {{ plan.sources|length }} series. The originals move to Trash.</p>
+  <button class="btn sig" type="button" hx-post="/tools/combine/series/apply" hx-encoding="multipart/form-data" hx-target="#combine-progress" hx-swap="outerHTML" hx-disabled-elt="this"
+    hx-confirm="Combine {{ plan.sources|length }} series into {{ plan.target_name }}? The original chapters go to Trash and can be restored.">Combine {{ plan.sources|length }} series</button>
+  {% endif %}
+</div>
+{% endif %}

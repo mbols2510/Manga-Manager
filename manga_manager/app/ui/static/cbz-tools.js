@@ -114,3 +114,63 @@
     sync(form);
   });
 })();
+
+// Combine series: volume inputs follow their checkbox, the cover choice is either an upload or a radio, and the
+// preview button waits for two picked series. Everything on the server is re-checked; this only saves clicks.
+(() => {
+  const form = () => document.querySelector("[data-series-form]");
+  const picked = f => [...f.querySelectorAll("input[name=rel]:checked")];
+  function sync(f) {
+    const on = picked(f);
+    f.querySelectorAll("[data-series-card]").forEach(card => {
+      const box = card.querySelector("input[name=rel]");
+      const vol = card.querySelector("input[name=volume]");
+      if (vol) vol.disabled = !box.checked;
+    });
+    const used = new Set(on.map(b => b.closest("[data-series-card]").querySelector("input[name=volume]")?.value).filter(Boolean));
+    on.forEach(b => {
+      const vol = b.closest("[data-series-card]").querySelector("input[name=volume]");
+      if (vol && !vol.value) { let n = 1; while (used.has(String(n))) n++; vol.value = String(n); used.add(String(n)); }
+    });
+    const ready = on.length >= 2;
+    const btn = f.querySelector("[data-series-preview]");
+    if (btn) btn.disabled = !ready;
+    const hint = f.querySelector("[data-series-hint]");
+    if (hint) hint.textContent = ready ? `${on.length} series picked.` : "Pick at least two series.";
+  }
+  const clearPlan = f => { const p = f.querySelector("#series-plan"); if (p) p.replaceChildren(); };
+  document.addEventListener("change", e => {
+    const f = form();
+    if (!f || !f.contains(e.target)) return;
+    const t = e.target;
+    if (t.name === "rel") {
+      sync(f);
+      clearPlan(f);
+      f.querySelector("#series-covers")?.dispatchEvent(new CustomEvent("series-picked", { bubbles: true }));
+    } else if (t.name === "volume" || t.name === "target" || t.name === "library_id") {
+      clearPlan(f);
+    } else if (t.matches("[data-series-radio]")) {
+      f.querySelector("[data-series-upload]").value = "";
+      clearPlan(f);
+    } else if (t.matches("[data-series-upload]")) {
+      f.querySelectorAll("[data-series-radio]").forEach(r => { r.checked = false; });
+    }
+  });
+  document.addEventListener("input", e => {
+    const f = form();
+    if (!f || !e.target.matches("[data-series-filter]")) return;
+    const q = e.target.value.trim().toLowerCase();
+    let shown = 0;
+    f.querySelectorAll("[data-series-card]").forEach(card => {
+      const hit = !q || card.dataset.name.includes(q);
+      card.hidden = !hit;
+      if (hit) shown++;
+    });
+    const none = f.querySelector("[data-series-empty]");
+    if (none) none.hidden = shown > 0;
+  });
+  document.body.addEventListener("htmx:afterSwap", e => {
+    const f = form();
+    if (f && e.detail.target?.id === "series-cards") { sync(f); clearPlan(f); }
+  });
+})();

@@ -1,0 +1,16 @@
+{% if covers %}
+<fieldset class="sr-covers">
+  <legend>Existing covers</legend>
+  <ul>
+    {% for c in covers %}
+    <li><label class="sr-pick"><input type="radio" name="cover_from" value="{{ c.value }}" data-series-radio>
+      <span class="sr-thumb"><img src="{{ c.src }}" alt="" loading="lazy" width="90" height="135"></span>
+      <span class="t-meta">{{ c.label }}</span></label></li>
+    {% endfor %}
+  </ul>
+</fieldset>
+{% elif picked %}
+<p class="review-note">The picked series have no cover of their own. Upload an image instead.</p>
+{% else %}
+<p class="review-note">Selected series show their covers here.</p>
+{% endif %}

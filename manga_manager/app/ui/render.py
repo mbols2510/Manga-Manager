@@ -86,9 +86,8 @@ PAGE_DESCRIPTIONS = {
     "Official upgrades": "Keep the best version of every chapter.",
     "Thumbnail cleanup": "A little housekeeping for your covers.",
     "Media issues": "Every page readable, every chapter in place.",
-    "CBZ editor": "The finishing touches for your chapter files.",
+    "CBZ tools": "Edit, join and combine your chapter files.",
     "Collections": "Thoughtful rules. Effortless organization.",
-    "Combine CBZ": "Put every part of the story together.",
     "Workflow": "Your library, working in harmony.",
     "Simulate next run": "See what happens next, before anything moves.",
 }

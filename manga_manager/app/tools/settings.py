@@ -100,7 +100,7 @@ GROUPS = [
     ]),
     ("Media issues", [
         ("media.auto_fix", "Repair Kavita's Media Issues after a move",
-         "After a run, CBZ files it just moved that Kavita lists under Media Issues get all pages re-saved as PNG (the original goes to the trash). "
+         "After a run, CBZ and EPUB files it just moved that Kavita lists under Media Issues are repaired (CBZ pages re-saved as PNG, EPUB files fixed where needed; the original goes to the trash). "
          "Each file is tried once. Fix now on the Media Issues tab always works."),
         ("media.notify", "Send an ntfy message when a repair fails", "Needs the ntfy server URL under Notifications."),
         ("media.topic", "ntfy topic", ""),

@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.4.2 - 2026-12-21
+
+### Added
+- **Combine series** (CBZ tools). Join separate series into one new series. Each series you pick becomes one volume: you set
+  its volume number, the chapters keep their own numbers. Series are picked from a library and shown with their covers. You name
+  the new series (a new folder in the library) and choose its cover, either an uploaded image or one of the covers of the
+  series you picked. Files become `Name Vol 01 Ch 001.cbz` with `Series`, `Volume` and `Number` written to ComicInfo. A
+  preview lists every rename first; the originals go to Trash and can be restored.
+- **EPUB repair in Media issues.** EPUB files that Kavita lists under Media Issues are repaired, by hand (**Fix now**) and in
+  the automatic step after a move (`media.auto_fix`). Only the fixes a file needs are applied: repack with a valid structure
+  (`mimetype` first and stored, a valid `container.xml`), malformed XHTML/XML, manifest, spine, table of contents and cover
+  entries that point to missing files, and images that cannot be read. The original goes to Trash, the series is scanned again,
+  and each file is tried once. A file with nothing wrong in its structure is left alone and reported.
+
+### Changed
+- **CBZ editor and Combine CBZ are one tool.** The CBZ tools page (`/tools/cbz`) has three modes: Edit pages, Combine parts and
+  Combine series. The Combine CBZ tab is gone and `/tools/combine` redirects to `/tools/cbz?mode=parts`.
+
 ## 4.4.1 - 2026-12-19
 
 ### Changed

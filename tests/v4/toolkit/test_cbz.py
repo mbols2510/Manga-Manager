@@ -30,7 +30,7 @@ def read_xml(app, fid) -> dict:
 
 async def test_pages_render(ui, viewer):
     r = await ui.get("/tools/cbz")
-    assert r.status_code == 200 and "CBZ editor" in r.text and 'name="files"' in r.text
+    assert r.status_code == 200 and "CBZ tools" in r.text and 'name="files"' in r.text
     v = await viewer.get("/tools/cbz")
     assert v.status_code == 200 and 'name="files"' not in v.text      # viewers cannot upload
 

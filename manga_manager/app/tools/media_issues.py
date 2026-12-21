@@ -1,12 +1,14 @@
-"""Media Issues: repair CBZ files that Kavita cannot read (usually pages with an unsupported image extension).
+"""Media Issues: repair CBZ and EPUB files that Kavita cannot read (a CBZ usually has pages with an unsupported image extension).
 
 Two ways in, one repair:
 
 * automatic: after a run moved chapters (`register_moved`, an engine hook) the follow-up of this tool waits for Kavita's
   scans, reads Kavita's "Media Issues" list and repairs every chapter it just moved that is listed there;
-* by hand: the Media Issues tab lists the CBZ files Kavita has trouble with (Preview) and repairs them (Fix now).
+* by hand: the Media Issues tab lists the CBZ and EPUB files Kavita has trouble with (Preview) and repairs them (Fix now).
 
-A repair re-saves every page as PNG (ComicInfo.xml is kept, other files are dropped, see `media_fix.py`), keeps the original
+A CBZ repair re-saves every page as PNG (ComicInfo.xml is kept, other files are dropped, see `media_fix.py`). An EPUB repair
+applies only the fixes the file needs (mimetype/container, malformed XML, broken references, bad images, see
+`media_epub.py`; the Kavita wiki lists the same classes of problem under media errors). Either way the repair keeps the original
 in the shared trash (restorable from the Doubles tab) and scans the series again; Kavita 0.9.2 drops the Media Issues entry
 of a file it can read again by itself (checked live), so the list is not cleared. Each file is tried once: a chapter that is
 still listed after the second scan is reported (log, dashboard, ntfy) and left alone.
@@ -24,6 +26,7 @@ from ..pipeline import progress
 from ..pipeline.moves import atomic_move, tmp_name, to_trash
 from ..pipeline.scans import wait_until_free
 from .kv import KV, audit
+from .media_epub import repair_epub
 from .media_fix import RepairError, repair_cbz
 
 log = logging.getLogger(__name__)
@@ -32,6 +35,7 @@ SETTLE_SECONDS = 20          # a file is judged this long after Kavita went idle
 MAX_HISTORY = 50
 STALE_PENDING_HOURS = 12     # entries Kavita never settled on (Kavita offline for long) are forgotten
 CBZ_SUFFIXES = (".cbz", ".zip")
+EPUB_SUFFIX = ".epub"
 
 
 def _now() -> datetime:
@@ -71,6 +75,14 @@ def is_cbz(path: str) -> bool:
     return (path or "").lower().endswith(CBZ_SUFFIXES)
 
 
+def is_epub(path: str) -> bool:
+    return (path or "").lower().endswith(EPUB_SUFFIX)
+
+
+def is_repairable(path: str) -> bool:
+    return is_cbz(path) or is_epub(path)
+
+
 def matches(entry_path: str, err_path: str) -> bool:
     return path_key(entry_path) == path_key(err_path) or tail_key(entry_path) == tail_key(err_path)
 
@@ -98,14 +110,14 @@ class MediaFixer:
 
     # ------------------------------------------------------------------ engine hook
     async def register_moved(self, processed) -> int:
-        """Remember the CBZ files a run just moved so the follow-up can look them up in Media Issues."""
+        """Remember the CBZ and EPUB files a run just moved so the follow-up can look them up in Media Issues."""
         if not await self.settings.get("media.auto_fix"):
             return 0
         added = []
         for p in processed:
             for m in getattr(p, "moves", []) or []:
                 dst = m.get("dst") if isinstance(m, dict) and m.get("kind") == "move" else None
-                if dst and is_cbz(dst):
+                if dst and is_repairable(dst):
                     added.append({"path": str(dst), "library_id": p.library.kavita_library_id, "title": p.title,
                                   "state": "check", "added": _iso()})
         if not added:
@@ -119,14 +131,14 @@ class MediaFixer:
 
     # ------------------------------------------------------------------ listing (Preview)
     async def issues(self) -> list[dict]:
-        """Kavita's current Media Issues that are CBZ files, with where the file really is."""
+        """Kavita's current Media Issues that are CBZ or EPUB files, with where the file really is."""
         errors = await self.kavita.media_errors()
         mapper = await self.mapper()
         series = await self._series_by_folder()
         out = []
         for e in errors:
             kpath = error_path(e)
-            if not is_cbz(kpath):
+            if not is_repairable(kpath):
                 continue
             lib_id = self._library_of(mapper, kpath)
             local = mapper.to_local(kpath, lib_id) if lib_id is not None else os.path.normpath(kpath)
@@ -198,7 +210,7 @@ class MediaFixer:
         cfg = await self.settings.all()
         await progress.wait_for_scans(self.kavita, self.sleep, int(cfg["kavita.scan_poll_interval"]),
                                       int(cfg["kavita.scan_wait_timeout"]))
-        errors = [e for e in await self.kavita.media_errors() if is_cbz(error_path(e))]
+        errors = [e for e in await self.kavita.media_errors() if is_repairable(error_path(e))]
         listed = lambda path: next((e for e in errors if matches(path, error_path(e))), None)  # noqa: E731
 
         keep: list[dict] = []
@@ -274,7 +286,10 @@ class MediaFixer:
             pass
         tmp = tmp_name(path)
         try:
-            report = await asyncio.to_thread(repair_cbz, path, tmp)
+            if is_epub(str(path)):
+                report = await asyncio.to_thread(self._repair_epub, path, tmp)
+            else:
+                report = await asyncio.to_thread(repair_cbz, path, tmp)
             backups: list[tuple[Path, int]] = []
 
             def backup(target: Path) -> None:
@@ -296,6 +311,13 @@ class MediaFixer:
                                        library_id=library_id, reason="repaired for Kavita (Media Issues)")
         return report
 
+    @staticmethod
+    def _repair_epub(path: Path, tmp: Path):
+        report = repair_epub(path, tmp)
+        if not tmp.exists():                   # repair_epub writes nothing for a file that needs nothing
+            raise RepairError("nothing to repair: Kavita lists it but nothing is wrong with the file structure")
+        return report
+
     async def _scan(self, repaired: list[dict], mapper, cfg: dict) -> None:
         """One series scan per affected series (a library scan would not re-read an overwritten file)."""
         index = await self._series_by_folder()
@@ -313,13 +335,13 @@ class MediaFixer:
                                       poll_interval=int(cfg["kavita.scan_poll_interval"]),
                                       wait_timeout=int(cfg["kavita.scan_wait_timeout"]))
                 await self.kavita.scan_series(s["library_id"], s["id"])
-                log.info("Scanning Kavita series %s (%s) after repairing a CBZ", s["id"], s["name"])
+                log.info("Scanning Kavita series %s (%s) after repairing a file", s["id"], s["name"])
             except Exception as exc:  # noqa: BLE001
                 log.warning("Could not scan series %s after the repair: %s", s["id"], exc)
 
     # ------------------------------------------------------------------ by hand
     async def fix_now(self, *, actor: str = "admin", paths: list[str] | None = None) -> dict:
-        """Repair every CBZ currently listed in Kavita's Media Issues (or just `paths`)."""
+        """Repair every CBZ and EPUB currently listed in Kavita's Media Issues (or just `paths`)."""
         if self.lock.locked():
             return {"skipped": True, "message": "already running"}
         async with self.lock:

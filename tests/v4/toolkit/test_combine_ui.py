@@ -12,11 +12,16 @@ async def finish(app):
 
 
 async def test_page_and_tabs(ui, viewer):
-    r = await ui.get("/tools/combine")
-    assert r.status_code == 200 and "Combine CBZ" in r.text and "Scan libraries" in r.text
-    assert all(h in r.text for h in ("/tools/combine", "/tools/cbz", "/tools/collections"))   # tab bar
-    v = await viewer.get("/tools/combine")
+    old = await ui.get("/tools/combine", follow_redirects=False)
+    assert old.status_code == 307 and old.headers["location"] == "/tools/cbz?mode=parts"
+    r = await ui.get("/tools/cbz?mode=parts")
+    assert r.status_code == 200 and "Combine parts" in r.text and "Scan libraries" in r.text
+    assert all(h in r.text for h in ("mode=series", "mode=edit", "/tools/collections"))   # mode switcher and tab bar
+    assert 'href="/tools/combine"' not in r.text
+    v = await viewer.get("/tools/cbz?mode=parts")
     assert v.status_code == 200 and "Scan libraries" not in v.text and "Manual merge" not in v.text
+    s = await ui.get("/tools/cbz?mode=series")
+    assert s.status_code == 200 and "Combine series" in s.text and "series-panel" in s.text
 
 
 async def test_scan_shows_preview(tapp, ui, library):
