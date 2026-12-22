@@ -352,6 +352,10 @@ def digest_due(now: datetime, weekday: int, hour: int, last_week: str | None) ->
     return last_week != iso_week(now) and (now.weekday(), now.hour) >= (weekday, hour)
 
 
+# Trash reason of a file the CBZ editor replaced: restoring it swaps the two files.
+CBZ_REPLACED = "replaced by the CBZ editor"
+
+
 # --------------------------------------------------------------------------- service
 class Doubles:
     def __init__(self, *, sessionmaker, kavita, settings, store, outbox, data_dir: str | Path, runner=None,
@@ -680,12 +684,19 @@ class Doubles:
             raise ValueError("Unknown trash entry")
         original, trashed = Path(item.original_path), Path(item.trash_path)
         mapper = await self.mapper()
-        if not (self._in_any_library(mapper, str(original)) and self.is_in_trash(str(trashed))):
+        swap = item.reason == CBZ_REPLACED
+        inside = self._in_any_library(mapper, str(original)) or (swap and await self._in_app_library(original))
+        if not (inside and self.is_in_trash(str(trashed))):
             raise ValueError("Trash entry points outside the library or trash folder")
-        if original.exists():
+        if original.exists() and not swap:
             raise ValueError("A file already exists at the original location")
         if not trashed.exists():
             raise ValueError("The trashed file is gone")
+        if swap and original.exists():
+            # the edited file stays restorable: it takes the original's place in the trash
+            current, size = await asyncio.to_thread(to_trash, original, self.data_dir, copy=True)
+            await self.store.add_trash(original=original, trash_path=current, size=size, series_id=item.series_id,
+                                       series_name=item.series_name, library_id=item.library_id, reason=CBZ_REPLACED)
         await asyncio.to_thread(atomic_move, trashed, original)
         await self.store.mark_restored(trash_id)
         await asyncio.to_thread(self.sweep_empty_batches)
@@ -693,6 +704,13 @@ class Doubles:
         if item.series_id is not None:
             await self.after_fix_quiet(item.series_id, item.library_id)
         return {"id": item.id, "originalPath": str(original)}
+
+    async def _in_app_library(self, path: Path) -> bool:
+        """The CBZ editor also works on libraries that are not linked to Kavita."""
+        async with self.sm() as s:
+            roots = list((await s.execute(select(Library.path).where(Library.enabled.is_(True)))).scalars())
+        target = os.path.realpath(path)
+        return any(target.startswith(os.path.realpath(r) + os.sep) for r in roots)
 
     @staticmethod
     def _in_any_library(mapper: PathMapper, local: str) -> bool:

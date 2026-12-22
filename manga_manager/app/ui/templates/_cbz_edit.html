@@ -22,7 +22,7 @@
     <details class="tool-disclosure"><summary>More ComicInfo fields</summary>{{ inputs(other) }}</details>
   </fieldset>
   {% if is_admin and not f.error %}<div class="modal-foot">
-    <span class="review-note">Edits are saved to the copy in the editor.</span>
-    <button class="btn sig" type="submit" hx-disabled-elt="this">Save to staged copy</button>
+    <span class="review-note">{{ "Writes straight into the library. The old file goes to the trash." if from_library else "Edits are saved to the copy in the editor." }}</span>
+    <button class="btn sig" type="submit" hx-disabled-elt="this">{{ "Save to library" if from_library else "Save to staged copy" }}</button>
   </div>{% endif %}
 </form>

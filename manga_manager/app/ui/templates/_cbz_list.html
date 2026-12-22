@@ -16,15 +16,16 @@
     </div>
     <ul class="t-rows">
     {% for f in files %}
-      <li class="t-row{% if f.error %} bad{% endif %}">
+      <li class="t-row{% if f.error %} bad{% endif %}"{% if f.dirty %} data-dirty{% endif %}>
         <label class="check"><input type="checkbox" name="ids" value="{{ f.id }}"><span class="sr">Select {{ f.name }}</span></label>
         <div class="t-main"><strong class="t-name">{{ f.name }}</strong>
           <span class="t-meta">{{ (f.size / 1048576)|round(1) }} MB{% if f.fields.Series %} · {{ f.fields.Series }}{% endif %}{% if f.fields.Number %} · No. {{ f.fields.Number }}{% endif %}{% if f.fields.Title %} · {{ f.fields.Title }}{% endif %}</span>
+          {% if f.dirty %}<span class="t-meta warn">{{ "Edited, not in the library yet" if f.from_library else "Edited, not downloaded yet" }}</span>{% endif %}
           {% if f.error %}<span class="t-meta warn">{{ f.error }}</span>{% elif not f.has_info %}<span class="t-meta">No ComicInfo yet</span>{% endif %}</div>
         <div class="t-acts">
           <button class="btn sm" type="button" hx-get="/tools/cbz/f/{{ f.id }}" hx-target="#cbz-dialog-body" hx-swap="innerHTML">{{ "Edit" if is_admin else "View" }}</button>
-          <a class="btn sm ghost" href="/tools/cbz/f/{{ f.id }}/download">Download</a>
-          {% if is_admin and f.from_library and not f.error %}<button class="btn sm ghost" type="button" hx-post="/tools/cbz/f/{{ f.id }}/save-back" hx-confirm="Replace the file in the library with this edited copy? The old file goes to Trash." hx-disabled-elt="this">Save back to library</button>{% endif %}
+          <a class="btn sm ghost" href="/tools/cbz/f/{{ f.id }}/download" download>Download</a>
+          {% if is_admin and f.from_library and f.dirty and not f.error %}<button class="btn sm ghost" type="button" hx-post="/tools/cbz/f/{{ f.id }}/save-back" hx-confirm="Replace the file in the library with this edited copy? The old file goes to Trash." hx-disabled-elt="this">Save to library</button>{% endif %}
         </div>
       </li>
     {% endfor %}
