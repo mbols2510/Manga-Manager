@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Request
 
 from ..ui.render import render
 from ..ui.session import Session, admin_write, require_login
+from ..ui.updates import suwayomi_link_base
 from .ui_common import page, toast
 
 router = APIRouter(prefix="/tools/upgrades", include_in_schema=False)
@@ -21,7 +22,7 @@ async def _ctx(request: Request, mode: str = "result", tries: int = 0) -> dict:
     return {"res": res, "mode": mode, "running": u.running, "tries": max(tries, 0), "sources": list(cfg["upgrade.sources"]),
             "scheduled": bool(cfg["upgrade.enabled"]), "interval": int(cfg["upgrade.interval_hours"]),
             "grace": cfg["upgrade.grace_days"], "cap": cfg["upgrade.max_per_run"],
-            "suwayomi_url": request.app.state.suwayomi.base_url}
+            "suwayomi_url": await suwayomi_link_base(request)}
 
 
 @router.get("")

@@ -52,3 +52,15 @@ async def test_page_survives_suwayomi_being_down(app, ui):
     app.state.suwayomi._http = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
     r = await ui.get("/suwayomi")
     assert r.status_code == 200 and "Could not read your Suwayomi library" in r.text
+
+
+async def test_links_use_the_public_address(app, ui):
+    app.state.suwayomi.cache.invalidate()
+    app.state.suwayomi._http = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, json={"data": {"mangas": {"nodes": NODES}}})))
+    await app.state.settings_store.set_many({"suwayomi.public_url": "https://suwayomi.example.com/"})
+
+    for path in ("/suwayomi", "/tools/deprecated"):
+        page = (await ui.get(path)).text
+        assert "https://suwayomi.example.com/manga/2" in page, path
+        assert "http://suwayomi.test/manga/" not in page, path

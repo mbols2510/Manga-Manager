@@ -47,6 +47,8 @@ DEFAULTS: dict[str, tuple[Any, type]] = {
     # address in the browser of the person using the dashboard; Kavita links open this one. Empty = KAVITA_PUBLIC_URL,
     # then the internal KAVITA_URL.
     "kavita.public_url": ("", str),
+    # the same for links to a manga in Suwayomi. Empty = SUWAYOMI_PUBLIC_URL, then the internal SUWAYOMI_URL.
+    "suwayomi.public_url": ("", str),
     "kavita.align_series_name": (True, bool),
     "kavita.new_series_timeout": (300, int),
     "kavita.scan_delay": (10, int),
@@ -86,6 +88,7 @@ ENV_FALLBACKS = {
     "NOVELS_NTFY_URL": "notify.novels_ntfy_url", "NOVELS_NTFY_TOPIC": "notify.novels_ntfy_topic",
     "NOVELS_NTFY_TOKEN": "notify.novels_ntfy_token", "NOVELS_DISCORD_WEBHOOK_URL": "notify.novels_discord_webhook",
     "WEB_PUBLIC_URL": "notify.dashboard_url", "KAVITA_PUBLIC_URL": "kavita.public_url",
+    "SUWAYOMI_PUBLIC_URL": "suwayomi.public_url",
 }
 
 

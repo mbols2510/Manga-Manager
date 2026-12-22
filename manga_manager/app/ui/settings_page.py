@@ -84,6 +84,8 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
     ("Updates page", [
         ("kavita.public_url", "Public Kavita address",
          "Links to series open this address, for example https://kavita.example.com. Empty uses KAVITA_PUBLIC_URL, then the internal address."),
+        ("suwayomi.public_url", "Public Suwayomi address",
+         "Links to a manga in Suwayomi open this address, for example https://suwayomi.example.com. Empty uses SUWAYOMI_PUBLIC_URL, then the internal address."),
         ("ui.blur_categories", "Blur covers of these libraries", "Comma separated names or patterns, for example hentai*; tap a cover to reveal it."),
         ("ui.mature_categories", "Mark these libraries 18+", "Comma separated names or patterns, not case sensitive: adult* also matches ADULT_COMPLETE, a plain name also matches name_..., *18+* matches a library such as '+18 Fanfiction'. Works for manga, novel and fanfiction libraries. Their covers also get a decorative frame: put your own images in the frames folder (/config/frames/adult/, hentai/ or mature/, or MM_FRAMES_DIR); one is picked at random."),
     ]),
@@ -191,10 +193,10 @@ async def save_settings(request: Request, _: Session = Depends(admin_write)):
             invalid_values[key] = form.get(key, "")
             continue
         if present:
-            if key == "kavita.public_url":
+            if key in ("kavita.public_url", "suwayomi.public_url"):
                 value = str(value).strip().rstrip("/")
                 if value and not value.lower().startswith(("http://", "https://")):
-                    field_errors[key] = "The public Kavita address must start with http:// or https://"
+                    field_errors[key] = "The public address must start with http:// or https://"
                     invalid_values[key] = value
                     continue
             changes[key] = value
