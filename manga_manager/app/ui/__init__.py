@@ -9,12 +9,12 @@ from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import aliases, backup_page, libraries, pages, settings_page, updates
+from . import aliases, backup_page, libraries, pages, settings_page, suwayomi_page, updates
 from .render import render
 from .session import LoginRequired, login_url
 
 HERE = Path(__file__).parent
-_UI_PREFIXES = ("/libraries", "/settings", "/ui/", "/login", "/logout", "/updates", "/aliases", "/tools", "/frame")
+_UI_PREFIXES = ("/libraries", "/settings", "/ui/", "/login", "/logout", "/updates", "/suwayomi", "/aliases", "/tools", "/frame")
 
 
 def _is_ui(request: Request) -> bool:
@@ -28,6 +28,7 @@ def install(app: FastAPI) -> None:
     app.include_router(backup_page.router)
     app.include_router(updates.router)
     app.include_router(aliases.router)
+    app.include_router(suwayomi_page.router)
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="ui-static")
 
     @app.exception_handler(LoginRequired)

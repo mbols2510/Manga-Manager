@@ -324,3 +324,18 @@ dialog.modal { background:var(--surface);border-color:#41374f;border-radius:15px
 /* 4.4.6: sort progress */
 .run-meter { flex-basis:100%;height:6px;margin:0;overflow:hidden;border-radius:999px;background:var(--ground); }.run-meter>i { display:block;height:100%;background:var(--signal);transition:width .4s; }
 .run-line { flex-basis:100%;color:var(--ink-soft);overflow-wrap:anywhere; }
+
+/* 4.4.6: Suwayomi Library */
+.sw-grid { list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:22px 16px; }
+.sw-item { min-width:0; }
+.sw-cover { display:block;aspect-ratio:2/3;overflow:hidden;border:1px solid var(--rule);border-radius:8px;background:var(--surface); }
+.sw-cover img { width:100%;height:100%;object-fit:cover; }
+.sw-text h3 { font:600 13px/1.35 var(--text);margin:9px 0 6px;overflow-wrap:anywhere; }
+.sw-text h3 a { color:var(--ink);text-decoration:none; }.sw-text h3 a:hover { text-decoration:underline; }
+.sw-tags { display:flex;flex-wrap:wrap;gap:5px;margin:0; }
+.sw-tags .pill { white-space:normal; }
+.sw-grid.list { grid-template-columns:1fr;gap:8px; }
+.sw-grid.list .sw-item { display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;padding:8px;border:1px solid var(--rule);border-radius:9px;background:var(--surface); }
+.sw-grid.list h3 { margin:0 0 4px; }
+.bar .vt [data-view] { min-width:36px;min-height:36px; }
+@media (max-width:760px) { .bar[data-autosubmit] { flex-wrap:wrap;overflow:visible; }.bar[data-autosubmit] .vt { display:flex; }.sw-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.sw-grid.list { grid-template-columns:1fr; } }
