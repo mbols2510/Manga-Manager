@@ -7,5 +7,5 @@
   {% if not n.c %}<p>Nothing would change.</p>{% endif %}
 </div>
 {% if n.c %}<p class="hint">Files picked from a library are written straight back; the old files go to the trash.</p>
-<p class="t-apply"><button class="btn sig" type="button" hx-post="/tools/cbz/bulk/apply" hx-include="#bulk-form" hx-swap="none">Apply to {{ n.c }} file{{ "s" if n.c != 1 }}</button></p>{% endif %}
+<p class="t-apply"><button class="btn sig" type="button" hx-post="/tools/cbz/bulk/apply" hx-include="#bulk-form" hx-swap="none" hx-disabled-elt="this">Apply to {{ n.c }} file{{ "s" if n.c != 1 }}</button></p>{% endif %}
 {% endif %}

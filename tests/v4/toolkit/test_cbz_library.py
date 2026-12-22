@@ -143,3 +143,12 @@ async def test_new_pages_render(ui, viewer):
     assert bk.status_code == 200 and "Scheduled backups" in bk.text
     st = await ui.get("/settings")
     assert "Scheduled backup" in st.text and "Stale manga" in st.text and "weekly missing-chapters digest" in st.text
+
+
+async def test_a_reload_during_an_apply_keeps_the_staged_files(tapp, ui, library):
+    seed(library)
+    await pick(ui, library, "My Series 001.cbz")
+    tapp.state.cbz_applying = 1
+    await ui.get("/tools/cbz", headers={"HX-Request": "false"})
+    assert len(tapp.state.cbz.list()) == 1
+    tapp.state.cbz_applying = 0

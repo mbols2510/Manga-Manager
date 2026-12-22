@@ -7,6 +7,7 @@ import os
 import shutil
 import stat
 import uuid
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,6 +34,16 @@ def store(request: Request) -> CbzStore:
     return request.app.state.cbz
 
 
+@contextmanager
+def _applying(request: Request):
+    state = request.app.state
+    state.cbz_applying = getattr(state, "cbz_applying", 0) + 1
+    try:
+        yield
+    finally:
+        state.cbz_applying -= 1
+
+
 def toast(message: str, kind: str = "ok", **events) -> dict:
     return {"HX-Trigger": json.dumps({"cbz-changed": True, "mm-toast": {"message": message, "kind": kind}, **events})}
 
@@ -56,7 +67,8 @@ async def _run(fn, *a):
 async def page(request: Request, mode: str = "edit", sess: Session = Depends(require_login)):
     mode = mode if mode in ("edit", "parts", "series") else "edit"
     # A fresh page starts empty; htmx refreshes use /list. Viewers never remove anything.
-    if mode == "edit" and sess.user.role == "admin" and request.headers.get("hx-request") != "true":
+    if (mode == "edit" and sess.user.role == "admin" and request.headers.get("hx-request") != "true"
+            and not getattr(request.app.state, "cbz_applying", 0)):
         await _run(store(request).clear)
     ctx = {"mode": mode, "libraries": await _libraries(request)}
     if mode == "edit":
@@ -165,7 +177,7 @@ def _replace_in_library(src: Path, target: Path, data_dir: Path) -> tuple[Path, 
     return trashed, size
 
 
-async def _save_to_library(request: Request, file_id: str, scans: ScanBatch):
+async def _save_to_library(request: Request, file_id: str, scans: ScanBatch, found: dict):
     """Replace the library file this one was copied from with the edited copy. The old file goes to the trash
     (Doubles > Trash restores it). Refused when the library file changed since it was picked."""
     combine = request.app.state.combine
@@ -196,7 +208,9 @@ async def _save_to_library(request: Request, file_id: str, scans: ScanBatch):
             trashed, size = await asyncio.to_thread(_replace_in_library, src, target, data_dir)
         except OSError as exc:
             raise _fail(CbzError(f"Could not write to the library: {exc.strerror or exc}", 500)) from None
-        series = await combine._find_series(lib, SimpleNamespace(series_dir=folder))
+        if folder not in found:      # one Kavita lookup per series folder, not per file
+            found[folder] = await combine._find_series(lib, SimpleNamespace(series_dir=folder))
+        series = found[folder]
         await request.app.state.pipeline.pipeline.store.add_trash(
             original=target, trash_path=trashed, size=size, series_id=series.id if series else None,
             series_name=series.name if series else Path(folder).name,
@@ -213,13 +227,13 @@ async def _save_to_library(request: Request, file_id: str, scans: ScanBatch):
 
 async def _save_all(request: Request, ids: list[str]) -> tuple[int, str]:
     """Write the edited library picks among `ids` back. -> (files saved, first problem). One rescan per series."""
-    scans, saved, problem = ScanBatch(), 0, ""
+    scans, saved, problem, found = ScanBatch(), 0, "", {}
     for file_id in ids:
         cbz = store(request)
         if not (cbz.is_dirty(file_id) and await _run(cbz.origin, file_id)):
             continue
         try:
-            await _save_to_library(request, file_id, scans)
+            await _save_to_library(request, file_id, scans, found)
             saved += 1
         except HTTPException as exc:
             problem = problem or str(exc.detail)
@@ -246,7 +260,7 @@ def _saved_message(done: str, saved: int, problem: str) -> dict:
 @router.post("/f/{file_id}/save-back")
 async def save_back(file_id: str, request: Request, _: Session = Depends(admin_write)):
     scans = ScanBatch()
-    lib = await _save_to_library(request, file_id, scans)
+    lib = await _save_to_library(request, file_id, scans, {})
     _rescan_later(request, scans)
     return Response(status_code=204, headers=toast(f"Saved to {lib.name}. The old file is in the trash"))
 
@@ -271,7 +285,8 @@ async def save(file_id: str, request: Request, _: Session = Depends(admin_write)
     changes = {k: v for k, v in changes.items() if info["fields"].get(k, "") != v}
     if changes:
         await _run(store(request).edit, file_id, changes)
-    saved, problem = await _save_all(request, [file_id])
+    with _applying(request):
+        saved, problem = await _save_all(request, [file_id])
     return Response(status_code=204, headers=_saved_message(
         f"Saved {len(changes)} change{'s' if len(changes) != 1 else ''}", saved, problem))
 
@@ -353,12 +368,14 @@ async def bulk_run(mode: str, request: Request, _: Session = Depends(admin_write
     ops = parse_ops(form)
     if not ops:
         raise _fail(CbzError("Add at least one operation"))
-    try:
-        result = await asyncio.to_thread(store(request).bulk, ids, ops, mode == "preview")
-    except CbzError as exc:
-        return await render(request, "_cbz_bulk_result.html", status_code=422, error=str(exc), preview=[])
+    with _applying(request) if mode == "apply" else nullcontext():
+        try:
+            result = await asyncio.to_thread(store(request).bulk, ids, ops, mode == "preview")
+        except CbzError as exc:
+            return await render(request, "_cbz_bulk_result.html", status_code=422, error=str(exc), preview=[])
+        if mode == "apply":
+            saved, problem = await _save_all(request, [r["id"] for r in result])
     if mode == "apply":
-        saved, problem = await _save_all(request, [r["id"] for r in result])
         return Response(status_code=204, headers=_saved_message(
             f"Updated {sum(1 for r in result if r['changed'])} file(s)", saved, problem))
     return await render(request, "_cbz_bulk_result.html", preview=result, error="")

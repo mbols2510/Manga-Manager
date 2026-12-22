@@ -8,6 +8,7 @@ from .render import render
 from .session import Session, require_login
 
 router = APIRouter(include_in_schema=False)
+NONE = "(none)"   # filter value for manga without a category
 
 
 @router.get("/suwayomi")
@@ -20,9 +21,11 @@ async def suwayomi_page(request: Request, library: str = "", source: str = "", d
     except SuwayomiError as exc:
         error = str(exc)
     libraries = sorted({c for m in manga for c in m["categories"]}, key=str.casefold)
+    if any(not m["categories"] for m in manga):
+        libraries.append(NONE)
     sources = sorted({(m["source_id"], source_label(m)) for m in manga}, key=lambda s: s[1].casefold())
     shown = sorted((m for m in manga
-                    if (not library or library in m["categories"])
+                    if (not library or library in m["categories"] or (library == NONE and not m["categories"]))
                     and (not source or m["source_id"] == source)
                     and (not deprecated or m["deprecated"])), key=lambda m: m["title"].casefold())
     return await render(request, "suwayomi.html", active="suwayomi", page_title="Suwayomi Library", error=error,

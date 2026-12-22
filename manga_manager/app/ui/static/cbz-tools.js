@@ -184,8 +184,12 @@
 
 // CBZ editor: warn before leaving with edits that are neither in the library nor downloaded (a reload empties the page).
 (() => {
+  let applying = false;
+  const writes = event => /\/tools\/cbz\/(bulk\/apply|f\/)/.test(event.detail.pathInfo?.requestPath || "") && event.detail.requestConfig?.verb === "post";
+  document.body.addEventListener("htmx:beforeRequest", event => { if (writes(event)) applying = true; });
+  document.body.addEventListener("htmx:afterRequest", event => { if (writes(event)) applying = false; });
   window.addEventListener("beforeunload", event => {
-    if (document.querySelector("#cbz-list [data-dirty]")) event.preventDefault();
+    if (applying || document.querySelector("#cbz-list [data-dirty]")) event.preventDefault();
   });
   const downloaded = rows => rows.forEach(row => {
     if (!row.textContent.includes("not in the library")) row.removeAttribute("data-dirty");
