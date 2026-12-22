@@ -1,0 +1,52 @@
+name: Dependabot locks
+
+# Dependabot edits requirements*.txt but cannot regenerate the hashed lock files. This does it on the Dependabot branch,
+# commits the result and starts CI on that commit (a push made with GITHUB_TOKEN starts no workflow by itself).
+on:
+  pull_request:
+    paths: ["requirements*.txt"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-locks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  regenerate:
+    # only Dependabot's own branches in this repository: nobody else's code ever runs with a write token
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # push the lock files
+      actions: write    # start CI
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Regenerate the lock files with the pinned uv
+        run: |
+          uv_version=$(sed -n 's/^UV_VERSION="\(.*\)"$/\1/p' dev/update-locks.sh)
+          pip install -q "uv==$uv_version"
+          sh dev/update-locks.sh
+      - name: Commit, push and start CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if ! git diff --quiet -- requirements.lock requirements-dev.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            # "[dependabot skip]": Dependabot may still rebase over this commit; this workflow then runs again
+            git commit -m "build(deps): regenerate lock files [dependabot skip]" -- requirements.lock requirements-dev.lock
+            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
+          fi
+          gh workflow run ci.yml --ref "$BRANCH"

@@ -77,7 +77,8 @@ dependency, with hashes (`pip install --require-hashes`). After editing a `requi
     dev/update-locks.sh        # uses uv when it is the pinned version, otherwise Docker
 
 Dependabot (`.github/dependabot.yml`) opens weekly PRs (minor and patch updates grouped, a 3 day cooldown, Python 3.12 itself
-is not bumped) but it only edits the `.txt` files, so each Python PR fails the CI job "locks" until the locks are regenerated:
+is not bumped). It only edits the `.txt` files, so `.github/workflows/dependabot-locks.yml` regenerates the locks on its
+branch, commits them and starts CI on that commit. If that workflow fails, or for your own dependency change:
 
     gh pr checkout <number> && dev/update-locks.sh && git commit -am "Regenerate lock files" && git push
 

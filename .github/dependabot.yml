@@ -1,6 +1,5 @@
-# Dependabot only edits requirements.txt / requirements-dev.txt. It cannot regenerate requirements.lock and
-# requirements-dev.lock (the hashed files CI and the image install from), so every Python update PR fails the
-# "lock files are up to date" CI check until `dev/update-locks.sh` has been run on its branch (see dev/README.md).
+# Dependabot only edits requirements.txt / requirements-dev.txt. The hashed files CI and the image install from
+# (requirements.lock, requirements-dev.lock) are regenerated on its branch by .github/workflows/dependabot-locks.yml.
 version: 2
 updates:
   # ---- Python dependencies
