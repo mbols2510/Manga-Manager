@@ -42,7 +42,7 @@ Suwayomi downloads (.cbz) --> Manga Manager --> Kavita libraries
 - **Keeps read progress** when a chapter file is replaced (persisted, survives a restart).
 - **Covers**: every unlocked Kavita series gets the cover Suwayomi has for it.
 - **Notifies** through a queue (outbox) with retry, an optional digest and quiet hours; covers in messages use signed links.
-- **Tabs**: Updates, Libraries, Aliases, and under Tools: Doubles, Missing, CBZ editor, Collections, Combine CBZ, Workflow; plus Settings.
+- **Tabs**: Updates, Suwayomi Library, Libraries, Aliases, and under Tools: Doubles, Missing, Deprecated, CBZ editor, Collections, Combine CBZ, Workflow; plus Settings.
 - **Novels and fanfiction**: an intake folder per library; AO3 HTML saved by the AO3-track-reader userscript becomes an EPUB.
 - **Roles** `admin` and `viewer`, backup/restore of aliases, libraries and settings, an audit log for workflow steps and trash actions.
 
@@ -65,14 +65,14 @@ Open `http://<host>:8080` and log in with the admin from `.env`.
 The `compose.yaml` of this repository (shown in full so you can see what the container gets; `.env.example` lists every variable):
 
 ```yaml
-# Manga Manager 4.4.5: download this file and .env.example, then
+# Manga Manager 4.4.6: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.4.5) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.4.6) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -238,14 +238,14 @@ config (a category `Regular` becomes the rule `Regular*`, as 3.x matched prefixe
 
 ## The tabs
 
-The nav has **Updates**, **Libraries**, **Aliases**, **Tools** and **Settings**; Tools holds the tabs Doubles, Missing,
+The nav has **Updates**, **Suwayomi Library**, **Libraries**, **Aliases**, **Tools** and **Settings**; Tools holds the tabs Doubles, Missing,
 CBZ editor, Collections, Combine CBZ and Workflow.
 
 ### Updates
 
 The feed of what was moved: cards with cover, series, chapters (each marked new, replaced or duplicate), library and time,
 filters (library, manga/novels, new series / new chapters, search), infinite scrolling and a spotlight for a new series.
-The run bar shows the last run; **Run now** (admin) starts a run. Covers of the 18+ libraries are framed and the blur
+While a run files manga the run bar shows a progress bar (for example *Sorting 12 of 40*), the current title and the step (sorting, Kavita scan, follow-up); afterwards it keeps the last sort's result (sorted, failed, time). **Run now** (admin) starts a run. Covers of the 18+ libraries are framed and the blur
 libraries are veiled until tapped. Each card has, for admins:
 
 - **Undo**: puts the moved files back in the download folder and restores any file they replaced from the trash. A file
@@ -253,6 +253,12 @@ libraries are veiled until tapped. Each card has, for admins:
 - **Re-run**: undo, then run the pipeline again so the chapters are picked up afresh.
 
 Updates older than *Keep updates for (days)* (14) are removed, and with them the undo data.
+
+### Suwayomi Library
+
+Every manga in your Suwayomi library with its cover, its Suwayomi categories and its source, as a cover grid or a compact
+list. Filter by library (category), source, or *deprecated sources only*, to see what to migrate first. A title opens the
+manga in Suwayomi.
 
 ### Simulate next run
 
@@ -318,6 +324,12 @@ as one manga, and the newest upload date of any of their chapters decides. Looki
 highest number, keeps a manga off the list when an official version of an older chapter was uploaded recently. Read-only,
 oldest first, with a link to the manga in Suwayomi.
 
+### Tools > Deprecated
+
+Sources to move away from: the ones whose extension Suwayomi marks obsolete, and sources that are no longer installed.
+Each lists its manga and links to the filtered Suwayomi Library. When there is something to report, an ntfy message is
+sent weekly (`depr.notify_weekday` 0 = Monday, `depr.notify_hour` 9, topic `depr.topic`, empty = the doubles topic).
+
 ### Tools > Official
 
 For sources that add the official version of a chapter later (tag `official` next to `unofficial` in Suwayomi, for
@@ -358,13 +370,15 @@ lists the CBZ files currently in Media Issues and has **Fix now** for all of the
 
 ### Tools > CBZ editor
 
-Upload `.cbz` files (scratch folder, wiped on start; largest upload `cbz.max_upload_mb`, 2048), edit every simple ComicInfo
-v2.1 field, run **bulk operations** (set a value, number files with start/step/zero padding, regex replace; at most 20
-operations on 2000 files) with a preview, and download the result (one file or a zip). Archives are treated as untrusted:
-nothing is extracted to disk, names, sizes and entry counts are capped. You can also **pick from a library** (library,
-series folder, tick the chapters, as in Combine CBZ): the files are copied into the editor and the library is only read.
-**Save to library** on such a file replaces the original with the edited copy; the old file goes to the trash (restorable)
-and the save is refused if the library file changed after you picked it.
+Upload `.cbz` files (scratch folder; largest upload `cbz.max_upload_mb`, 2048), edit every simple ComicInfo v2.1 field,
+run **bulk operations** (set a value, number files with start/step/zero padding, regex replace; at most 20 operations on
+2000 files) with a preview. Archives are treated as untrusted: nothing is extracted to disk, names, sizes and entry counts
+are capped. Uploaded files are downloaded (one file or a zip). Files you **pick from a library** (library, series folder,
+tick the chapters) are written straight back into the library when you save or apply an edit: the old file goes to the
+trash (restoring it on the Doubles tab swaps the two back) and Kavita rescans the series. Nothing is written when the
+library file changed since you picked it, or while the pipeline or a merge runs; the edit then stays in the editor with a
+**Save to library** button. Loading the page empties the editor (the browser warns first about edits not yet saved or
+downloaded), also in another tab of the same server.
 
 ### Tools > Collections
 

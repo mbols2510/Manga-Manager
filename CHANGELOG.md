@@ -1,5 +1,25 @@
 # Changelog
 
+## 4.4.6 - 2026-12-22
+
+### Added
+- **Updates: progress of the sort job.** A bar with *12 of 40*, the current title and the step (Sorting, Kavita scan,
+  Follow-up), and afterwards the result of the last sort (sorted, failed, finish time).
+- **Suwayomi Library page.** Every in-library manga with cover, category and source, as a grid or compact list, filtered by
+  library, source or deprecated sources only.
+- **Tools > Deprecated.** Sources whose extension Suwayomi marks obsolete, or that are no longer installed, with their manga.
+  A weekly ntfy report (Monday 09:00, only when something is found; adjustable under Settings).
+
+### Changed
+- **CBZ editor: files picked from a library are saved straight into it** (single and bulk edits), with a Kavita rescan. No
+  download and manual copy any more. The old file goes to the trash.
+- **CBZ editor: loading the page empties it**, so yesterday's selection is gone. The browser warns about unsaved edits.
+- Dependencies: fastapi 0.168.3, python-multipart 0.0.36.
+
+### Fixed
+- **Restoring a file the CBZ editor had replaced** failed with "A file already exists at the original location". Restore now
+  swaps the two files, so the edited one stays restorable too. It also works for libraries that are not linked to Kavita.
+
 ## 4.4.5 - 2026-12-21
 
 ### Fixed
