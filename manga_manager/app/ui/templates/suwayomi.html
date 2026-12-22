@@ -13,12 +13,12 @@
   <div class="vt" role="group" aria-label="View"><button type="button" data-view="grid" aria-label="Cover grid" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button>
     <button type="button" data-view="list" aria-label="Compact list" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button></div>
 </form>
-<p class="summary">{{ manga|length }} of {{ total }} manga</p>
+<p class="sw-count">{{ manga|length }} of {{ total }} manga</p>
 {% if manga %}
 <ul class="sw-grid" id="sw-items">
   {% for m in manga %}
   <li class="sw-item">
-    <span class="sw-cover"><img src="/thumb/{{ m.id }}.png" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>
+    <a class="sw-cover" href="{{ suwayomi_url }}/manga/{{ m.id }}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="/thumb/{{ m.id }}.png" alt="" loading="lazy" decoding="async" onerror="this.remove()"></a>
     <div class="sw-text">
       <h3><a href="{{ suwayomi_url }}/manga/{{ m.id }}" target="_blank" rel="noopener">{{ m.title }}</a></h3>
       <p class="sw-tags">{% for c in m.categories %}<span class="pill">{{ c }}</span>{% else %}<span class="pill">No library</span>{% endfor %}<span class="pill{{ ' bad' if m.deprecated }}">{{ source_label(m) }}{% if m.deprecated %} · deprecated{% endif %}</span></p>

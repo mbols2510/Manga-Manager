@@ -13,7 +13,7 @@
 ### Changed
 - **CBZ editor: files picked from a library are saved straight into it** (single and bulk edits), with a Kavita rescan. No
   download and manual copy any more. The old file goes to the trash.
-- **CBZ editor: loading the page empties it**, so yesterday's selection is gone. The browser warns about unsaved edits.
+- **CBZ editor: loading the page empties it**, so earlier selections do not linger. The browser warns about unsaved edits.
 - Dependencies: fastapi 0.168.3, python-multipart 0.0.36.
 
 ### Fixed
