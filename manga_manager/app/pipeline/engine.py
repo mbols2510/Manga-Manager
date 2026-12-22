@@ -144,6 +144,7 @@ class Pipeline:
         self.scanner = DownloadScanner(Path("/nonexistent"), (".cbz",), 120, True)
         self.last_housekeeping: float | None = None
         self.covers_due = False
+        self.progress: dict | None = None   # {stage, done, total, current} while a run is filing manga
 
     # ------------------------------------------------------------------ context
     async def _config(self) -> PipelineConfig:
@@ -165,6 +166,13 @@ class Pipeline:
 
     # ------------------------------------------------------------------ run
     async def run(self, *, dry_run: bool = False) -> dict:
+        try:
+            return await self._run(dry_run=dry_run)
+        finally:
+            if not dry_run:
+                self.progress = None
+
+    async def _run(self, *, dry_run: bool) -> dict:
         if TRIGGER.get() == "manual":
             self.scanner.reset_skips()          # "Check for downloads": look at everything again
         cfg = await self._config()
@@ -194,7 +202,8 @@ class Pipeline:
 
         processed: list[Processed] = []
         run_started = time.monotonic()
-        for folder in scan.ready:
+        for done, folder in enumerate(scan.ready):
+            self.progress = {"stage": "Sorting", "done": done, "total": len(scan.ready), "current": folder.name}
             try:
                 d = await self.decide(folder, rc)
                 if d.action == "drop":
@@ -222,6 +231,7 @@ class Pipeline:
         scan_wait = 0.0
         if processed:
             t0 = time.monotonic()
+            self.progress = {"stage": "Kavita scan", "done": len(scan.ready), "total": len(scan.ready), "current": ""}
             out["scans"] = await self._scans(processed, rc)
             scan_wait = time.monotonic() - t0
             if self.hooks.after_scans:

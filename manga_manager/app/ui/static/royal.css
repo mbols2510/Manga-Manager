@@ -320,3 +320,7 @@ dialog.modal { background:var(--surface);border-color:#41374f;border-radius:15px
   .pick-move { margin-left: auto; }
   .cmb .arrow { display: none; }
 }
+
+/* 4.4.6: sort progress */
+.run-meter { flex-basis:100%;height:6px;margin:0;overflow:hidden;border-radius:999px;background:var(--ground); }.run-meter>i { display:block;height:100%;background:var(--signal);transition:width .4s; }
+.run-line { flex-basis:100%;color:var(--ink-soft);overflow-wrap:anywhere; }

@@ -144,13 +144,27 @@ async def _runbar(request: Request) -> dict:
         last = (await s.execute(select(Run).where(Run.job == "pipeline").order_by(Run.id.desc()).limit(1))
                 ).scalar_one_or_none()
         total = (await s.execute(select(func.count(Update.id)))).scalar_one()
+        # the newest run that did something: idle checks must not push its result out of view
+        errors = func.jsonb_array_length(func.coalesce(Run.details["errors"], func.jsonb_build_array()))
+        worked = (await s.execute(select(Run).where(Run.job == "pipeline", Run.finished_at.is_not(None),
+                                                    or_(Run.moved > 0, errors > 0))
+                                  .order_by(Run.id.desc()).limit(1))).scalar_one_or_none()
+    service = app.state.pipeline
+    progress = service.pipeline.progress or service.followup.progress
     running = app.state.runner.is_running("pipeline")
     text = "Checking for downloads..." if running else "No runs yet"
     if last and not running:
         when = (last.finished_at or last.started_at).astimezone().strftime("%d %b %H:%M")
         text = f"Last run {when} failed: {last.message}" if last.status == "error" else \
             f"Last run {when}" + (f": {last.message}" if last.message else "")
-    return {"running": running, "text": text, "error": bool(last and last.status == "error" and not running),
+    summary = ""
+    if worked and not running and not progress:
+        summary = (f"Last sort: {worked.moved} sorted, {len((worked.details or {}).get('errors') or [])} failed, "
+                   f"finished {worked.finished_at.astimezone().strftime('%d %b %H:%M')}")
+    if progress and not running:
+        text = progress["stage"]
+    return {"running": running or bool(progress), "busy": running, "progress": progress, "summary": summary,
+            "text": text, "error": bool(last and last.status == "error" and not running),
             "sig": f"{last.id if last else 0}|{running}|{total}"}
 
 
@@ -203,6 +217,7 @@ async def run_now(request: Request, _: Session = Depends(admin_write)):
     request.app.state.pipeline.trigger("pipeline")
     await asyncio.sleep(0.05)               # let the task take the lock so the bar shows it running
     resp = await render(request, "_runbar.html", runbar=await _runbar(request) | {"running": True,
+                                                                                   "busy": True,
                                                                                    "text": "Checking for downloads..."})
     resp.headers["HX-Trigger"] = json.dumps({"mm-toast": "Run started"})
     return resp
