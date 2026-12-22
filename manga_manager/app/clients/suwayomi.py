@@ -52,6 +52,10 @@ mutation Drop($ids: [Int!]!) { deleteDownloadedChapters(input: {ids: $ids}) { ch
 """
 
 
+def source_label(manga: dict) -> str:
+    return manga["source"] or f"Missing source (id {manga['source_id']})"
+
+
 def _deprecation(node: dict) -> str:
     if "source" in node and node["source"] is None:
         return "missing"

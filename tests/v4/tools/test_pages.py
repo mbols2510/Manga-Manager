@@ -257,7 +257,7 @@ async def test_jobs_are_registered_and_the_hooks_are_wired(tapp):
 
 async def test_every_tool_tab_is_always_in_the_tab_bar(tapp, admin, viewer):
     """The CBZ editor, Collections and Combine tabs used to depend on a route-table probe and could go missing."""
-    expected = ["/tools/doubles", "/tools/missing", "/tools/stale", "/tools/upgrades", "/tools/thumbs", "/tools/media", "/tools/cbz", "/tools/collections",
+    expected = ["/tools/doubles", "/tools/missing", "/tools/stale", "/tools/deprecated", "/tools/upgrades", "/tools/thumbs", "/tools/media", "/tools/cbz", "/tools/collections",
                 "/tools/workflow"]
     for c in (admin, viewer):
         for path in expected:

@@ -30,6 +30,11 @@ TOOL_DEFAULTS = {
     "stale.interval_hours": (24, int),
     "stale.months": (6, int),
     "stale.categories": (["REGULAR", "ADULT"], list),   # Suwayomi category names; case-insensitive, globs allowed
+    # Deprecated sources
+    "depr.notify_enabled": (True, bool),
+    "depr.topic": ("", str),                 # empty = the doubles digest topic
+    "depr.notify_weekday": (0, int),
+    "depr.notify_hour": (9, int),
     # Official upgrades
     "upgrade.enabled": (True, bool),
     "upgrade.interval_hours": (6, int),
@@ -83,6 +88,12 @@ GROUPS = [
         ("stale.interval_hours", "Check every (hours)", ""),
         ("stale.months", "No update for (months)", "Listed when no chapter, from any source, was uploaded for this long."),
         ("stale.categories", "Suwayomi categories to watch", "Comma separated, not case sensitive; * matches anything. A manga counts once, whichever sources carry it."),
+    ]),
+    ("Deprecated sources", [
+        ("depr.notify_enabled", "Send the weekly deprecated-source report", "Only when something is deprecated. Needs the ntfy server URL under Notifications."),
+        ("depr.topic", "Report ntfy topic", "Empty uses the doubles digest topic."),
+        ("depr.notify_weekday", "Report weekday (0 = Monday)", ""),
+        ("depr.notify_hour", "Report hour (0-23)", "Container time zone."),
     ]),
     ("Official upgrades", [
         ("upgrade.enabled", "Queue official versions on a schedule", "Turn 'Ignore re-uploaded chapters' ON in Suwayomi; this downloads only chapters that became official afterwards. Preview always works."),

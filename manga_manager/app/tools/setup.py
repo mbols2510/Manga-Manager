@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from . import settings as tool_settings
 from ..pipeline.config import PipelineConfig
 from ..services import backup
+from .deprecated import DeprecatedReport
 from .doubles import Doubles
 from .kv import KV
 from .media_issues import MediaFixer
@@ -86,6 +87,8 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
                       on_outbox=on_outbox)
     missing = Checker(sessionmaker=sessionmaker, kavita=kavita, settings=settings, outbox=pipeline_service.outbox,
                       on_outbox=on_outbox)
+    deprecated = DeprecatedReport(sessionmaker=sessionmaker, suwayomi=suwayomi, settings=settings,
+                                  outbox=pipeline_service.outbox, on_outbox=on_outbox)
     stale = StaleChecker(sessionmaker=sessionmaker, suwayomi=suwayomi, settings=settings)
     upgrades = Upgrader(sessionmaker=sessionmaker, suwayomi=suwayomi, settings=settings)
     thumbs = ThumbnailCleaner(sessionmaker=sessionmaker, suwayomi=suwayomi, settings=settings, data_dir=data_dir,
@@ -215,6 +218,7 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
     runner.register("dc-digest", doubles.notify_tick, interval=DIGEST_SECONDS, record_idle=False)
     runner.register("missing", missing_job, interval=MISSING_TICK_SECONDS, gate=missing_gate)
     runner.register("missing-digest", missing.notify_tick, interval=DIGEST_SECONDS, record_idle=False)
+    runner.register("deprecated-digest", deprecated.notify_tick, interval=DIGEST_SECONDS, record_idle=False)
     runner.register("stale", stale_job, interval=MISSING_TICK_SECONDS, gate=stale_gate)
     async def upgrade_preview() -> dict:
         result = await upgrades.run(dry=True)
@@ -247,7 +251,7 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
 
 
 def install_routes(app: FastAPI) -> None:
-    from . import doubles_ui, media_ui, missing_ui, stale_ui, thumbs_ui, ui_common, upgrades_ui, workflow_ui
+    from . import deprecated_ui, doubles_ui, media_ui, missing_ui, stale_ui, thumbs_ui, ui_common, upgrades_ui, workflow_ui
     tool_settings.register()
-    for module in (ui_common, doubles_ui, missing_ui, stale_ui, upgrades_ui, thumbs_ui, media_ui, workflow_ui):
+    for module in (ui_common, doubles_ui, missing_ui, stale_ui, upgrades_ui, thumbs_ui, media_ui, workflow_ui, deprecated_ui):
         app.include_router(module.router)

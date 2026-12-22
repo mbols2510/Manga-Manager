@@ -339,3 +339,9 @@ dialog.modal { background:var(--surface);border-color:#41374f;border-radius:15px
 .sw-grid.list h3 { margin:0 0 4px; }
 .bar .vt [data-view] { min-width:36px;min-height:36px; }
 @media (max-width:760px) { .bar[data-autosubmit] { flex-wrap:wrap;overflow:visible; }.bar[data-autosubmit] .vt { display:flex; }.sw-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.sw-grid.list { grid-template-columns:1fr; } }
+
+/* 4.4.6: Deprecated sources */
+.depr summary { display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;cursor:pointer;min-height:44px;font-size:13px; }
+.depr summary::before { content:"";width:6px;height:6px;border:solid var(--ink-soft);border-width:0 2px 2px 0;transform:rotate(-45deg); }
+.depr[open] summary::before { transform:rotate(45deg); }
+.depr ul { margin:10px 0 0;padding-left:18px;font-size:12px;line-height:1.9;overflow-wrap:anywhere; }

@@ -3,15 +3,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 
-from ..clients.suwayomi import SuwayomiError
+from ..clients.suwayomi import SuwayomiError, source_label
 from .render import render
 from .session import Session, require_login
 
 router = APIRouter(include_in_schema=False)
-
-
-def source_label(manga: dict) -> str:
-    return manga["source"] or f"Missing source (id {manga['source_id']})"
 
 
 @router.get("/suwayomi")
