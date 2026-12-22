@@ -65,14 +65,14 @@ Open `http://<host>:8080` and log in with the admin from `.env`.
 The `compose.yaml` of this repository (shown in full so you can see what the container gets; `.env.example` lists every variable):
 
 ```yaml
-# Manga Manager 4.4.6: download this file and .env.example, then
+# Manga Manager 4.4.7: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.4.6) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.4.7) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -163,6 +163,7 @@ Every variable the code reads (`manga_manager/app/config.py`, `settings_store.py
 | `KAVITA_URL`, `KAVITA_API_KEY` | empty | Kavita address as this container reaches it, and an admin API key (needed for the scan-busy check) |
 | `SUWAYOMI_URL`, `SUWAYOMI_USERNAME`, `SUWAYOMI_PASSWORD` | empty | Suwayomi address; the login only when Suwayomi uses basic auth |
 | `KAVITA_PUBLIC_URL` | empty | address of Kavita in your browser; Updates links open it (the setting *Public Kavita address* wins) |
+| `SUWAYOMI_PUBLIC_URL` | empty | address of Suwayomi in your browser; links to a manga open it (the setting *Public Suwayomi address* wins) |
 | `WEB_PUBLIC_URL` | empty | public https address of this dashboard, used by notifications (the setting *Dashboard link in messages* wins) |
 | `NTFY_ENABLED`, `NTFY_URL`, `NTFY_TOKEN`, `NTFY_TOPIC` | true, empty, empty, `Manga_Updates` | ntfy; used only while Settings holds no value of its own |
 | `DISCORD_ENABLED`, `DISCORD_WEBHOOK_URL` | true, empty | Discord, same rule |

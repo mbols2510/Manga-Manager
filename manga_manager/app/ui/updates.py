@@ -98,6 +98,12 @@ def kavita_link_base(request: Request, values: dict) -> str:
     return kavita.base_url if kavita.configured else ""
 
 
+async def suwayomi_link_base(request: Request) -> str:
+    """Address Suwayomi links open in the user's browser: the public one, else the one the server itself talks to."""
+    public = (await request.app.state.settings_store.get("suwayomi.public_url") or "").strip()
+    return public.rstrip("/") or request.app.state.suwayomi.base_url
+
+
 async def _cards(request: Request, rows) -> list[dict]:
     store = request.app.state.settings_store
     values = await store.all()

@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.4.7 - 2026-12-22
+
+- Links to a manga in Suwayomi open its public address: new setting *Public Suwayomi address* (or `SUWAYOMI_PUBLIC_URL`).
+- CI: the lock files of Dependabot pull requests are regenerated automatically.
+
 ## 4.4.6 - 2026-12-22
 
 ### Added

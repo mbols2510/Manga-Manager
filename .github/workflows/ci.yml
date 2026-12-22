@@ -4,7 +4,6 @@ on:
   push:
     branches: ["rewrite/**"]   # main is tested by docker-publish.yml (tests + image) so it is not tested twice
   pull_request:
-  workflow_dispatch:   # dependabot-locks.yml starts CI on the commit it pushed
   workflow_call:   # reused by docker-publish.yml so an image is only built from tested code
     inputs:
       smoke:
@@ -23,9 +22,9 @@ concurrency:
 jobs:
   # Dependabot edits requirements*.txt but cannot regenerate the hashed lock files that the tests and the image install from.
   # This fails a PR whose .txt and .lock files disagree; fix: run dev/update-locks.sh and commit the result.
-  # Dependabot PRs are skipped here: dependabot-locks.yml regenerates their locks and starts CI again, which checks them.
+  # Skipped on Dependabot's own commit: dependabot-locks.yml regenerates the locks and its push runs CI again.
   locks:
-    if: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
+    if: ${{ github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

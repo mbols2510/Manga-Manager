@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from ..clients.suwayomi import SuwayomiError, source_label
 from .render import render
 from .session import Session, require_login
+from .updates import suwayomi_link_base
 
 router = APIRouter(include_in_schema=False)
 NONE = "(none)"   # filter value for manga without a category
@@ -30,5 +31,5 @@ async def suwayomi_page(request: Request, library: str = "", source: str = "", d
                     and (not deprecated or m["deprecated"])), key=lambda m: m["title"].casefold())
     return await render(request, "suwayomi.html", active="suwayomi", page_title="Suwayomi Library", error=error,
                         manga=shown, total=len(manga), libraries=libraries, sources=sources, source_label=source_label,
-                        suwayomi_url=client.base_url,
+                        suwayomi_url=await suwayomi_link_base(request),
                         f={"library": library, "source": source, "deprecated": deprecated})

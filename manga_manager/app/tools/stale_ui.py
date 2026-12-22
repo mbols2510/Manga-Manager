@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Request
 
 from ..ui.render import render
 from ..ui.session import Session, admin_write, require_login
+from ..ui.updates import suwayomi_link_base
 from .ui_common import page, toast
 
 router = APIRouter(prefix="/tools/stale", include_in_schema=False)
@@ -19,7 +20,7 @@ async def _ctx(request: Request, category: str = "", tries: int = 0) -> dict:
     res = await c.result()
     cats = sorted({x for s in res["series"] for x in s["categories"]}, key=str.casefold)
     series = [s for s in res["series"] if not category or category in s["categories"]]
-    base = request.app.state.suwayomi.base_url
+    base = await suwayomi_link_base(request)
     return {"series": series, "all_n": len(res["series"]), "checked": res["checked"], "error": res["error"],
             "months": res.get("months") or int(await c.settings.get("stale.months")), "cats": cats, "category": category,
             "running": c.running, "tries": max(tries, 0), "suwayomi_url": base,
