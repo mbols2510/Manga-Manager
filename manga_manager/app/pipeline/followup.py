@@ -28,8 +28,15 @@ class FollowUp:
         self.p = pipeline
         self.d = pipeline.d
         self.store = pipeline.store
+        self.progress: dict | None = None
 
     async def run(self, *, force_housekeeping: bool = False) -> dict:
+        try:
+            return await self._run(force_housekeeping=force_housekeeping)
+        finally:
+            self.progress = None
+
+    async def _run(self, *, force_housekeeping: bool) -> dict:
         p, d = self.p, self.d
         cfg = await p._config()
         carries = await self.store.pending_carries()
@@ -41,12 +48,15 @@ class FollowUp:
         if not (carries or unlinked or covers or housekeeping):
             return {"idle": True, "message": "idle"}
         out = {"linked": 0, "carried": 0, "covers": 0, "errors": []}
+        if carries or unlinked:   # routine housekeeping alone is not worth a progress bar
+            self.progress = {"stage": "Follow-up", "done": 0, "total": len(carries), "current": ""}
 
         if carries or unlinked or p.covers_due:
             await progress.wait_for_scans(d.kavita, d.sleep, cfg.scan_poll_interval, cfg.scan_wait_timeout)
         if unlinked:
             out["linked"] = await self._link_new_series(cfg, unlinked)
-        for c in carries:
+        for done, c in enumerate(carries):
+            self.progress = {"stage": "Follow-up", "done": done, "total": len(carries), "current": c.series_name or ""}
             try:
                 n, left = await progress.restore(d.kavita, c.kavita_series_id, c.kavita_library_id,
                                                  list(c.chapters_read), d.sleep)

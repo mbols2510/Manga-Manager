@@ -16,7 +16,8 @@ query Categories { categories { nodes { id name order default mangas { totalCoun
 
 LIBRARY_QUERY = """
 query Library { mangas(condition: {inLibrary: true}) { nodes {
-  id title thumbnailUrl source { id displayName } categories { nodes { id name } } } } }
+  id title thumbnailUrl sourceId source { id displayName extension { isObsolete } }
+  categories { nodes { id name } } } } }
 """
 
 
@@ -49,6 +50,17 @@ mutation Enqueue($ids: [Int!]!) { enqueueChapterDownloads(input: {ids: $ids}) { 
 DELETE_DOWNLOADS_MUTATION = """
 mutation Drop($ids: [Int!]!) { deleteDownloadedChapters(input: {ids: $ids}) { chapters { id } } }
 """
+
+
+def source_label(manga: dict) -> str:
+    return manga["source"] or f"Missing source (id {manga['source_id']})"
+
+
+def _deprecation(node: dict) -> str:
+    if "source" in node and node["source"] is None:
+        return "missing"
+    extension = (node.get("source") or {}).get("extension") or {}
+    return "obsolete" if extension.get("isObsolete") else ""
 
 
 class AsyncSuwayomiClient:
@@ -93,11 +105,14 @@ class AsyncSuwayomiClient:
         return await self.cache.get("suwayomi:categories", load)
 
     async def library(self) -> list[dict]:
-        """In-library manga: [{id, title, source, thumbnail_url, categories: [name]}] (cached)."""
+        """In-library manga: [{id, title, source, source_id, deprecated, thumbnail_url, categories: [name]}] (cached).
+        `deprecated` is "", "obsolete" (Suwayomi marks the extension obsolete) or "missing" (the source is gone)."""
         async def load():
             nodes = (await self.graphql(LIBRARY_QUERY)).get("mangas", {}).get("nodes", [])
             return [{"id": int(n["id"]), "title": n.get("title") or "", "thumbnail_url": n.get("thumbnailUrl"),
                      "source": (n.get("source") or {}).get("displayName") or "",
+                     "source_id": str(n.get("sourceId") or (n.get("source") or {}).get("id") or ""),
+                     "deprecated": _deprecation(n),
                      "categories": [c["name"] for c in (n.get("categories") or {}).get("nodes", [])]} for n in nodes]
         return await self.cache.get("suwayomi:library", load)
 

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "tools/_tabs.html" %}
+<p class="lead">Sources you should move away from: Suwayomi marks the extension obsolete, or the source is no longer installed. A weekly ntfy report lists them; set the day and time under Settings.</p>
+{% if error %}<p class="formerr" role="alert">Could not read your Suwayomi library: {{ error }}</p>
+{% elif not groups %}<div class="empty"><p>No deprecated sources. Every manga is on a source Suwayomi still supports.</p></div>
+{% else %}
+  {% for g in groups %}
+  <details class="card depr">
+    <summary><strong>{{ g.source }}</strong> <span class="pill bad">{{ reasons[g.reason] }}</span> <span class="t-meta">{{ g.manga|length }} manga</span></summary>
+    <p><a href="/suwayomi?source={{ g.source_id|urlencode }}">Show these in Suwayomi Library</a></p>
+    <ul>{% for m in g.manga %}<li><a href="{{ suwayomi_url }}/manga/{{ m.id }}" target="_blank" rel="noopener">{{ m.title }}</a> <span class="t-meta">{{ m.categories|join(", ") }}</span></li>{% endfor %}</ul>
+  </details>
+  {% endfor %}
+{% endif %}
+{% endblock %}

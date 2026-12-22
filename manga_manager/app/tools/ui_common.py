@@ -14,7 +14,8 @@ from ..ui.session import Session, require_login
 # key, label, href. Every tool tab is always present for a logged-in user: whether a page is installed is not something
 # the tab bar should second-guess (it used to probe the route table, and tabs silently vanished).
 TABS = [("doubles", "Doubles", "/tools/doubles"), ("missing", "Missing", "/tools/missing"),
-        ("stale", "Stale", "/tools/stale"), ("upgrades", "Official", "/tools/upgrades"),
+        ("stale", "Stale", "/tools/stale"),
+        ("deprecated", "Deprecated", "/tools/deprecated"), ("upgrades", "Official", "/tools/upgrades"),
         ("thumbs", "Thumbnails", "/tools/thumbs"), ("media", "Media issues", "/tools/media"),
         ("cbz", "CBZ tools", "/tools/cbz"), ("collections", "Collections", "/tools/collections"),
         ("workflow", "Workflow", "/tools/workflow")]

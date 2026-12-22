@@ -138,3 +138,20 @@
     if (diagram) diagram.open = diagramOpen;
   });
 })();
+
+// Filter forms that apply on change, and the grid/list choice of the Suwayomi Library (remembered on this device).
+(() => {
+  document.addEventListener('change', event => { event.target.closest('form[data-autosubmit]')?.requestSubmit(); });
+  const items = document.getElementById('sw-items');
+  const show = view => {
+    items?.classList.toggle('list', view === 'list');
+    document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+  };
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-view]');
+    if (!button) return;
+    try { localStorage.setItem('mm-sw-view', button.dataset.view); } catch {}
+    show(button.dataset.view);
+  });
+  try { show(localStorage.getItem('mm-sw-view') === 'list' ? 'list' : 'grid'); } catch {}
+})();

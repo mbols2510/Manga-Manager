@@ -145,6 +145,19 @@ class CbzStore:
         f.parent.mkdir(exist_ok=True)
         f.write_text(json.dumps(origin), "utf-8")
 
+    # -- edited but not yet saved to the library or downloaded ----------------------------------------------
+    def set_dirty(self, file_id: str, dirty: bool) -> None:
+        f = self._init() / ".dirty" / file_id
+        self.path(file_id)
+        if dirty:
+            f.parent.mkdir(exist_ok=True)
+            f.touch()
+        else:
+            f.unlink(missing_ok=True)
+
+    def is_dirty(self, file_id: str) -> bool:
+        return (self._init() / ".dirty" / file_id).is_file()
+
     def add_from_library(self, src: Path, origin: dict, limit: int) -> dict:
         """Copy one library .cbz into the scratch folder (the original is only read). -> info or {'name','error'}."""
         name = safe_name(src.name)
@@ -179,6 +192,7 @@ class CbzStore:
                 try:
                     info = self.describe(d.name)
                     info["from_library"] = self._origin_file(d.name).is_file()
+                    info["dirty"] = self.is_dirty(d.name)
                     out.append(info)
                 except CbzError:
                     pass
@@ -216,6 +230,7 @@ class CbzStore:
         self.path(file_id)
         shutil.rmtree(self.scratch / file_id, ignore_errors=True)
         self._origin_file(file_id).unlink(missing_ok=True)
+        (self.scratch / ".dirty" / file_id).unlink(missing_ok=True)
 
     def clear(self) -> None:
         for d in self._init().iterdir():
@@ -223,6 +238,7 @@ class CbzStore:
 
     def edit(self, file_id: str, changes: dict) -> dict:
         self._write(self.path(file_id), changes)
+        self.set_dirty(file_id, True)
         return self.describe(file_id)
 
     @staticmethod
@@ -251,7 +267,8 @@ class CbzStore:
         for f in files:
             if changes[f["id"]]:
                 self._write(self.path(f["id"]), changes[f["id"]])
-        return [self.describe(f["id"]) for f in files]
+                self.set_dirty(f["id"], True)
+        return [{**self.describe(f["id"]), "changed": bool(changes[f["id"]])} for f in files]
 
     def zip_selected(self, ids: list[str]) -> Path:
         """A zip of the chosen archives in the scratch folder; the caller deletes it."""

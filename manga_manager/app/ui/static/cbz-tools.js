@@ -181,3 +181,25 @@
     if (f && e.detail.target?.id === "series-cards") { sync(f); clearPlan(f); }
   });
 })();
+
+// CBZ editor: warn before leaving with edits that are neither in the library nor downloaded (a reload empties the page).
+(() => {
+  let applying = false;
+  const writes = event => /\/tools\/cbz\/(bulk\/apply|f\/)/.test(event.detail.pathInfo?.requestPath || "") && event.detail.requestConfig?.verb === "post";
+  document.body.addEventListener("htmx:beforeRequest", event => { if (writes(event)) applying = true; });
+  document.body.addEventListener("htmx:afterRequest", event => { if (writes(event)) applying = false; });
+  window.addEventListener("beforeunload", event => {
+    if (applying || document.querySelector("#cbz-list [data-dirty]")) event.preventDefault();
+  });
+  const downloaded = rows => rows.forEach(row => {
+    if (!row.textContent.includes("not in the library")) row.removeAttribute("data-dirty");
+  });
+  document.addEventListener("click", event => {
+    const link = event.target.closest("#cbz-list a[download]");
+    if (link) downloaded([link.closest(".t-row")]);
+  });
+  document.addEventListener("submit", event => {
+    if (event.target.id !== "cbz-form") return;
+    downloaded([...event.target.querySelectorAll("input[name=ids]:checked")].map(box => box.closest(".t-row")));
+  });
+})();

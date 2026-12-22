@@ -31,6 +31,7 @@ templates.env.globals["asset_v"] = ASSET_V
 
 NAV = [  # key, label, href, icon path(s)
     ("updates", "Updates", "/updates", '<path d="M4 11 12 4l8 7v9H4z"/>'),
+    ("suwayomi", "Suwayomi Library", "/suwayomi", '<path d="M4 5h16v14H4z"/>'),
     ("libraries", "Libraries", "/libraries", '<path d="M5 4v16M10 4v16M15 5l4 14"/>'),
     ("aliases", "Aliases", "/aliases", '<path d="M4 7h16M4 12h10M4 17h6"/>'),
     ("tools", "Tools", "/tools", '<path d="M14.7 6.3a4 4 0 0 0-5 5L4 17l3 3 5.7-5.7a4 4 0 0 0 5-5l-2.4 2.4-2.3-.7-.7-2.3z"/>'),
@@ -54,6 +55,7 @@ async def render(request: Request, name: str, status_code: int = 200, **ctx):
 # Shared navigation keeps the same line-icon language across desktop, search and mobile.
 UI_ICONS = {
     "updates": '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    "suwayomi": '<path d="M12 6C9 4 5 4 3 5v14c2-1 6-1 9 1 3-2 7-2 9-1V5c-2-1-6-1-9 1Zm0 0v14"/>',
     "libraries": '<path d="M4 4v16M8 4v16M12 4v16M16 4l4 15"/>',
     "aliases": '<path d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 1 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 0)"/>',
     "tools": '<path d="m14 6 4-3a6 6 0 0 1-7 8L4 18a2 2 0 0 0 3 3l7-7a6 6 0 0 0 7-8l-3 4-4-4Z"/>',
@@ -66,6 +68,7 @@ UI_ICONS = {
     "doubles": '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
     "missing": '<path d="M8 3H4v18h16V3h-4M9 3h6v4H9zM8 12h8m-8 4h4"/>',
     "stale": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "deprecated": '<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>',
     "upgrades": '<path d="m12 3 8 4v6c0 4-8 8-8 8s-8-4-8-8V7l8-4Z"/><path d="m8 12 3 3 5-6"/>',
     "thumbs": '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1"/><path d="m3 17 5-5 4 4 4-6 5 7"/>',
     "media": '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4m0 3h.01"/>',
@@ -77,12 +80,14 @@ UI_ICONS = {
 }
 PAGE_DESCRIPTIONS = {
     "Updates": "Your collection, one chapter at a time.",
+    "Suwayomi Library": "Every manga, where it lives and where it comes from.",
     "Libraries": "A home for everything you love to read.",
     "Aliases": "Different names. The same great story.",
     "Settings": "Make Manga Manager work your way.",
     "Doubles": "A cleaner library starts with one good copy.",
     "Missing chapters": "Find the gaps in your collection.",
     "Stale manga": "See which stories have gone quiet.",
+    "Deprecated sources": "Know which sources to leave behind.",
     "Official upgrades": "Keep the best version of every chapter.",
     "Thumbnail cleanup": "A little housekeeping for your covers.",
     "Media issues": "Every page readable, every chapter in place.",
