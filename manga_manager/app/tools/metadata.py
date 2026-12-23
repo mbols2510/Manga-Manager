@@ -14,6 +14,7 @@ import asyncio
 import logging
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -23,6 +24,7 @@ from .models import ToolState
 from ..pipeline.comicinfo import normalize_title
 from ..pipeline.config import load_config
 from ..pipeline.matching import KavitaIndex, KSeries
+from ..pipeline.preferred import identity
 from .kv import KV, audit
 from .stale import title_key
 
@@ -58,9 +60,23 @@ def parse_status(text: str) -> str | None:
 def known_chapters(mu: dict) -> float:
     """How far the series goes. `latest_chapter` is only the newest release entered there (often 0 or a season's
     number), so the "94 Chapters" at the top of the status text counts too."""
-    head = (mu.get("status_text") or "").strip().split("\n")[0]
-    counted = re.search(r"(\d+)\s+chapters", head, re.I)
-    return max(float(mu.get("latest_chapter") or 0), float(counted.group(1)) if counted else 0.0)
+    lines = [line.strip() for line in (mu.get("status_text") or "").strip().split("\n") if line.strip()]
+    seasons = [line for line in lines if re.match(r"(s\d|season)", line, re.I)]
+    counts = [float(n) for line in (seasons if len(seasons) > 1 else lines[:1]) for n in re.findall(r"(\d+)\s+chapters", line, re.I)]
+    return max(float(mu.get("latest_chapter") or 0), sum(counts))
+
+
+def highest_owned(folder: Path) -> float:
+    """The highest chapter number among the files in a series folder, from the names alone. Blocking."""
+    found = 0.0
+    try:
+        for f in folder.iterdir():
+            known = identity(f.name) if f.suffix.lower() in (".cbz", ".zip", ".cbr", ".epub", ".pdf") else None
+            if known:
+                found = max(found, float(known[2]))
+    except (OSError, ValueError):
+        pass
+    return found
 
 
 def suwayomi_status(statuses) -> str | None:
@@ -171,6 +187,10 @@ class Metadata:
                 fields.pop("how", None)
                 fields.pop("id", None)
                 fields.pop("candidates", None)
+            data = fields.get("data")
+            if data and (old.get("how") == "none" or (old.get("id") and data["id"] != old["id"])):
+                fields.pop("data")
+                fields.pop("fetched", None)
             old.update(fields)
             return old
         return await self.kv.update(key, merge, default={})
@@ -206,7 +226,18 @@ class Metadata:
                 cfg = await self.settings.all()
                 groups = await self._groups()
                 stored = await self.entries()
+                series = await self._series(groups)
                 for key, g in groups.items():
+                    # an alias or a rename changes the key: the user's pick moves along
+                    if key not in stored:
+                        for title in g["titles"]:
+                            old = stored.get(title_key(title)) or {}
+                            if old.get("how") in ("manual", "none"):
+                                stored[key] = await self._save(key, dict(old))
+                                break
+                    if key in series:
+                        owned = await asyncio.to_thread(lambda: max(highest_owned(f) for _, f in series[key]))
+                        g["have"] = owned or g["have"]
                     await self._save(key, {"name": g["name"], "statuses": sorted(set(g["statuses"])), "have": g["have"],
                                            "present": True})
                 for key in set(stored) - set(groups) if groups else ():
@@ -217,7 +248,10 @@ class Metadata:
                     todo.sort(key=lambda k: (stored.get(k) or {}).get("fetched") or (stored.get(k) or {}).get("searched") or "")
                     for key in todo[:max(0, int(cfg["mu.max_per_run"]))]:
                         try:
-                            await self._look_up(key, groups[key], stored.get(key) or {}, now)
+                            entry = await self.kv.get(key) or {}       # as it is now: a pick may be newer
+                            if not due_for_lookup(entry, now):
+                                continue
+                            await self._look_up(key, groups[key], entry, now)
                             done["looked_up"] += 1
                         except MangaUpdatesBusy as exc:
                             done["error"] = str(exc)
@@ -226,7 +260,7 @@ class Metadata:
                             done["error"] = str(exc)
                             log.warning("MangaUpdates lookup of %s failed: %s", groups[key]["name"], exc)
                 if cfg["status.sync"]:
-                    done["statuses"] = await self._sync_status(groups, await self.entries())
+                    done["statuses"] = await self._sync_status(groups, series, await self.entries())
                 done["message"] = f"{done['looked_up']} looked up, {done['statuses']} Kavita status(es) updated"
             except Exception as exc:  # noqa: BLE001 - shown on the page
                 log.exception("MangaUpdates run failed")
@@ -250,10 +284,30 @@ class Metadata:
         await audit(self.sm, actor, "mu.not_listed", key, None)
 
     # ------------------------------------------------------------------ Kavita
-    async def _sync_status(self, groups: dict[str, dict], stored: dict[str, dict]) -> int:
+    async def _series(self, groups: dict[str, dict]) -> dict[str, list[tuple[int, Path]]]:
+        """The Kavita series (id, folder) of each manga, one per library it is filed in. Only a series that carries
+        one of the manga's titles counts: a guess could put the status on somebody else."""
         cfg = await load_config(self.settings, self.sm, self.data_dir)
         index = KavitaIndex([KSeries.from_dto(d) for d in await self.kavita.all_series()])
-        wanted: dict[int, tuple[str, int]] = {}
+        out: dict[str, list[tuple[int, Path]]] = {}
+        for key, g in groups.items():
+            wanted = {normalize_title(t) for t in g["titles"]} - {""}
+            for m in g["entries"]:
+                library = cfg.library_for_category(m["categories"])
+                if library is None:
+                    continue
+                series = index.find(library.kavita_library_id, *g["titles"])
+                if series is None or not wanted & {normalize_title(clean_title(n)) for n in (
+                        series.name, series.original_name, series.localized_name) if n}:
+                    continue
+                found = (series.id, library.path / series.folder_name)
+                if found not in out.setdefault(key, []):
+                    out[key].append(found)
+        return out
+
+    async def _sync_status(self, groups: dict[str, dict], series: dict[str, list[tuple[int, Path]]],
+                           stored: dict[str, dict]) -> int:
+        claims: dict[int, list[tuple[str, int]]] = {}
         for key, g in groups.items():
             entry = stored.get(key) or {}
             mu = entry.get("data") or {}
@@ -261,14 +315,10 @@ class Metadata:
             if not status:
                 continue
             value = kavita_status(status, g["have"], known_chapters(mu))
-            for m in g["entries"]:
-                library = cfg.library_for_category(m["categories"])
-                if library is None:
-                    continue
-                series = index.find(library.kavita_library_id, *g["titles"])
-                if series:
-                    wanted[series.id] = (g["name"], value)
-                    break
+            for series_id, _folder in series.get(key, []):
+                claims.setdefault(series_id, []).append((g["name"], value))
+        # two manga that disagree about one Kavita series: neither is written
+        wanted = {sid: found[0] for sid, found in claims.items() if len({v for _, v in found}) == 1}
         applied = await self.meta.get("applied", {}) or {}
         changed = 0
         for series_id, (name, value) in wanted.items():

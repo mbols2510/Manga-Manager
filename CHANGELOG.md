@@ -14,8 +14,9 @@
 ### Changed
 - **Each chapter is ranked, not only the manga title:** official > group > unofficial, read from the scanlator in the
   file name. The better file replaces the other before it reaches Kavita; between two equal files the newest wins and
-  the old one goes to the trash. Parts, seasons and extras are kept apart. *Preferred sources* off keeps both files as
-  before.
+  the old one goes to the trash. Both names must clearly say the same season, volume, number and part, and a file with
+  less than half the pages never pushes out the other; when in doubt both are kept. *Preferred sources* off keeps both
+  files as before.
 
 ## 4.4.8 - 2026-12-23
 

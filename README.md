@@ -286,9 +286,10 @@ two lists filled without anyone moving a file:
 
 Titles with `(Official)`, `(Uncensored)` or both are preferred sources. Every incoming chapter is compared with the file
 Kavita has for that number: first by this title rank, then by the scanlator in the file name (official > a group >
-unofficial). The better file wins and the other goes to the trash; between two equal files the newest wins. Files that
-differ in a part, season or extra marker are different chapters. A replacement with fewer than `src.min_page_pct` percent
-of the old page count keeps both, and `src.enabled` off keeps both always. **Move chapters** (reprocess)
+unofficial). The better file wins and the other goes to the trash; between two equal files the newest wins. Between
+files of the same title rank both names must say the same season, volume, number and part, else both are kept; files
+that differ in a part, season, volume or extra are always different chapters. A file with fewer than `src.min_page_pct`
+percent (between equal title ranks at least 50 %) of the other's pages never pushes it out: both are kept, and `src.enabled` off keeps both always. **Move chapters** (reprocess)
 moves chapters that were filed under the Suwayomi name into the Kavita series folder after you added an alias.
 
 ### Libraries

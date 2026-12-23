@@ -99,6 +99,36 @@ def test_the_chapter_count_in_the_status_beats_a_stray_latest_chapter():
     assert v["key"] == "behind"
 
 
+def test_season_counts_add_up():
+    assert md.known_chapters({"status_text": "S1: 80 Chapters (Complete)\nS2: 70 Chapters (Complete)"}) == 150
+
+
+async def test_a_long_retry_after_holds_and_a_web_page_is_an_error():
+    clock, sent = Clock(), []
+    c = client(lambda r: sent.append(1) or httpx.Response(429, headers={"Retry-After": "3600"}), clock)
+    for _ in range(2):
+        with pytest.raises(mu.MangaUpdatesBusy):
+            await c.search("a")
+    assert len(sent) == 1
+    with pytest.raises(mu.MangaUpdatesError):
+        await client(lambda r: httpx.Response(200, text="<html>maintenance</html>"), Clock()).search("a")
+
+
+async def test_a_pick_made_during_a_run_survives(env):
+    await env.settings.set_many({"mu.max_per_run": 10, "status.sync": False})
+
+    class Picking(MangaUpdates):
+        async def series(self, sid):
+            if sid == 5:
+                await m.kv.update("solo leveling", lambda old: {**old, "id": 77, "how": "manual"}, default={})
+            return await super().series(sid)
+    m = md.Metadata(sessionmaker=env.sm, suwayomi=Suwayomi(), kavita=Kavita(), client=Picking(),
+                    settings=env.settings, data_dir=env.data)
+    await m.run()
+    row = (await m.entries())["solo leveling"]
+    assert row["id"] == 77 and row["how"] == "manual" and not row.get("data")
+
+
 def test_the_address_of_a_series_page_holds_its_id():
     assert series_id("https://www.mangaupdates.com/series/6z1uqw7/solo-leveling") == 15180124327
     assert series_id(" 42 ") == 42 and series_id("solo") is None

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import time
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 import httpx
 
@@ -32,6 +34,10 @@ def retry_after(value: str | None, attempt: int) -> float:
     try:
         return max(float(value), 1.0)
     except (TypeError, ValueError):
+        pass
+    try:                                        # the other allowed form: an HTTP date
+        return max((parsedate_to_datetime(value) - datetime.now(timezone.utc)).total_seconds(), 1.0)
+    except (TypeError, ValueError):
         return 10.0 * (attempt + 1)
 
 
@@ -43,12 +49,15 @@ class AsyncMangaUpdatesClient:
         self.sleep, self.clock, self.min_interval = sleep, clock, min_interval
         self._lock = asyncio.Lock()
         self._last: float | None = None
+        self._blocked_until = 0.0          # a long Retry-After holds for later calls too
 
     async def aclose(self) -> None:
         await self._http.aclose()
 
     async def _request(self, method: str, path: str, **kwargs) -> dict:
         async with self._lock:
+            if self.clock() < self._blocked_until:
+                raise MangaUpdatesBusy("MangaUpdates asked to wait; trying again later")
             for attempt in range(ATTEMPTS):
                 if self._last is not None:
                     wait = self.min_interval - (self.clock() - self._last)
@@ -63,12 +72,16 @@ class AsyncMangaUpdatesClient:
                 if resp.status_code in (429, 503):
                     delay = retry_after(resp.headers.get("Retry-After"), attempt)
                     if delay > MAX_WAIT or attempt == ATTEMPTS - 1:
+                        self._blocked_until = self.clock() + delay
                         raise MangaUpdatesBusy(f"MangaUpdates asked to slow down (HTTP {resp.status_code})")
                     await self.sleep(delay)
                     continue
                 if resp.status_code >= 400:
                     raise MangaUpdatesError(f"MangaUpdates returned HTTP {resp.status_code}")
-                return resp.json()
+                try:
+                    return resp.json()
+                except ValueError as exc:       # e.g. a maintenance page
+                    raise MangaUpdatesError("MangaUpdates sent something that is not data") from exc
 
     async def search(self, title: str, perpage: int = 10) -> list[dict]:
         """[{id, title, hit_title, type, year, url}], best hit first."""
