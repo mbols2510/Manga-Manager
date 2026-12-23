@@ -133,7 +133,7 @@ def _age_days(stamp: str | None, now: datetime) -> float:
 
 
 def due_for_lookup(entry: dict, now: datetime) -> bool:
-    if entry.get("how") == "none":                      # "not on MangaUpdates", said by the user
+    if entry.get("how") == "none":                      # ignored by the user
         return False
     if entry.get("id"):
         done = parse_status((entry.get("data") or {}).get("status_text", "")) in ("complete", "cancelled")
@@ -286,10 +286,15 @@ class Metadata:
                                                "data": data, "fetched": now.isoformat()}, default={})
         await audit(self.sm, actor, "mu.pick", key, {"series": data["id"], "title": data["title"]})
 
-    async def not_listed(self, key: str, actor: str) -> None:
+    async def ignore(self, key: str, actor: str) -> None:
+        """Leave this manga alone: no lookups, and no status written to Kavita."""
         await self.kv.update(key, lambda old: {**(old or {}), "id": None, "how": "none", "candidates": [], "data": None},
                              default={})
-        await audit(self.sm, actor, "mu.not_listed", key, None)
+        await audit(self.sm, actor, "mu.ignore", key, None)
+
+    async def unignore(self, key: str, actor: str) -> None:
+        await self.kv.update(key, lambda old: {**(old or {}), "how": "", "searched": None, "fetched": None}, default={})
+        await audit(self.sm, actor, "mu.unignore", key, None)
 
     # ------------------------------------------------------------------ Kavita
     async def _series(self, groups: dict[str, dict]) -> dict[str, list[tuple[int, Path]]]:
@@ -318,6 +323,8 @@ class Metadata:
         claims: dict[int, list[tuple[str, int]]] = {}
         for key, g in groups.items():
             entry = stored.get(key) or {}
+            if entry.get("how") == "none":
+                continue
             mu = entry.get("data") or {}
             status = parse_status(mu.get("status_text", "")) or suwayomi_status(g["statuses"])
             if not status:
