@@ -67,14 +67,14 @@ Open `http://<host>:8080` and log in with the admin from `.env`.
 The `compose.yaml` of this repository (shown in full so you can see what the container gets; `.env.example` lists every variable):
 
 ```yaml
-# Manga Manager 5.1.0: download this file and .env.example, then
+# Manga Manager 5.1.1: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:5.1.0) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:5.1.1) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -184,7 +184,8 @@ Every variable the code reads (`manga_manager/app/config.py`, `settings_store.py
 | `COVER_FONT_DIR` | empty | extra folder searched for fonts when drawing EPUB covers (the image ships `fonts-noto-cjk` and `fonts-dejavu-core`) |
 | `LOG_LEVEL` | `INFO` | log level of the app (`WARNING` quiets job results and request timings) |
 | `MM_SLOW_REQUEST_MS` | `800` | requests slower than this are logged at WARNING |
-| `FORWARDED_ALLOW_IPS` | `*` | which proxy addresses may set `X-Forwarded-*` (see [Reverse proxy](#reverse-proxy-logging-and-api)) |
+| `FORWARDED_ALLOW_IPS` | private networks | which proxy addresses may set `X-Forwarded-*` (see [Reverse proxy](#reverse-proxy-logging-and-api)) |
+| `MM_HOME_IP` | empty | `auto`: look up this server's public address every 10 minutes and treat it as home for the login limit |
 | `PORT` | `8080` | port inside the container; leave it, change `WEB_PORT` instead |
 | `PUID`, `PGID`, `UMASK`, `TZ` | `1000`, `1000`, `002` (compose), `Europe/Brussels` | user, group, file mode mask and time zone (quiet hours, digest hour and log times use `TZ`) |
 | `WEB_PORT`, `SUWAYOMI_DOWNLOADS`, `MANGA_ROOT`, `NOVELS_INPUT` | `8080`, `./suwayomi-downloads`, `./manga`, `./novels` | used by `compose.yaml` only (host port and host folders) |
@@ -513,10 +514,14 @@ card** and explains HTTP errors (a 403 from ntfy names the missing token).
 
 ## Reverse proxy, logging and API
 
-- **Reverse proxy** (Traefik, Caddy, nginx): terminate https there and forward to port 8080. uvicorn trusts
-  `X-Forwarded-Proto/For` from any address by default (`FORWARDED_ALLOW_IPS=*`) because the container is normally only
-  reachable through the proxy; set `FORWARDED_ALLOW_IPS` to your proxy's address(es), comma separated, to narrow it. Without
-  trusted forwarded headers an https site is seen as http (wrong cookie flags, login throttling by the proxy's address).
+- **Reverse proxy** (Traefik, Caddy, nginx): terminate https there and forward to port 8080. `X-Forwarded-Proto/For`
+  are trusted from private network addresses, and the visitor is the right-most address that is not trusted, so a faked
+  header is ignored. Set `FORWARDED_ALLOW_IPS` (comma separated addresses or networks) to replace the list: needed for a
+  proxy with a public address, and behind a CDN add its ranges (and let your proxy pass its header on). Without trusted
+  forwarded headers an https site is seen as http and every visitor looks like the proxy.
+- **Login limit** (`/login` and the API's Basic login): 8 failures per 10 minutes for an address and user name, and 30 for
+  a user name from all addresses together. The second does not apply to an address that already logged in as that user,
+  or to the home address (`MM_HOME_IP=auto`). A restart clears it.
   The session cookie is `Secure` when the request arrived over https. Notifications need the public address in
   *Dashboard link in messages*. The dashboard has no sub-path setting; serve it on its own host name. The interactive API
   docs (`/docs`, `/openapi.json`) describe the API only and need no login.

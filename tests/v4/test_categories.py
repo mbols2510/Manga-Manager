@@ -6,7 +6,7 @@ from manga_manager.app.models import Library, Update
 from manga_manager.app.pipeline.notify_text import build_embed, render_message
 from manga_manager.app.settings_store import DEFAULTS
 
-from .test_ui import H, _reset_throttle, ui  # noqa: F401
+from .test_ui import H, ui  # noqa: F401
 
 
 def test_glob_and_plain_name_matching():

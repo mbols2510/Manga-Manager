@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from manga_manager.app.models import Alias, AliasHidden, Library, Update
 from manga_manager.app.services import backup
-from .test_ui import H, _reset_throttle, ui, ui_viewer  # noqa: F401  (fixtures)
+from .test_ui import H, ui, ui_viewer  # noqa: F401  (fixtures)
 
 
 async def seed(app, tmp_path, n_extra=0):

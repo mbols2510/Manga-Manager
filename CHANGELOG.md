@@ -1,5 +1,19 @@
 # Changelog
 
+## 5.1.1 - 2026-12-23
+
+### Security
+- **The login limit now covers the API** (HTTP Basic), which had none, and parallel requests can no longer slip past it.
+  A user name also gets at most 30 failures per 10 minutes across all addresses; an address that logged in before, and
+  the home address (`MM_HOME_IP=auto`), are not held to that second limit.
+- Password hashing no longer runs on the event loop, so a burst of logins cannot stall the app.
+- **Changed default:** `X-Forwarded-*` is trusted from private network addresses only, no longer from anywhere. If your
+  proxy has a public address, or a CDN sits in front, set `FORWARDED_ALLOW_IPS`.
+
+### Fixed
+- A database error (such as a PostgreSQL restart) no longer stops a scheduled job until the app is restarted.
+- One notification that fails in an unexpected way no longer blocks the rest of the queue.
+
 ## 5.1.0 - 2026-12-23
 
 ### Added

@@ -6,7 +6,7 @@ from sqlalchemy import select
 from manga_manager.app.models import Alias
 from manga_manager.app.pipeline.similar import similar_series, score
 
-from .test_ui import H, _reset_throttle, ui  # noqa: F401
+from .test_ui import H, ui  # noqa: F401
 
 KAVITA = [{"id": 1, "name": "Someone Stop Her!", "libraryId": 1}, {"id": 2, "name": "Someone Else", "libraryId": 1},
           {"id": 3, "name": "Totally Different", "libraryId": 2}, {"id": 4, "name": "Someone Stop Her Now", "libraryId": 1}]

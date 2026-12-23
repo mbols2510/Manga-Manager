@@ -182,3 +182,28 @@ async def test_no_cover_without_a_dashboard_address(sm, schema, no_env):
                              replaced=[], duplicates=[])
     await box.deliver_due()
     assert "attach" not in got[0]
+
+
+@pytest.mark.parametrize("digest", [False, True])
+async def test_one_broken_notification_does_not_stop_the_queue(sm, schema, no_env, digest):
+    """Audit R5: an error that is not an httpx.HTTPError counts against its row only, without its text."""
+    def handler(request):
+        if b"broken" in request.content:
+            raise ValueError("Invalid header value b'Bearer tk_secret\\n'")
+        return httpx.Response(200)
+
+    store = SettingsStore(sm)
+    await store.set_many({"notify.ntfy_url": "https://ntfy.example", "notify.delay_seconds": 0,
+                          "notify.digest": digest, "notify.quiet_hours": ""})
+    update = {"title": "broken", "media": "manga", "is_new": False, "category": "c", "chapters": [], "replaced": [],
+              "duplicates": []}
+    async with sm() as s, s.begin():
+        first = [Outbox(channel="ntfy", target="t", payload=update) for _ in range(2 if digest else 1)]
+        good = Outbox(channel="ntfy", target="t", payload={"raw": {"message": "fine"}})
+        s.add_all([*first, good])
+    out = await OutboxService(sm, store, transport=httpx.MockTransport(handler)).deliver_due()
+    assert out["sent"] == 1 and out["retry"] == len(first)
+    async with sm() as s:
+        rows = list((await s.execute(select(Outbox).where(Outbox.id.in_([r.id for r in first])))).scalars())
+    assert all(r.attempts == 1 and r.last_error.startswith("ValueError") and "tk_secret" not in r.last_error
+               for r in rows)

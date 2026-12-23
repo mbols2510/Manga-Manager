@@ -91,3 +91,27 @@ async def test_runner_interval_loop(app):
     await asyncio.sleep(0.3)
     await runner.stop()
     assert len(hits) >= 2
+
+
+async def test_runner_loop_survives_a_database_failure(app):
+    """Audit R1: an error outside the job body (a PostgreSQL restart) must not end the schedule."""
+    real = app.state.sessionmaker
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("database is restarting")
+        return real()
+
+    runner = JobRunner(flaky)
+    hits = []
+
+    async def tick():
+        hits.append(1)
+
+    runner.register("tick", tick, interval=0.05)
+    runner.start()
+    await asyncio.sleep(0.4)
+    await runner.stop()
+    assert hits

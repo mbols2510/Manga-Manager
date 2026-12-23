@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import hmac
 import secrets
-import time
 from dataclasses import dataclass
 from urllib.parse import quote
 
@@ -104,25 +103,6 @@ async def admin_write(request: Request, sess: Session = Depends(csrf_protect)) -
     if sess.user.role != "admin":
         raise HTTPException(403, "Admin role required")
     return sess
-
-
-# --- login throttle: in-memory, per (ip, username); 8 failures per 10 minutes
-_FAILS: dict[str, list[float]] = {}
-
-
-def throttled(key: str) -> bool:
-    now = time.monotonic()
-    hits = [t for t in _FAILS.get(key, []) if now - t < 600]
-    _FAILS[key] = hits
-    return len(hits) >= 8
-
-
-def record_failure(key: str) -> None:
-    _FAILS.setdefault(key, []).append(time.monotonic())
-
-
-def clear_failures(key: str) -> None:
-    _FAILS.pop(key, None)
 
 
 def safe_next(value: str | None) -> str:

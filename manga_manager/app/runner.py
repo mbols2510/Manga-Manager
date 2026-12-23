@@ -99,7 +99,10 @@ class JobRunner:
                     log.debug("job %s skipped: %s", job.name, reason)
                     continue
             TRIGGER.set("schedule")
-            await self.run(job.name)
+            try:
+                await self.run(job.name)
+            except Exception:  # noqa: BLE001 - e.g. the database restarting; the next interval tries again
+                log.exception("job %s could not be run or recorded", job.name)
 
     def start(self) -> None:
         self._tasks = [asyncio.create_task(self._loop(j), name=f"job:{j.name}")
