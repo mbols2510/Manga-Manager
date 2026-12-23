@@ -45,7 +45,7 @@ async def refresh(limiter: LoginLimiter, transport: httpx.AsyncBaseTransport | N
         async with httpx.AsyncClient(timeout=10, transport=transport) as http:
             resp = await http.get(URL)
         ip = parse_trace(resp.text) if resp.status_code == 200 else None
-    except httpx.HTTPError:
+    except Exception:  # noqa: BLE001 - whatever it is, the lookup loop must go on
         ip = None
     if not ip:
         log.warning("could not look up the home address")

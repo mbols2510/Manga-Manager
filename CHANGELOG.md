@@ -1,5 +1,17 @@
 # Changelog
 
+## 5.1.3 - 2026-12-23
+
+### Security
+- A flood of logins from changing addresses no longer queues unlimited password checks: beyond 32 waiting, only home and
+  known addresses are checked. IPv6 addresses count by their /64.
+- An access token with a stray newline is no longer quoted in the error viewers can read; surrounding whitespace is
+  trimmed from it.
+
+### Fixed
+- A NUL byte in a notification server's error answer no longer blocks the queue.
+- The home-address lookup keeps running after an unexpected error.
+
 ## 5.1.2 - 2026-12-23
 
 ### Added

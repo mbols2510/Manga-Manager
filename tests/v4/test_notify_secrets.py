@@ -207,3 +207,33 @@ async def test_one_broken_notification_does_not_stop_the_queue(sm, schema, no_en
         rows = list((await s.execute(select(Outbox).where(Outbox.id.in_([r.id for r in first])))).scalars())
     assert all(r.attempts == 1 and r.last_error.startswith("ValueError") and "tk_secret" not in r.last_error
                for r in rows)
+
+
+async def _deliver(sm, handler, settings):
+    store = SettingsStore(sm)
+    await store.set_many({"notify.ntfy_url": "https://ntfy.example", "notify.delay_seconds": 0,
+                          "notify.digest": False, "notify.quiet_hours": "", **settings})
+    async with sm() as s, s.begin():
+        row = Outbox(channel="ntfy", target="t", payload={"raw": {"message": "m"}})
+        s.add(row)
+    await OutboxService(sm, store, transport=httpx.MockTransport(handler)).deliver_due()
+    async with sm() as s:
+        return await s.get(Outbox, row.id)
+
+
+async def test_a_header_error_does_not_show_the_token(sm, schema, no_env):
+    """Audit S8: httpx quotes the header value in LocalProtocolError, and viewers can read last_error."""
+    def handler(request):
+        raise httpx.LocalProtocolError("Illegal header value b'Bearer tk_secret\\nx'")
+    row = await _deliver(sm, handler, {"notify.ntfy_token": "tk_secret"})
+    assert row.last_error.startswith("LocalProtocolError") and "tk_secret" not in row.last_error
+
+
+async def test_a_nul_byte_in_an_error_answer_is_saved(sm, schema, no_env):
+    row = await _deliver(sm, lambda r: httpx.Response(500, content=b"bad\x00answer"), {})
+    assert row.attempts == 1 and "badanswer" in row.last_error
+
+
+def test_a_token_with_stray_whitespace_is_trimmed():
+    from manga_manager.app.pipeline.notify import ntfy_headers
+    assert ntfy_headers(" tk_secret\n") == {"Authorization": "Bearer tk_secret"} and ntfy_headers("\n") == {}

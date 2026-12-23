@@ -67,14 +67,14 @@ Open `http://<host>:8080` and log in with the admin from `.env`.
 The `compose.yaml` of this repository (shown in full so you can see what the container gets; `.env.example` lists every variable):
 
 ```yaml
-# Manga Manager 5.1.2: download this file and .env.example, then
+# Manga Manager 5.1.3: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:5.1.2) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:5.1.3) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -521,7 +521,8 @@ card** and explains HTTP errors (a 403 from ntfy names the missing token).
   forwarded headers an https site is seen as http and every visitor looks like the proxy.
 - **Login limit** (`/login` and the API's Basic login): 8 failures per 10 minutes for an address and user name, 30 for a
   user name from all addresses together, and 30 for an address across all names. The last two do not apply to an address that already logged in as that user,
-  or to the home address (`MM_HOME_IP`; `auto` only finds one address, so list your IPv6 prefix too if you have one). A restart clears it.
+  or to the home address (`MM_HOME_IP`; `auto` only finds one address, so list your IPv6 prefix too if you have one). IPv6 addresses count by
+  their /64, and while 32 password checks are waiting only home and known addresses get another. A restart clears it.
   The session cookie is `Secure` when the request arrived over https. Notifications need the public address in
   *Dashboard link in messages*. The dashboard has no sub-path setting; serve it on its own host name. The interactive API
   docs (`/docs`, `/openapi.json`) describe the API only and need no login.

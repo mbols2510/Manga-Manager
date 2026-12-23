@@ -61,6 +61,7 @@ def emoji_icons(cfg: dict) -> dict:
 
 
 def ntfy_headers(token: str) -> dict:
+    token = token.strip()
     return {"Authorization": f"Bearer {token}"} if token else {}
 
 
@@ -183,7 +184,7 @@ class OutboxService:
                         out["sent"] += 1
                     else:
                         db.attempts += 1
-                        db.last_error = error[:500]
+                        db.last_error = error.replace("\x00", "")[:500]      # PostgreSQL refuses NUL in text
                         if db.attempts >= MAX_ATTEMPTS:
                             db.status = "failed"
                             out["failed"] += 1
@@ -246,6 +247,8 @@ class OutboxService:
                     {"title": title, "description": message[:4000], "color": 0xF5C542}]})
                 if resp.status_code == 429:
                     return f"Discord rate limited (retry after {resp.headers.get('retry-after', '?')}s)"
+        except httpx.LocalProtocolError as exc:      # its text quotes the header, token included
+            return unexpected(channel, exc)
         except httpx.HTTPError as exc:
             return f"{type(exc).__name__}: {exc}"
         return None if resp.status_code < 400 else explain_http(channel, resp.status_code, resp.text, bool(token_of(cfg)))
@@ -298,6 +301,8 @@ class OutboxService:
                     return f"Discord rate limited (retry after {resp.headers.get('retry-after', '?')}s)"
             else:
                 return f"unknown channel {row.channel}"
+        except httpx.LocalProtocolError as exc:      # its text quotes the header, token included
+            return unexpected(row.channel, exc)
         except httpx.HTTPError as exc:
             return f"{type(exc).__name__}: {exc}"
         return None if resp.status_code < 400 else explain_http(
@@ -326,6 +331,8 @@ class OutboxService:
                     return f"Discord rate limited (retry after {resp.headers.get('retry-after', '?')}s)"
             else:
                 return f"unknown channel {row.channel}"
+        except httpx.LocalProtocolError as exc:      # its text quotes the header, token included
+            return unexpected(row.channel, exc)
         except httpx.HTTPError as exc:
             return f"{type(exc).__name__}: {exc}"
         return None if resp.status_code < 400 else explain_http(row.channel, resp.status_code, resp.text,
