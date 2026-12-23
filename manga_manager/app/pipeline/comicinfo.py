@@ -54,7 +54,7 @@ def read_comicinfo(path: Path) -> ComicInfo:
     return ComicInfo(series=text("Series"), number=text("Number"), title=text("Title"))
 
 
-_CHAPTER_IN_NAME = re.compile(r"(?:ch(?:apter)?\.?\s*)(\d+(?:\.\d+)?)", re.IGNORECASE)
+_CHAPTER_IN_NAME = re.compile(r"(?<![a-z])(?:ch(?:apter)?\.?\s*)(\d+(?:\.\d+)?)", re.IGNORECASE)
 _ANY_NUMBER = re.compile(r"(\d+(?:\.\d+)?)")
 
 

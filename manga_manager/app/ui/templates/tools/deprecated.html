@@ -2,6 +2,17 @@
 {% block content %}
 {% include "tools/_tabs.html" %}
 <p class="lead">Sources you should move away from: Suwayomi marks the extension obsolete, or the source is no longer installed. A weekly ntfy report lists them; set the day and time under Settings.</p>
+{% if failing %}
+  <h2>Failing right now</h2>
+  <p class="lead">These sources failed to update in Suwayomi's last library updates. You get one ntfy message per outage.</p>
+  {% for f in failing %}
+  <details class="card depr">
+    <summary><strong>{{ f.source }}</strong> <span class="pill bad">{{ f.failed }} of {{ f.checked }} failed</span></summary>
+    <ul>{% for t in f.titles %}<li>{{ t }}</li>{% endfor %}</ul>
+  </details>
+  {% endfor %}
+  <h2>Deprecated</h2>
+{% endif %}
 {% if error %}<p class="formerr" role="alert">Could not read your Suwayomi library: {{ error }}</p>
 {% elif not groups %}<div class="empty"><p>No deprecated sources. Every manga is on a source Suwayomi still supports.</p></div>
 {% else %}

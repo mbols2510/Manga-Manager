@@ -213,9 +213,21 @@ def doubles_setup(env, official_bytes=None):
     return folder
 
 
+async def no_ranking(env):
+    """Auto-resolve is the net for what the pipeline's own ranking leaves side by side."""
+    await env.settings.set_many({"src.enabled": False})
+
+
+async def test_ranking_settles_the_double_before_it_lands(wf):
+    folder = doubles_setup(wf.env)
+    await wf.env.run()
+    assert sorted(p.name for p in folder.iterdir()) == ["Official Chapter 5.cbz"]
+
+
 async def test_auto_resolve_keeps_the_official_file_when_the_setting_is_on(wf):
     env = wf.env
     folder = doubles_setup(env)
+    await no_ranking(env)
     await env.settings.set_many({"dc.auto_resolve": True})
     out = await env.run()
     assert out["moved"] == 1
@@ -231,6 +243,7 @@ async def test_auto_resolve_keeps_the_official_file_when_the_setting_is_on(wf):
 
 async def test_auto_resolve_is_off_by_default(wf):
     folder = doubles_setup(wf.env)
+    await no_ranking(wf.env)
     await wf.env.run()
     assert sorted(p.name for p in folder.iterdir()) == ["Ch 5.cbz", "Official Chapter 5.cbz"]
 
@@ -238,6 +251,7 @@ async def test_auto_resolve_is_off_by_default(wf):
 async def test_auto_resolve_refuses_when_the_kept_file_is_empty(wf):
     env = wf.env
     folder = doubles_setup(env, official_bytes=b"")
+    await no_ranking(env)
     await env.settings.set_many({"dc.auto_resolve": True})
     await env.run()
     assert len(list(folder.iterdir())) == 2                      # nothing trashed

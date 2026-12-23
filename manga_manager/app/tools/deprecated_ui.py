@@ -21,4 +21,5 @@ async def deprecated_page(request: Request, _: Session = Depends(require_login))
     except SuwayomiError as exc:
         error = str(exc)
     return await page(request, "tools/deprecated.html", "deprecated", "Deprecated sources", groups=groups,
-                      error=error, reasons=REASONS, suwayomi_url=await suwayomi_link_base(request))
+                      error=error, reasons=REASONS,
+                      failing=await request.app.state.tools.health.failing(), suwayomi_url=await suwayomi_link_base(request))

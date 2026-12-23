@@ -1,0 +1,28 @@
+<div id="mu-list" {% if running or tries %}hx-get="/tools/mangaupdates/list?show={{ show }}&tries={{ tries - 1 if tries else 0 }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  <div class="tl-status"><div class="status{% if running %} running{% elif res.error %} error{% endif %}"><span class="dot"></span>
+    {% if running %}Asking MangaUpdates…{% elif res.error %}Last run had a problem{% else %}{{ n_pick }} waiting for your pick{% endif %}</div>
+    <span class="meta">{% if res.checked %}Last run {{ res.checked[:16]|replace("T", " ") }} UTC · {{ res.message }}{% else %}Not run yet{% endif %}{% if n_queued %} · {{ n_queued }} still to look up{% endif %}{% if not enabled %} · lookups are off (Settings){% endif %}</span>
+    {% if res.error %}<span class="meta" style="color:var(--warn)">{{ res.error }}</span>{% endif %}
+    <span class="grow">{% for k, label, n in [("pick", "To pick", n_pick), ("linked", "Linked", n_linked), ("ignored", "Not listed", n_ignored)] %}<a class="btn sm {{ '' if show == k else 'ghost' }}" href="/tools/mangaupdates?show={{ k }}">{{ label }} ({{ n }})</a> {% endfor %}</span></div>
+  <div class="tl-list">
+    {% for r in rows %}
+    <div class="tl-row"><div class="tl-stale-row">
+      <div><h3>{{ r.name }}</h3>
+        {% if r.data %}<span class="sub"><a href="{{ r.data.url }}" target="_blank" rel="noopener">{{ r.data.title }} on MangaUpdates</a> · {{ (r.data.status_text or "no status").split("\n")[0] }}{% if r.how == "manual" %} · picked by you{% endif %}</span>{% endif %}
+        {% for c in r.candidates or [] %}
+        <div class="sub"><a href="{{ c.url }}" target="_blank" rel="noopener">{{ c.title }}</a> ({{ c.type }}{% if c.year %}, {{ c.year }}{% endif %})
+          {% if is_admin %}<button class="btn sm" type="button" hx-post="/tools/mangaupdates/pick?show={{ show }}" hx-vals='{{ {"key": r.key, "series": c.id|string}|tojson }}' hx-target="#mu-list" hx-swap="outerHTML">This one</button>{% endif %}</div>
+        {% endfor %}
+        {% if is_admin %}
+        <form hx-post="/tools/mangaupdates/pick?show={{ show }}" hx-target="#mu-list" hx-swap="outerHTML">
+          <input type="hidden" name="key" value="{{ r.key }}">
+          <input type="text" name="series" placeholder="{{ 'Change: ' if r.id else '' }}paste a MangaUpdates address" aria-label="MangaUpdates address for {{ r.name }}">
+          <button class="btn sm ghost" type="submit">Link</button>
+          {% if r.how != "none" %}<button class="btn sm ghost" type="button" hx-post="/tools/mangaupdates/not-listed?show={{ show }}" hx-vals='{{ {"key": r.key}|tojson }}' hx-target="#mu-list" hx-swap="outerHTML">Not on MangaUpdates</button>{% endif %}
+        </form>
+        {% endif %}
+      </div>
+    </div></div>
+    {% else %}<div class="empty"><p>{% if show == "pick" %}Nothing waits for a pick.{% else %}Nothing here yet.{% endif %}</p></div>{% endfor %}
+  </div>
+</div>

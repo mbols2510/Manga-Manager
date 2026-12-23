@@ -39,6 +39,9 @@ Suwayomi downloads (.cbz) --> Manga Manager --> Kavita libraries
   be moved, skipped or waits, and why).
 - **Scans** Kavita one request at a time, only while Kavita is idle; new series get a library scan, existing series a series scan.
 - **Official and uncensored sources** replace the same chapter from a lower-ranked source, with aliases for titles that differ.
+  Within one source each chapter is ranked by its scanlator: official, then a group, then unofficial.
+- **MangaUpdates** says whether a manga is finished, on hiatus or cancelled; that status is written to Kavita.
+- **Source health:** a message when a Suwayomi source keeps failing.
 - **Keeps read progress** when a chapter file is replaced (persisted, survives a restart).
 - **Covers**: every unlocked Kavita series gets the cover Suwayomi has for it.
 - **Notifies** through a queue (outbox) with retry, an optional digest and quiet hours; covers in messages use signed links.
@@ -65,14 +68,14 @@ Open `http://<host>:8080` and log in with the admin from `.env`.
 The `compose.yaml` of this repository (shown in full so you can see what the container gets; `.env.example` lists every variable):
 
 ```yaml
-# Manga Manager 4.4.8: download this file and .env.example, then
+# Manga Manager 4.5.0: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.4.8) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.5.0) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -281,9 +284,12 @@ two lists filled without anyone moving a file:
 - manga in `pipeline.no_official_categories` are listed as *No official yet*, a to-do list; they are still moved normally.
   You can hide a manga from that list and restore it from *Hidden*.
 
-Titles with `(Official)`, `(Uncensored)` or both are preferred sources: a chapter from a higher-ranked source replaces the
-file Kavita has (the old file goes to the trash), a lower-ranked one is dropped, equal ranks are kept as a duplicate, and
-a replacement with fewer than `src.min_page_pct` percent of the old page count keeps both. **Move chapters** (reprocess)
+Titles with `(Official)`, `(Uncensored)` or both are preferred sources. Every incoming chapter is compared with the file
+Kavita has for that number: first by this title rank, then by the scanlator in the file name (official > a group >
+unofficial). The better file wins and the other goes to the trash; between two equal files the newest wins. Between
+files of the same title rank both names must say the same season, volume, number and part, else both are kept; files
+that differ in a part, season, volume or extra are always different chapters. A file with fewer than `src.min_page_pct`
+percent (between equal title ranks at least 50 %) of the other's pages never pushes it out: both are kept, and `src.enabled` off keeps both always. **Move chapters** (reprocess)
 moves chapters that were filed under the Suwayomi name into the Kavita series folder after you added an alias.
 
 ### Libraries
@@ -330,6 +336,23 @@ oldest first, with a link to the manga in Suwayomi.
 Sources to move away from: the ones whose extension Suwayomi marks obsolete, and sources that are no longer installed.
 Each lists its manga and links to the filtered Suwayomi Library. When there is something to report, an ntfy message is
 sent weekly (`depr.notify_weekday` 0 = Monday, `depr.notify_hour` 9, topic `depr.topic`, empty = the doubles topic).
+
+The same tab lists **failing sources**. After each library update in Suwayomi, a source with at least
+`health.min_failed` (3) and 30 % of its manga failing, two updates in a row, is reported once by ntfy (`health.topic`),
+and once more when it works again.
+
+### Tools > MangaUpdates
+
+Every manga (entries with the same title or alias count as one) is looked up on [MangaUpdates](https://www.mangaupdates.com/),
+which is credited as the source of that data. A series links itself only when exactly one non-novel hit has that title or
+alternative title; the tab lists the others with candidates, takes a pasted series address, or lets you mark a manga as
+not listed. At most `mu.max_per_run` (100) lookups per `mu.interval_hours` (1), one request at a time at least 1.5 seconds
+apart, honouring `Retry-After`; finished series are refreshed monthly, others weekly. `mu.enabled` off sends nothing.
+
+With `status.sync` on, the publication status is written to the Kavita series and locked: Ongoing, Hiatus, Cancelled,
+**Completed** (finished and every chapter is here) or **Ended** (finished, chapters missing). MangaUpdates wins over
+Suwayomi's status. A status you locked in Kavita yourself is left alone. The Stale tab uses the same data to say why a
+manga is quiet.
 
 ### Tools > Official
 

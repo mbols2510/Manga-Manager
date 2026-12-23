@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.5.0 - 2026-12-23
+
+### Added
+- **MangaUpdates** (Tools): every manga is looked up on MangaUpdates. Exact titles link themselves, the others wait for a
+  pick on the tab. Requests are spaced at least 1.5 seconds apart, `Retry-After` is honoured and results are cached.
+- **Publication status in Kavita** (Ongoing, Hiatus, Completed, Cancelled, Ended), from MangaUpdates, else Suwayomi. A
+  status you locked in Kavita yourself is left alone. Settings > MangaUpdates switches the lookups or the writing off.
+- **Why is it stale?** The Stale tab says whether a manga is finished, on hiatus, cancelled, or your sources are behind.
+- **Source health:** an ntfy message when a source keeps failing to update in Suwayomi, and one when it works again.
+  Failing sources are listed on the Deprecated tab.
+
+### Changed
+- **Each chapter is ranked, not only the manga title:** official > group > unofficial, read from the scanlator in the
+  file name. The better file replaces the other before it reaches Kavita; between two equal files the newest wins and
+  the old one goes to the trash. Both names must clearly say the same season, volume, number and part, and a file with
+  less than half the pages never pushes out the other; when in doubt both are kept. *Preferred sources* off keeps both
+  files as before.
+
 ## 4.4.8 - 2026-12-23
 
 ### Fixed

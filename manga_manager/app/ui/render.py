@@ -68,6 +68,7 @@ UI_ICONS = {
     "doubles": '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
     "missing": '<path d="M8 3H4v18h16V3h-4M9 3h6v4H9zM8 12h8m-8 4h4"/>',
     "stale": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "mangaupdates": '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
     "deprecated": '<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>',
     "upgrades": '<path d="m12 3 8 4v6c0 4-8 8-8 8s-8-4-8-8V7l8-4Z"/><path d="m8 12 3 3 5-6"/>',
     "thumbs": '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1"/><path d="m3 17 5-5 4 4 4-6 5 7"/>',

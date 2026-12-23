@@ -30,6 +30,15 @@ TOOL_DEFAULTS = {
     "stale.interval_hours": (24, int),
     "stale.months": (6, int),
     "stale.categories": (["REGULAR", "ADULT"], list),   # Suwayomi category names; case-insensitive, globs allowed
+    # MangaUpdates
+    "mu.enabled": (True, bool),
+    "mu.interval_hours": (1, int),
+    "mu.max_per_run": (100, int),
+    "status.sync": (True, bool),
+    # Source health
+    "health.enabled": (True, bool),
+    "health.min_failed": (3, int),
+    "health.topic": ("", str),               # empty = the doubles digest topic
     # Deprecated sources
     "depr.notify_enabled": (True, bool),
     "depr.topic": ("", str),                 # empty = the doubles digest topic
@@ -88,6 +97,17 @@ GROUPS = [
         ("stale.interval_hours", "Check every (hours)", ""),
         ("stale.months", "No update for (months)", "Listed when no chapter, from any source, was uploaded for this long."),
         ("stale.categories", "Suwayomi categories to watch", "Comma separated, not case sensitive; * matches anything. A manga counts once, whichever sources carry it."),
+    ]),
+    ("MangaUpdates", [
+        ("mu.enabled", "Look manga up on MangaUpdates", "Sends the title to api.mangaupdates.com, slowly and cached. Off: only Suwayomi's status is used."),
+        ("mu.interval_hours", "Run every (hours)", ""),
+        ("mu.max_per_run", "Most lookups per run", "About two requests each, at least 1.5 seconds apart."),
+        ("status.sync", "Write the publication status to Kavita", "Sets and locks Ongoing, Hiatus, Completed, Cancelled or Ended. A status you locked in Kavita yourself is left alone."),
+    ]),
+    ("Source health", [
+        ("health.enabled", "Warn when a source keeps failing", "Read from Suwayomi's library update; one ntfy message per outage, one when it works again."),
+        ("health.min_failed", "Failed manga before it counts", "And at least 30 % of that source's manga, in two updates in a row."),
+        ("health.topic", "ntfy topic", "Empty uses the doubles digest topic."),
     ]),
     ("Deprecated sources", [
         ("depr.notify_enabled", "Send the weekly deprecated-source report", "Only when something is deprecated. Needs the ntfy server URL under Notifications."),
