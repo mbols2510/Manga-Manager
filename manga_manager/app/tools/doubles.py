@@ -900,7 +900,8 @@ class Doubles:
 
 
 def _group_files(folder: Path, wanted: set[str]) -> dict[str, list[Path]]:
-    """Files per chapter; a part 2, another season or an extra with the same number is its own group."""
+    """Files per chapter; a part 2, another volume or season or an extra with the same number is its own group, and
+    a file whose name is not a plain chapter name stands alone."""
     groups: dict[tuple, list[Path]] = {}
     if not folder.is_dir():
         return groups
@@ -908,10 +909,10 @@ def _group_files(folder: Path, wanted: set[str]) -> dict[str, list[Path]]:
         if f.is_file() and f.suffix.lower() in EXTENSIONS:
             key = chapter_key(chapter_label_fast(f))
             if key in wanted:
-                groups.setdefault((key, preferred.variant(f.name)), []).append(f)
+                groups.setdefault((key, preferred.identity(f.name) or f.name), []).append(f)
     out: dict[str, list[Path]] = {}
-    for (key, marks), files in groups.items():
-        out[" ".join((key, *marks))] = files
+    for (key, what), files in groups.items():
+        out[key if len(groups) == 1 else f"{key} {what}"] = files
     return out
 
 

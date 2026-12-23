@@ -1,7 +1,11 @@
 """Per-chapter ranking: official > group > unofficial, from the scanlator prefix of the file name."""
+import os
+import zipfile
 from pathlib import Path
 
-from manga_manager.app.pipeline.preferred import chapter_rank, make_plan, variant
+import pytest
+
+from manga_manager.app.pipeline.preferred import chapter_rank, identity, make_plan
 
 from .conftest import make_cbz
 
@@ -53,12 +57,51 @@ def test_both_versions_arriving_together_keeps_the_best(tmp_path):
     assert names(p.drop) == [("unofficial_Ch. 5.cbz", "official_Ch. 5.cbz")] and not p.replace
 
 
-def test_parts_and_extras_are_different_chapters(tmp_path):
-    assert variant("official_Ch. 5 - Part 1.cbz") != variant("official_Ch. 5 - Part 2.cbz")
-    assert variant("official_S2 Chapter 5.cbz") != variant("official_Chapter 5.cbz")
-    assert variant("mei_Chapter 5.cbz") == variant("unofficial_Ch. 5.cbz")
-    p = plan_for(tmp_path, ["official_Ch. 5 - Part 1.cbz"], ["official_Ch. 5 - Part 2.cbz"])
-    assert not p.replace and not p.drop
+def test_the_same_chapter_under_different_names():
+    assert identity("mei_Chapter 5.cbz") == identity("unofficial_Ch. 5 - The Duel.cbz") == identity("Official Chapter 5.cbz")
+    assert identity("x_Vol.2 Chapter 5.cbz") == identity("y_Volume 2 Ch.005.cbz")
+
+
+@pytest.mark.parametrize("one, other", [
+    ("a_Ch. 5 - Part 1.cbz", "b_Ch. 5 - Part 2.cbz"), ("a_S2 Chapter 5.cbz", "b_Chapter 5.cbz"),
+    ("a_Vol.1 Chapter 1.cbz", "b_Vol.2 Chapter 1.cbz"), ("Season 2_ Chapter 1.cbz", "b_Chapter 1.cbz"),
+    ("Side Story_ Chapter 5.cbz", "b_Chapter 5.cbz"), ("a_Chapter 5a.cbz", "a_Chapter 5b.cbz"),
+    ("a_Chapter 5 (1).cbz", "a_Chapter 5 (2).cbz"), ("a_Chapter 5 Part I.cbz", "a_Chapter 5 Part II.cbz"),
+    ("a_Chapter 5 (1_2).cbz", "a_Chapter 5.cbz"), ("a_Volume 3.cbz", "a_Chapter 3.cbz"),
+    ("a_Episode 30 - The Lich 2.cbz", "b_Episode 2.cbz"), ("a_Hiatus.cbz", "b_Chapter 50.cbz"),
+    ("a_Chapter 50 - Hiatus notice.cbz", "b_Chapter 50.cbz")])
+def test_different_content_is_never_the_same_chapter(one, other):
+    a, b = identity(one), identity(other)
+    assert a is None or b is None or a != b
+
+
+def pages(path, n):
+    with zipfile.ZipFile(path, "a") as zf:
+        for i in range(n):
+            zf.writestr(f"x{i:02}.jpg", b"x")
+    return path
+
+
+def test_a_short_file_never_pushes_out_a_full_one(tmp_path):
+    dest, inbox = tmp_path / "lib", tmp_path / "in"
+    pages(make_cbz(dest / "official_Ch. 5.cbz", "Series", "5"), 1)
+    labels = {pages(make_cbz(inbox / "kai_Ch. 5.cbz", "Series", "5"), 40): "5"}
+    p = make_plan(enabled=True, extensions=(".cbz",), min_page_pct=0, ranks={}, labels=labels, destination=dest, rank=0)
+    assert p.flagged and not p.drop and not p.replace
+    labels = {pages(make_cbz(inbox / "a" / "kai_Ch. 6.cbz", "Series", "6"), 40): "6",
+              make_cbz(inbox / "a" / "official_Ch. 6.cbz", "Series", "6"): "6"}
+    p = make_plan(enabled=True, extensions=(".cbz",), min_page_pct=0, ranks={}, labels=labels, destination=dest, rank=0)
+    assert p.flagged and not p.drop
+
+
+def test_an_older_download_does_not_replace_a_newer_file_of_equal_rank(tmp_path):
+    dest, inbox = tmp_path / "lib", tmp_path / "in"
+    old = make_cbz(inbox / "kai_Chapter 5.cbz", "Series", "5")
+    os.utime(old, (1_000_000, 1_000_000))
+    make_cbz(dest / "mei_Chapter 5.cbz", "Series", "5")
+    p = make_plan(enabled=True, extensions=(".cbz",), min_page_pct=0, ranks={}, labels={old: "5"}, destination=dest,
+                  rank=0)
+    assert names(p.drop) == [("kai_Chapter 5.cbz", "mei_Chapter 5.cbz")] and not p.replace
 
 
 def test_nothing_happens_when_preferred_sources_are_off(tmp_path):
@@ -69,7 +112,6 @@ def test_nothing_happens_when_preferred_sources_are_off(tmp_path):
 def test_page_share_still_protects_the_old_file(tmp_path):
     dest, inbox = tmp_path / "lib", tmp_path / "in"
     old = make_cbz(dest / "unofficial_Ch. 5.cbz", "Series", "5")
-    import zipfile
     with zipfile.ZipFile(old, "a") as zf:
         for i in range(20):
             zf.writestr(f"x{i:02}.jpg", b"x")
