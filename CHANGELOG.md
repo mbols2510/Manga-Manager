@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.4.8 - 2026-12-23
+
+### Fixed
+- **Official upgrades: the waiting period only applies to newly added series.** It counted from the moment the tool first
+  recorded a series, so after enabling the tool every series waited, and chapters that became official in that time were
+  never queued. It now counts from when the series was added to the Suwayomi library.
+
 ## 4.4.7 - 2026-12-22
 
 - Links to a manga in Suwayomi open its public address: new setting *Public Suwayomi address* (or `SUWAYOMI_PUBLIC_URL`).

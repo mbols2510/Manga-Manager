@@ -3,7 +3,7 @@
     {% if running %}Asking Suwayomi…{% elif res.error %}Last run failed{% elif res.dry %}Preview: {{ res.found|length }} chapter{{ "s" if res.found|length != 1 }} would be queued{% else %}{{ res.found|length }} chapter{{ "s" if res.found|length != 1 }} queued{% endif %}</div>
     <span class="meta">{% if res.checked %}{{ "Preview" if res.dry else "Last run" }} {{ res.checked[:16]|replace("T", " ") }} UTC · {{ res.tracked }} manga tracked{% else %}Not run yet{% endif %}{% if scheduled %} · every {{ interval }} h{% else %} · schedule off{% endif %}</span>
     {% if res.error %}<span class="meta" style="color:var(--warn)">{{ res.error }}</span>{% endif %}</div>
-  <p class="meta">Sources: {{ sources|join(", ") or "none set" }} · new manga wait {{ grace }} days · at most {{ cap }} per run</p>
+  <p class="meta">Sources: {{ sources|join(", ") or "none set" }} · newly added series wait {{ grace }} days · at most {{ cap }} per run</p>
   <div class="tl-list">
     {% for c in res.found %}
     <div class="tl-row"><div class="tl-stale-row">

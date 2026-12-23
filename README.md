@@ -65,14 +65,14 @@ Open `http://<host>:8080` and log in with the admin from `.env`.
 The `compose.yaml` of this repository (shown in full so you can see what the container gets; `.env.example` lists every variable):
 
 ```yaml
-# Manga Manager 4.4.7: download this file and .env.example, then
+# Manga Manager 4.4.8: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.4.7) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.4.8) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -339,9 +339,9 @@ every chapter again, and let this tab download only the chapters that **became o
 flipped, or an official entry appeared next to an unofficial one with the same number. The replacement of the
 unofficial file is the normal pipeline's job (Doubles keeps the official file, the other goes to the trash).
 
-No bulk downloads, by design: the first time a manga is seen it is only recorded (every chapter and its tag); for
-`upgrade.grace_days` (7) after that the record keeps absorbing what Suwayomi lists, so a newly added manga never
-downloads twice; official chapters that were never unofficial are left to Suwayomi's own rules; at most
+No bulk downloads, by design: the first time a manga is seen it is only recorded (every chapter and its tag); a series
+added to the Suwayomi library less than `upgrade.grace_days` (7) ago is only recorded too, so it never downloads twice
+while its first download is running (older series have no such wait); official chapters that were never unofficial are left to Suwayomi's own rules; at most
 `upgrade.max_per_run` (10) chapters are queued per run; a manga that still has chapters in Suwayomi's download queue is
 skipped for that run. Only sources matching `upgrade.sources` (default `MangaFire*`, globs, not case sensitive) are
 touched. **Preview** shows what a run would queue without queueing anything; **Run now** queues it. Scheduled every
