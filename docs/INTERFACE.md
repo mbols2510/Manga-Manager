@@ -1,6 +1,6 @@
 # Royal interface
 
-The v4 dashboard uses a shared dark design system across Updates, Libraries, Aliases, Settings and all ten tools. The existing routes, forms, roles and chapter operations are retained.
+The dashboard uses a shared dark design system across Updates, Libraries, Aliases, Settings and all eleven tools. The existing routes, forms, roles and chapter operations are retained.
 
 - **Appearance** in the top bar switches between Royal purple and Classic dark. This device preference is saved locally in the browser; it does not change library or account settings.
 - **Ctrl+K / Command+K** opens page search. Type a page or tool name, use the arrow keys to select a result, and press Enter. Escape closes the dialog.

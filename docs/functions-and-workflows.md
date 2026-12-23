@@ -1,8 +1,7 @@
-# Manga Manager 4.0.0 — functions and workflows (reference for optimisation / new features)
+# Manga Manager: functions and workflows (reference for optimisation and new features)
 
-Generated from a read of the 4.0.0 source in `manga_manager/app/`, `compose.yaml` and the migrations. "Line counts" are
-approximate. The 3.x code that still ships (`manga_manager/*.py`, `manga_manager/tools/`) is only reachable through
-`serve-legacy`, `run-once`, `check`, `hash-password` and `import-legacy` and is not described here, except where the importer uses it.
+A map of the code in `manga_manager/app/`, checked against version 5.0.0. "Line counts" are not kept; read the module
+docstrings for detail.
 
 ---
 
@@ -10,7 +9,7 @@ approximate. The 3.x code that still ships (`manga_manager/*.py`, `manga_manager
 
 A single Python container (FastAPI + uvicorn, async SQLAlchemy on PostgreSQL, httpx clients, Jinja2 + htmx pages) that glues
 **Suwayomi** (downloader) to **Kavita** (reader) and replaces four standalone apps (Move Manga, Double Chapters, Collection
-Management, CBZ ComicInfo editor).
+Management, CBZ ComicInfo editor). The publication status and "why is it stale" come from **MangaUpdates**.
 
 ```
 Suwayomi downloads (.cbz) ──► Manga Manager ──► Kavita libraries (folders from the `libraries` table)
@@ -31,23 +30,21 @@ Suwayomi downloads (.cbz) ──► Manga Manager ──► Kavita libraries (fo
 | Intake | `pipeline/intake.py`, `pipeline/ao3.py`, `pipeline/assets/` | novels and fanfiction, AO3 HTML to EPUB |
 | Notifications | `pipeline/notify.py` (outbox), `notify_text.py`, `digest.py`, `cover_links.py` | queue, delivery, signed cover links |
 | Guard | `pipeline/guard.py`, `ui/health.py` | per-job connection requirements, status cards |
-| Clients | `clients/kavita.py`, `clients/suwayomi.py`, `cache.py` | async API wrappers with a shared TTL cache |
+| Clients | `clients/kavita.py`, `clients/suwayomi.py`, `clients/mangaupdates.py`, `cache.py` | async API wrappers; the first two share a TTL cache, the last one spaces its requests |
 | Web | `ui/` (pages, updates, libraries, aliases, settings_page, backup_page, health, session, render, frames, templates, static), `api/` (JSON API), `security.py`, `loop_watch.py` | dashboard, login, API |
-| Tools | `tools/doubles*.py`, `missing*.py`, `cbz*.py`, `archive.py`, `collections*.py`, `combine*.py`, `workflow*.py`, `kv.py`, `settings.py`, `ui_common.py` | the Tools tabs |
-| Services | `services/aliases.py`, `libraries.py`, `backup.py`, `migrate_v3.py` | shared by UI and API, backup, 3.x import |
+| Tools | `tools/doubles*.py`, `missing*.py`, `stale*.py`, `deprecated*.py`, `metadata*.py`, `source_health.py`, `upgrades*.py`, `thumbs*.py`, `media*.py`, `cbz*.py`, `archive.py`, `collections*.py`, `combine*.py`, `workflow*.py`, `kv.py`, `settings.py`, `ui_common.py` | the Tools tabs |
+| Services | `services/aliases.py`, `libraries.py`, `backup.py` | shared by UI and API, backup |
 
 ---
 
 ## 2. Startup, CLI and process model
 
-**CLI** (`python -m manga_manager <cmd>`): `serve-v4` (default; alias `serve`) starts uvicorn on `0.0.0.0:$PORT` (8080) with
-proxy headers trusted from `FORWARDED_ALLOW_IPS` (default `*`). `import-v3 [--dry-run] [--source-schema] [-c config] [--skip-path-check]`
-imports a 3.x database. `serve-legacy`, `run-once`, `check`, `hash-password` and `import-legacy` run the 3.x code (rollback).
+**CLI** (`python -m manga_manager <cmd>`): `serve` (default; `serve-v4` is accepted too) starts uvicorn on `0.0.0.0:$PORT`
+(8080) with proxy headers trusted from `FORWARDED_ALLOW_IPS` (default `*`). `hash-password` prints a password hash.
 `--version` prints `manga_manager.__version__`.
 
-**Container** (`docker/entrypoint.sh`): refuses `PUID`/`PGID` 0, creates `/data` and `/config`, copies `config.example.yml` next to
-a missing `config.yml`, chowns `/data`, drops privileges with `setpriv`, runs `python -m manga_manager serve-v4`. Health check:
-`GET /health`.
+**Container** (`docker/entrypoint.sh`): refuses `PUID`/`PGID` 0, creates `/data` and `/config`, chowns `/data`, drops
+privileges with `setpriv`, runs `python -m manga_manager serve`. Health check: `GET /health`.
 
 **`create_app` / lifespan sequence**
 1. `BootstrapSettings` (environment) -> engine on schema `MM_DB_SCHEMA` -> one shared `TTLCache` for the Kavita and Suwayomi clients.
@@ -74,8 +71,7 @@ exclude each other through those locks.
 3. **Built-in defaults** in `DEFAULTS`.
 
 Connections (`KAVITA_URL`, `KAVITA_API_KEY`, `SUWAYOMI_*`, `DATABASE_URL`), the schema, the data dir and the bootstrap admin are
-environment only (`BootstrapSettings`). The **libraries table** is data, not configuration. `config.yml` is read only by `import-v3`
-and the Libraries page's "Import from config.yml".
+environment only (`BootstrapSettings`). The **libraries table** is data, not configuration.
 
 Settings groups (key = default): run (`run.enabled` true, `run.interval_minutes` 15); pipeline (`settle_seconds` 120,
 `wait_for_whole_manga` true, `check_download_queue` true, `extensions` `.cbz`, `official_library` `ADULT_OFFICIAL`,
@@ -84,7 +80,8 @@ Settings groups (key = default): run (`run.enabled` true, `run.interval_minutes`
 false, `scan_bulk_threshold` 5, `scan_poll_interval` 15, `scan_wait_timeout` 1800); src (`enabled`, `auto_detect`,
 `min_page_pct` 60); covers (`enabled`, `lock`, `write_file`, `file_name`); notify (ntfy url/topic/token/enabled, Discord webhook/enabled/emoji,
 `novels_*`, `dashboard_url`, `digest`, `quiet_hours`, `delay_seconds` 10); paths (`suwayomi_downloads`, `suwayomi_thumbnails`); `cache.series_ttl_seconds` 60;
-ui (`blur_categories`, `mature_categories`); tools: `dc.*`, `miss.*`, `cbz.max_upload_mb`, `col.*`. Secrets (`notify.ntfy_token`,
+ui (`blur_categories`, `mature_categories`); tools: `dc.*`, `miss.*`, `stale.*`, `mu.*`, `status.sync`, `health.*`,
+`depr.*`, `upgrade.*`, `thumbs.*`, `media.*`, `backup.*`, `cbz.max_upload_mb`, `col.*`. Secrets (`notify.ntfy_token`,
 `notify.discord_webhook`, `notify.novels_ntfy_token`, `notify.novels_discord_webhook`) are write-only on the page and excluded from backups.
 
 ---
@@ -188,16 +185,22 @@ status; emoji), 429 handling. Cover URLs are signed (`cover_links.sign`: HMAC-SH
 
 ---
 
-## 5. Preferred sources (official / uncensored) — `preferred.py`
+## 5. Preferred sources and chapter ranking: `preferred.py`
 
-- **Rank**: 0 normal, 1 official, 2 uncensored, 3 both; detected from `(Official)` / `(Uncensored)` in the Suwayomi title
-  (`src.auto_detect`) or set on an alias ("source type").
-- **`make_plan`**: for each incoming chapter and each existing file with the same `chapter_key`: higher rank -> **replace** (old file to
-  the trash); lower rank -> **drop** incoming (to the trash); equal -> keep both (duplicate). A replacement with fewer than
-  `src.min_page_pct` percent of the old page count is **flagged** and both are kept.
-- Ranks of existing files are stored per series folder in `chapter_sources`.
-- The **trash** is one table (`trash`) and one folder tree (`/data/trash/<timestamp>/`) shared by the pipeline, Doubles, Combine and
-  intake; restorable until retention (`dc.trash_retention_days`) purges it.
+- **Title rank**: 0 normal, 1 official, 2 uncensored, 3 both; from `(Official)` / `(Uncensored)` in the Suwayomi title
+  (`src.auto_detect`) or set on an alias ("source type"). Stored per file in `chapter_sources`.
+- **Chapter rank**: from the scanlator prefix of the file name (`<scanlator>_<chapter>.cbz`): official 2, group 1,
+  unofficial 0.
+- **`make_plan`**: compares each incoming chapter with the files of the series folder on (title rank, chapter rank); higher
+  **replaces** (old file to the trash), lower is **dropped** (to the trash), equal: the newest wins. Versions arriving in
+  one batch are settled among themselves first.
+- **Safety**: between equal title ranks `identity()` must give the same season, volume, number and part marks for both
+  names; between title ranks the number decides unless part, season, volume or extra differ; ComicInfo Number of the old
+  file must not contradict; a file with fewer than `src.min_page_pct` percent (equal title ranks: at least 50 %) of the
+  other's pages, or unreadable, never wins: both are kept and flagged.
+- `src.enabled` off: nothing is replaced or dropped.
+- The **trash** is one table (`trash`) and one folder tree (`/data/trash/<timestamp>/`) shared by the pipeline, Doubles,
+  the CBZ tools, media repairs and intake; restorable until retention (`dc.trash_retention_days`) purges it.
 - **Preview**: `POST /aliases/preferred-preview`, `GET /api/pipeline/preferred-preview`.
 
 ---
@@ -235,9 +238,9 @@ and queues the notification (library topic, novels destination). `preview` feeds
 
 `/` redirects to `/libraries` (logged in) or `/login`. Nav: `/updates`, `/libraries`, `/aliases`, `/tools`, `/settings`. Updates:
 `/updates`, `/updates/list`, `/updates/status`, `/updates/run`, `/updates/{id}/undo|rerun`, `/updates/simulate`. Tools: `/tools/doubles`,
-`/tools/missing`, `/tools/cbz`, `/tools/collections`, `/tools/combine`, `/tools/workflow`. Settings: `/settings`,
-`/settings/status/{target}`, `/settings/test/{target}`, `/settings/outbox/retry`, `/settings/export`, `/settings/import`,
-`/settings/import-v3`. Images: `/thumb/<id>.png`, `/kcover/<id>.png` (session or signed), `/frame/<category>/<n>`, `/tools/cover/<id>`. PWA:
+`/tools/missing`, `/tools/stale`, `/tools/deprecated`, `/tools/mangaupdates`, `/tools/upgrades`, `/tools/thumbs`, `/tools/media`,
+`/tools/cbz` (with `/tools/combine/*` behind its Combine modes), `/tools/collections`, `/tools/workflow`. Settings: `/settings`,
+`/settings/status/{target}`, `/settings/test/{target}`, `/settings/outbox/retry`, `/settings/export`, `/settings/import`. Images: `/thumb/<id>.png`, `/kcover/<id>.png` (session or signed), `/frame/<category>/<n>`, `/tools/cover/<id>`. PWA:
 `/manifest.webmanifest`, `/service-worker.js`, `/offline`, `/static/...`.
 
 ### JSON API (HTTP Basic with a dashboard account; GET any role, changes admin)
@@ -255,14 +258,14 @@ and queues the notification (library topic, novels destination). `preview` feeds
 
 ### Security model
 
-Scrypt password hashes (werkzeug-compatible, so 3.x hashes work); signed session cookie (30 days, `Secure` behind https, `SameSite=Lax`) with a per-session
+Scrypt password hashes (werkzeug-compatible); signed session cookie (30 days, `Secure` behind https, `SameSite=Lax`) with a per-session
 CSRF token required on every UI change (`X-CSRF-Token` header or `csrf` field); login throttle (8 failures per 10 minutes by address and
 user); `viewer` / `admin` roles enforced per route (`require_login`, `admin_write`, `require_admin`); signed cover links; plain 404 for
 unsigned cover requests; `X-Frame-Options: DENY`, `nosniff`. There is no sign-up and no user management page.
 
 ### Presentation
 
-Decorative frames for mature libraries (`ui/frames.py`, the 3.x `FrameStore`: `frames/<group>/*.png`, built-in fallback), blur categories,
+Decorative frames for mature libraries (`ui/frames.py` and `ui/frame_store.py`: `frames/<group>/*.png`, built-in fallback), blur categories,
 18+ badge, installable PWA, htmx fragments with toasts via `HX-Trigger`.
 
 ---
@@ -275,7 +278,7 @@ Decorative frames for mature libraries (`ui/frames.py`, the 3.x `FrameStore`: `f
 libraries in `dc.library_ids` (empty = every enabled manga library), keeps chapters with more than one file (optionally only when sizes differ),
 stores the result in `tool_state` (`dc`). Kavita paths are mapped to container paths through the libraries table (`PathMapper`).
 **Fix one chapter** (admin): keep one file, trash the others (safe-path check: inside the library folder), persist each move, rescan, drop the chapter.
-**Process all** (`BulkProcessor`): preview with the default choice (official, else newest) or per-file overrides; refusals with exact reasons
+**Process all** (`BulkProcessor`): preview with the default choice (official, else the newest that is not unofficial) or per-file overrides; refusals with exact reasons
 (`empty_keep`, `outside_root`, `missing_file`, `repeated`, `shared_path`, `single_file`, and the overridable `much_smaller`, `fewer_pages` governed by
 `src.min_page_pct`); file signatures (dev, inode, size, mtime, ctime) detect changes between preview and apply; the signed preview token
 expires after 15 minutes; apply runs in the background with progress, one rescan per series, and holds the pipeline job's lock so no run moves files meanwhile (Combine does the same). **Recheck** per series;
@@ -307,6 +310,21 @@ Job `missing` (gate every 10 min, runs every `miss.interval_hours`, and **Check 
 Kavita calls; `find_missing` = whole chapter numbers absent between lowest and highest (decimals, chapter 0, volume-only and specials ignored; a ranged file
 covers its range). Cached in `tool_state` (`miss`); per-series ignore; failed series keep their previous result.
 
+### 9.4b Stale, Deprecated, MangaUpdates, source health
+
+**Stale** (`stale*.py`, job `stale`): manga of the watched categories with no new chapter for `stale.months`, each with a
+reason from the MangaUpdates data. **Deprecated** (`deprecated*.py`): obsolete or missing sources plus the sources that
+are failing now; weekly digest. **MangaUpdates** (`metadata*.py`, `clients/mangaupdates.py`, job `mangaupdates`): links each
+manga to a series (automatic only on one exact title match), caches it in `tool_state` (`mu`), writes Kavita's publication
+status. **Source health** (`source_health.py`, job `source-health`): reads Suwayomi's library update status and alerts once
+per outage.
+
+### 9.4c Official, Thumbnails, Media issues
+
+**Official** (`upgrades*.py`): queues only chapters that became official since they were first seen. **Thumbnails**
+(`thumbs*.py`): moves orphaned Suwayomi thumbnails to a trash folder. **Media issues** (`media*.py`): repairs CBZ and EPUB
+files Kavita lists as broken.
+
 ### 9.5 Workflow tab (`tools/workflow*.py`)
 
 Graph of the real pipeline (three stages: collect, land, later), last run, guard state, outbox depth. Editable node settings (`OVERRIDES`, validated ranges, *Reset*)
@@ -326,8 +344,7 @@ Every step run/edit/toggle/delete/reset writes an `audit_log` row, shown on the 
 Settings groups and tests as in section 3; status cards (`kavita`, `suwayomi`, `ntfy`, `discord`, `db`, `paths`) run the same checks as the guard. **ConnectionGuard**
 (`pipeline/guard.py`): per-job requirements (`pipeline`: suwayomi, kavita, paths; `pipeline-followup`: kavita, suwayomi; `intake`: kavita; `outbox`: none), 20 s cache, 5 s
 timeout; scheduled jobs pause while a required connection is down. Backup: JSON `format manga-manager-backup` version 1 (settings, aliases, hidden titles,
-libraries), validated all-or-nothing, preview mode, folders missing here -> library imported disabled. `import-v3` (README, "Migrating from 3.6.3") runs in one transaction;
-a dry run rolls back.
+libraries), validated all-or-nothing, preview mode, folders missing here -> library imported disabled.
 
 ---
 
@@ -345,6 +362,14 @@ a dry run rolls back.
 | `dc-digest` | 600 s | weekly digest check |
 | `missing` | tick 600 s; every `miss.interval_hours` (6) | needs Kavita |
 | `collections` | tick 600 s; every `col.interval_hours` (24) | needs Kavita |
+| `missing-digest`, `deprecated-digest` | 600 s | weekly digest checks |
+| `stale` | tick 600 s; every `stale.interval_hours` (24) | needs Suwayomi |
+| `mangaupdates` | tick 600 s; every `mu.interval_hours` (1) | at most `mu.max_per_run` lookups, 1.5 s apart |
+| `source-health` | tick 600 s | acts once per finished Suwayomi library update |
+| `upgrades` | tick 600 s; every `upgrade.interval_hours` (6) | needs Suwayomi |
+| `thumbs`, `thumbs-trash` | every `thumbs.every_days` (7); hourly purge | |
+| `media` | tick 60 s | only while moved chapters are being watched |
+| `backup` | tick | daily settings backup to `backup.dir` |
 | `refresh-series-cache` | manual (`POST /api/jobs/refresh-series-cache/run`) | clears and warms the shared cache |
 
 Cache TTLs: series/library answers `cache.series_ttl_seconds` (60), Kavita covers 1 h. `JobRunner` records every non-idle run in `runs` (status, message, details) and shows
@@ -356,54 +381,22 @@ state through `GET /api/jobs` and `/api/jobs/runs`.
 
 **PostgreSQL, schema `mm4`** (Alembic 0001 initial, 0002 pipeline, 0003 intake, 0004 tools, 0005 collections, 0006 ignored items): `libraries`, `settings` (also holds the
 signing secret under `_ui.session_secret`), `users`, `aliases`, `alias_hidden`, `runs`, `updates`, `ignored_items`, `chapter_sources`, `cover_uploads`, `trash`, `outbox`, `carries`,
-`tool_state(namespace,key,value)` (`dc`, `miss`, `workflow`), `audit_log`, `collection_rules`, `collection_members`, `collection_runs`.
-**Files**: `/data` — `trash/<timestamp>/`, `cbz-scratch/`; `/config` — `frames/` (and `config.yml` for the import only). Logs go to stdout. The 3.x tables in `public` are never written.
+`tool_state(namespace,key,value)` (`dc`, `miss`, `workflow`, `mu`, `mu_meta`, `upgrade` and more), `audit_log`, `collection_rules`, `collection_members`, `collection_runs`.
+**Files**: `/data` — `trash/<timestamp>/`, `cbz-scratch/`; `/config` — `frames/`. Logs go to stdout.
 
 ---
 
 ## 12. Tests
 
-`tests/` (27 modules, the 3.x suite for the legacy code) and `tests/v4/` (34 modules: API, UI pages, settings, migrations, importer, pipeline, intake/AO3, outbox, tools, toolkit);
-835 tests pass and 18 are skipped at 4.0.0, against PostgreSQL (`TEST_DATABASE_URL`). `tests/v4` creates a throwaway schema per session; with pytest-xdist (`-n auto --dist loadfile`) each worker gets its own database.
-Run with `docker compose -f dev/compose.test.yml --profile test run --rm tests`; CI runs the same suite and the image publish waits for it. Kavita and Suwayomi are mocked with `httpx.MockTransport`;
-`dev/setup_stack.py` builds a real stack for manual checks.
+`tests/v4/` (API, UI pages, settings, migrations, pipeline, intake/AO3, outbox, tools, toolkit), against PostgreSQL
+(`TEST_DATABASE_URL`). It creates a throwaway schema per session; with pytest-xdist (`-n auto --dist loadfile`) each worker
+gets its own database. Run with `docker compose -f dev/compose.test.yml --profile test run --rm tests`; CI runs the same
+suite and the image publish waits for it. Kavita, Suwayomi and MangaUpdates are mocked; `dev/setup_stack.py` builds a real
+stack for manual checks.
 
 ---
 
-## 13. Observations: optimisations and ideas — status in 4.0.0
+## 13. Open ideas
 
-Numbers are those of the 3.6.3 analysis. **Delivered in 4.0.0** (details in `docs/OPTIMISATIONS.md`):
-
-| # | Item | Status |
-|---|---|---|
-| 1 | folder activity `rglob` on NAS | delivered: `scandir` + mtime cache |
-| 2 | repeated full `all_series` | delivered: one shared TTL cache |
-| 6 | blocking scan waits hold the run | delivered: follow-up job |
-| 7 | idle run rebuilds indexes | delivered: idle fast path |
-| 9, 10 | non-atomic move / series-name rewrite | delivered: temp name + replace, verified single-pass rewrite |
-| 11 | read progress lost on crash | delivered: `carries` table |
-| 13 | one offline connection pauses all | delivered: per-job requirements |
-| 14 | no notification retry | delivered: outbox with backoff |
-| 15 | secrets in files | delivered: secrets live in the database, write-only, never exported (the API still returns them, see the roadmap) |
-| 16 | audit of command steps | delivered: `audit_log` |
-| 20 | digest, quiet hours | delivered |
-| 21 | undo last move, re-run | delivered |
-| 22 | auto-resolve doubles at move time | delivered (`dc.auto_resolve`) |
-| 24 | collections by more fields, regex, remove stale | delivered |
-| 26 | multi-user levels | partly: `viewer` / `admin`; no API tokens, no user management page |
-| 29 | export/import, simulate next run | delivered |
-| - | signed cover links, intake, Combine CBZ, per-job guard, per-library notify topic | new in 4.0.0 |
-
-**Still open**
-- 3, 8: incremental Missing / Collections / Doubles checks (Kavita `lastChapterAdded` or "series the pipeline just touched") instead of one call per series.
-- 4: remember "no Suwayomi counterpart" for covers until the Suwayomi library changes (the step logs the unmatched count each pass).
-- 5: cache archive page counts (`preferred.count_pages` opens archives per conflicting chapter).
-- 12: the bulk Doubles batch is not resumable after a restart.
-- 17: dashboard widgets (chapters per week, per-source reliability, Kavita wait per run).
-- 18, 19: Suwayomi actions from Missing; per-series ignore *ranges* and a gap-age.
-- 23: official-source discovery (suggest Suwayomi titles that look like the official version of a "No official yet" manga).
-- 25: metrics endpoint / push monitor.
-- 26: API tokens, user management page.
-- 27, 28: per-series cover refresh, saved CBZ bulk templates, writing the edited file into a library.
-
-Nothing in this list was benchmarked against a production-size library.
+See [ROADMAP.md](ROADMAP.md); what was delivered is in [OPTIMISATIONS.md](OPTIMISATIONS.md) and the
+[CHANGELOG](../CHANGELOG.md).
