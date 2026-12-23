@@ -67,14 +67,14 @@ Open `http://<host>:8080` and log in with the admin from `.env`.
 The `compose.yaml` of this repository (shown in full so you can see what the container gets; `.env.example` lists every variable):
 
 ```yaml
-# Manga Manager 5.0.2: download this file and .env.example, then
+# Manga Manager 5.1.0: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:5.0.2) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:5.1.0) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -347,7 +347,8 @@ and once more when it works again.
 Every manga (entries with the same title or alias count as one) is looked up on [MangaUpdates](https://www.mangaupdates.com/),
 which is credited as the source of that data. A series links itself only when exactly one non-novel hit has that title or
 alternative title; the tab lists the others with candidates, takes a pasted series address, or lets you **ignore** a manga (no
-lookups and no status written to Kavita; *Stop ignoring* undoes it). At most `mu.max_per_run` (100) lookups per `mu.interval_hours` (1), one request at a time at least 1.5 seconds
+lookups and no status written to Kavita; *Stop ignoring* undoes it). **Unlink** removes a wrong link, which is then never
+made by itself again. Each row shows the manga's Suwayomi cover. At most `mu.max_per_run` (100) lookups per `mu.interval_hours` (1), one request at a time at least 1.5 seconds
 apart, honouring `Retry-After`; finished series are refreshed monthly, others weekly. `mu.enabled` off sends nothing.
 
 With `status.sync` on, the publication status is written to the Kavita series and locked: Ongoing, Hiatus, Cancelled,

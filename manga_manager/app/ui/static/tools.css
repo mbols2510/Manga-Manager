@@ -90,3 +90,17 @@ table.tl td { padding: 10px; border-bottom: 1px solid var(--rule); vertical-alig
 .dc-force { display: block; margin-top: 8px; font-size: .85rem; line-height: 1.5; }
 .dc-force select { max-width: 100%; background: var(--ground); color: var(--ink); border: 1px solid var(--rule); border-radius: 8px; height: 34px; }
 .dc-note { margin: 0 0 8px; font-size: .82rem; color: var(--amber); }
+
+/* MangaUpdates tab: the manga's own cover beside its candidates */
+.mu-row { display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px; }
+.mu-row .tl-cover { width: 76px; height: 108px; flex: none; }
+.mu-row .tl-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mu-body { min-width: 0; flex: 1; }
+.mu-help { margin: 0 0 14px; font-size: 13px; }
+.mu-help summary { cursor: pointer; }
+.mu-help p { margin: 8px 0 0; max-width: 72ch; }
+.mu-body h3 { margin: 0 0 6px; }
+.mu-body .sub { display: block; margin: 6px 0; }
+.mu-body form { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px; }
+.mu-body form input[type=text] { flex: 1 1 16rem; max-width: 30rem; }
+.mu-actions { display: flex; flex-wrap: wrap; gap: 8px; }

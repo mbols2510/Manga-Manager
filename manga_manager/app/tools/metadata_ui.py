@@ -39,7 +39,7 @@ async def _ctx(request: Request, show: str = "pick", tries: int = 0) -> dict:
     return {"rows": lists[show], "show": show, "n_pick": len(waiting), "n_linked": len(linked),
             "n_ignored": len(ignored), "n_queued": len(rows) - len(waiting) - len(linked) - len(ignored),
             "res": await m.result(), "running": m.running, "tries": max(tries, 0),
-            "enabled": bool(await m.settings.get("mu.enabled"))}
+            "enabled": bool(await m.settings.get("mu.enabled")), "covers": await m.covers() if lists[show] else {}}
 
 
 @router.get("")
@@ -74,6 +74,15 @@ async def mu_pick(request: Request, key: str = Form(...), series: str = Form("")
             message, kind = str(exc), "error"
     resp = await render(request, "tools/_mu_list.html", **await _ctx(request, show))
     resp.headers.update(toast(message, kind))
+    return resp
+
+
+@router.post("/unlink")
+async def mu_unlink(request: Request, key: str = Form(...), show: str = "linked",
+                    sess: Session = Depends(admin_write)):
+    await service(request).unlink(key, sess.user.username)
+    resp = await render(request, "tools/_mu_list.html", **await _ctx(request, show))
+    resp.headers.update(toast("Unlinked. It is under To pick."))
     return resp
 
 

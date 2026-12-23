@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.1.0 - 2026-12-23
+
+### Added
+- MangaUpdates tab: the manga's own cover (from Suwayomi) on every row, **Unlink** to remove a wrong link (it is not
+  made again by itself), and a short explanation of what a link does and what to paste in the box.
+
 ## 5.0.2 - 2026-12-23
 
 ### Fixed
