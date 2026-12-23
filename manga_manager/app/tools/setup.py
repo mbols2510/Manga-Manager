@@ -18,6 +18,7 @@ from .deprecated import DeprecatedReport
 from .doubles import Doubles
 from .kv import KV
 from .metadata import Metadata
+from .source_health import SourceHealth
 from .media_issues import MediaFixer
 from .missing import Checker
 from .stale import StaleChecker
@@ -59,6 +60,7 @@ class ToolsService:
     runner: object
     media: MediaFixer | None = None
     metadata: Metadata | None = None
+    health: SourceHealth | None = None
     _tasks: set = field(default_factory=set)
 
     def trigger(self, job: str) -> None:
@@ -103,7 +105,9 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
                        on_outbox=on_outbox)
     metadata = Metadata(sessionmaker=sessionmaker, suwayomi=suwayomi, kavita=kavita,
                         client=AsyncMangaUpdatesClient(), settings=settings, data_dir=data_dir)
-    service = ToolsService(doubles, missing, stale, upgrades, thumbs, workflow, runner, media, metadata)
+    health = SourceHealth(sessionmaker=sessionmaker, suwayomi=suwayomi, settings=settings,
+                          outbox=pipeline_service.outbox, on_outbox=on_outbox)
+    service = ToolsService(doubles, missing, stale, upgrades, thumbs, workflow, runner, media, metadata, health)
 
     # the engine hooks that exist for the Workflow tab
     pipeline.hooks.skip_category = workflow.skip_category
@@ -231,6 +235,10 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
             raise RuntimeError(result["error"])
         return {"idle": not (result.get("looked_up") or result.get("statuses")), "message": result["message"]}
 
+    async def health_gate() -> str | None:
+        return None if suwayomi is not None and suwayomi.configured else "Suwayomi is not configured"
+
+    runner.register("source-health", health.run, interval=MISSING_TICK_SECONDS, gate=health_gate, record_idle=False)
     runner.register("mangaupdates", metadata_job, interval=MISSING_TICK_SECONDS, gate=metadata_gate)
     runner.register("dc-scan", scan_job, interval=TICK_SECONDS, gate=scan_gate)
     runner.register("dc-trash", doubles.purge_expired_trash, interval=TRASH_SECONDS, record_idle=False)

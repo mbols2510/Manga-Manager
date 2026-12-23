@@ -35,6 +35,10 @@ TOOL_DEFAULTS = {
     "mu.interval_hours": (1, int),
     "mu.max_per_run": (100, int),
     "status.sync": (True, bool),
+    # Source health
+    "health.enabled": (True, bool),
+    "health.min_failed": (3, int),
+    "health.topic": ("", str),               # empty = the doubles digest topic
     # Deprecated sources
     "depr.notify_enabled": (True, bool),
     "depr.topic": ("", str),                 # empty = the doubles digest topic
@@ -99,6 +103,11 @@ GROUPS = [
         ("mu.interval_hours", "Run every (hours)", ""),
         ("mu.max_per_run", "Most lookups per run", "About two requests each, at least 1.5 seconds apart."),
         ("status.sync", "Write the publication status to Kavita", "Sets and locks Ongoing, Hiatus, Completed, Cancelled or Ended. A status you locked in Kavita yourself is left alone."),
+    ]),
+    ("Source health", [
+        ("health.enabled", "Warn when a source keeps failing", "Read from Suwayomi's library update; one ntfy message per outage, one when it works again."),
+        ("health.min_failed", "Failed manga before it counts", "And at least 30 % of that source's manga, in two updates in a row."),
+        ("health.topic", "ntfy topic", "Empty uses the doubles digest topic."),
     ]),
     ("Deprecated sources", [
         ("depr.notify_enabled", "Send the weekly deprecated-source report", "Only when something is deprecated. Needs the ntfy server URL under Notifications."),

@@ -45,6 +45,11 @@ LIBRARY_STATUS_QUERY = """
 query Status { mangas(condition: {inLibrary: true}) { nodes { id status highestNumberedChapter { chapterNumber } } } }
 """
 
+UPDATE_STATUS_QUERY = """
+query Health { lastUpdateTimestamp { timestamp } libraryUpdateStatus { jobsInfo { isRunning }
+  mangaUpdates { status manga { title source { displayName } } } } }
+"""
+
 ALL_IDS_QUERY = "query AllIds { mangas { nodes { id } } }"
 
 ENQUEUE_MUTATION = """
@@ -166,6 +171,16 @@ class AsyncSuwayomiClient:
         nodes = (await self.graphql(LIBRARY_STATUS_QUERY)).get("mangas", {}).get("nodes", [])
         return {int(n["id"]): (n.get("status") or "",
                                float((n.get("highestNumberedChapter") or {}).get("chapterNumber") or 0)) for n in nodes}
+
+    async def update_status(self) -> dict:
+        """Suwayomi's last library update: {stamp, running, updates: [{status, title, source}]}. Never cached."""
+        data = await self.graphql(UPDATE_STATUS_QUERY)
+        status = data.get("libraryUpdateStatus") or {}
+        return {"stamp": (data.get("lastUpdateTimestamp") or {}).get("timestamp"),
+                "running": bool((status.get("jobsInfo") or {}).get("isRunning")),
+                "updates": [{"status": u.get("status"), "title": (u.get("manga") or {}).get("title") or "",
+                             "source": ((u.get("manga") or {}).get("source") or {}).get("displayName") or ""}
+                            for u in status.get("mangaUpdates") or []]}
 
     async def all_manga_ids(self) -> set[int]:
         """Every manga id Suwayomi still knows, in the library or not. Never cached."""
