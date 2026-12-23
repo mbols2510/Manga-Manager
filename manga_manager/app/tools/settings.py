@@ -99,7 +99,7 @@ GROUPS = [
         ("upgrade.enabled", "Queue official versions on a schedule", "Turn 'Ignore re-uploaded chapters' ON in Suwayomi; this downloads only chapters that became official afterwards. Preview always works."),
         ("upgrade.interval_hours", "Check every (hours)", ""),
         ("upgrade.sources", "Suwayomi sources to watch", "Comma separated source names, not case sensitive; * matches anything, e.g. MangaFire*. Other sources are never touched."),
-        ("upgrade.grace_days", "Newly seen manga wait (days)", "A manga is only recorded when first seen and for this long after, so a new manga never downloads twice."),
+        ("upgrade.grace_days", "Newly added series wait (days)", "A series added to the Suwayomi library less than this long ago is only recorded, so it never downloads twice while its first download is running."),
         ("upgrade.max_per_run", "Most chapters queued per run", "The rest wait for the next run."),
     ]),
     ("Thumbnail cleanup", [

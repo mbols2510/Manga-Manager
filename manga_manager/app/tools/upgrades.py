@@ -7,8 +7,8 @@ asks Suwayomi to download only the chapters that BECAME official after we last l
 
 Safety, because a wrong guess means hundreds of downloads:
 - the first time a manga is seen it is only recorded (a snapshot of every chapter and its tag): nothing is queued;
-- for `upgrade.grace_days` after that the snapshot keeps absorbing whatever Suwayomi lists, so a freshly added manga
-  never double-downloads;
+- a series added to the Suwayomi library less than `upgrade.grace_days` ago is still downloading its chapters, so its
+  snapshot keeps absorbing whatever Suwayomi lists and it never double-downloads. Older series have no such wait;
 - a chapter qualifies only when it is official now AND it was not official in the snapshot AND (it was in the snapshot
   as unofficial, or its number had an unofficial entry). Official chapters that were never unofficial are left to
   Suwayomi's normal download rules;
@@ -49,7 +49,7 @@ def _num(n: float) -> str:
 
 def find_upgrades(entries: list[dict], state: dict, now: datetime, grace_days: float, cap: int,
                   busy: set[int] | None = None) -> tuple[list[dict], dict]:
-    """entries: [{id, title, source, chapters: [{id, number, scanlator, downloaded}]}].
+    """entries: [{id, title, source, added (epoch seconds in the library, 0 unknown), chapters: [{id, number, scanlator, downloaded}]}].
     state: {str(manga_id): {"seen": iso, "known": [chapter ids], "off": [official chapter ids], "un": [numbers]}}.
     -> (candidates [{manga_id, title, chapter_id, number, redownload}], new_state). At most `cap` candidates; the
     ones over the cap are not absorbed, so they come back next run."""
@@ -64,7 +64,8 @@ def find_upgrades(entries: list[dict], state: dict, now: datetime, grace_days: f
         cur_off = {c["id"] for c in ch if is_official(c["scanlator"])}
         cur_un = {_num(c["number"]) for c in ch if is_unofficial(c["scanlator"])}
         prev = state.get(key)
-        in_grace = prev is not None and now - datetime.fromisoformat(prev["seen"]) < timedelta(days=grace_days)
+        added = e.get("added") or 0
+        in_grace = added > 0 and now.timestamp() - added < timedelta(days=grace_days).total_seconds()
         if prev is None or in_grace:
             new_state[key] = {"seen": prev["seen"] if prev else now.isoformat(), "known": sorted(cur_ids),
                               "off": sorted(cur_off), "un": sorted(cur_un | set(prev["un"] if prev else []))}
@@ -127,7 +128,9 @@ class Upgrader:
         patterns = list(cfg["upgrade.sources"])
         lib = await self.suwayomi.library()
         ids = sorted(m["id"] for m in lib if source_selected(m["source"], patterns))
+        added = {m["id"]: m.get("added", 0) for m in lib}
         entries = await self.suwayomi.library_chapters(ids) if ids else []
+        entries = [{**e, "added": added.get(e["id"], 0)} for e in entries]
         busy = {int((q.get("manga") or {}).get("id")) for q in await self.suwayomi.download_queue()
                 if (q.get("manga") or {}).get("id") is not None}
         state = await self.kv.get("state") or {}

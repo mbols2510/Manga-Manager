@@ -16,7 +16,7 @@ query Categories { categories { nodes { id name order default mangas { totalCoun
 
 LIBRARY_QUERY = """
 query Library { mangas(condition: {inLibrary: true}) { nodes {
-  id title thumbnailUrl sourceId source { id displayName extension { isObsolete } }
+  id title thumbnailUrl sourceId inLibraryAt source { id displayName extension { isObsolete } }
   categories { nodes { id name } } } } }
 """
 
@@ -105,14 +105,15 @@ class AsyncSuwayomiClient:
         return await self.cache.get("suwayomi:categories", load)
 
     async def library(self) -> list[dict]:
-        """In-library manga: [{id, title, source, source_id, deprecated, thumbnail_url, categories: [name]}] (cached).
+        """In-library manga: [{id, title, source, source_id, deprecated, thumbnail_url, added, categories: [name]}] (cached).
+        `added` is when the manga went into the library (epoch seconds, 0 when unknown).
         `deprecated` is "", "obsolete" (Suwayomi marks the extension obsolete) or "missing" (the source is gone)."""
         async def load():
             nodes = (await self.graphql(LIBRARY_QUERY)).get("mangas", {}).get("nodes", [])
             return [{"id": int(n["id"]), "title": n.get("title") or "", "thumbnail_url": n.get("thumbnailUrl"),
                      "source": (n.get("source") or {}).get("displayName") or "",
                      "source_id": str(n.get("sourceId") or (n.get("source") or {}).get("id") or ""),
-                     "deprecated": _deprecation(n),
+                     "deprecated": _deprecation(n), "added": int(n.get("inLibraryAt") or 0),
                      "categories": [c["name"] for c in (n.get("categories") or {}).get("nodes", [])]} for n in nodes]
         return await self.cache.get("suwayomi:library", load)
 

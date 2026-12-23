@@ -17,8 +17,9 @@ def ch(id, n, scan, downloaded=True):
     return {"id": id, "number": float(n), "scanlator": scan, "downloaded": downloaded}
 
 
-def manga(id, chapters, title="M"):
-    return {"id": id, "title": title, "source": "MangaFire (EN)", "chapters": chapters}
+def manga(id, chapters, title="M", added=NOW - timedelta(days=300)):
+    """added: when the series went into the Suwayomi library (long ago unless a test says otherwise)."""
+    return {"id": id, "title": title, "source": "MangaFire (EN)", "added": added.timestamp(), "chapters": chapters}
 
 
 def test_tags_and_sources():
@@ -34,19 +35,26 @@ def test_first_sight_only_records_and_never_queues():
     assert found == [] and len(state["1"]["known"]) == 60 and state["1"]["un"] == ["61.0"]
 
 
-def test_grace_period_absorbs_new_rows_then_flip_is_found():
-    e0 = [manga(1, [ch(1, 1, "unofficial"), ch(2, 2, "unofficial")])]
+def test_newly_added_series_absorbs_during_grace_then_flip_is_found():
+    e0 = [manga(1, [ch(1, 1, "unofficial"), ch(2, 2, "unofficial")], added=NOW)]
     _, st = find_upgrades(e0, {}, NOW, 7, 10)
-    # inside the grace period an official row appears: absorbed, not queued
-    e1 = [manga(1, [ch(1, 1, "unofficial"), ch(2, 2, "unofficial"), ch(3, 1, "official", False)])]
+    # a series added to Suwayomi less than 7 days ago is still downloading: absorbed, not queued
+    e1 = [manga(1, [ch(1, 1, "unofficial"), ch(2, 2, "unofficial"), ch(3, 1, "official", False)], added=NOW)]
     found, st = find_upgrades(e1, st, NOW + timedelta(days=2), 7, 10)
     assert found == [] and 3 in st["1"]["off"]
     # after the grace period chapter 2 flips to official on the same row (not downloaded again by Suwayomi)
-    e2 = [manga(1, [ch(1, 1, "unofficial"), ch(2, 2, "official", True), ch(3, 1, "official", False)])]
+    e2 = [manga(1, [ch(1, 1, "unofficial"), ch(2, 2, "official", True), ch(3, 1, "official", False)], added=NOW)]
     found, st = find_upgrades(e2, st, LATER, 7, 10)
     assert [(c["chapter_id"], c["redownload"]) for c in found] == [(2, True)]
     again, _ = find_upgrades(e2, st, LATER, 7, 10)
     assert again == []                                                  # queued once, never twice
+
+
+def test_grace_period_does_not_apply_to_an_older_series_the_tool_has_only_just_recorded():
+    _, st = find_upgrades([manga(1, [ch(1, 130.1, "unofficial")])], {}, NOW, 7, 10)
+    e = [manga(1, [ch(2, 130.1, "official", False)])]                  # the official row replaced the unofficial one
+    found, _ = find_upgrades(e, st, NOW + timedelta(days=3), 7, 10)
+    assert [c["chapter_id"] for c in found] == [2]
 
 
 def test_new_official_row_next_to_unofficial_number_is_found_but_plain_new_chapters_are_not():
@@ -76,10 +84,11 @@ class FakeSuwayomi:
         self.entries, self.ids, self.enqueued, self.deleted = list(entries), set(ids), [], []
 
     async def library(self):
-        return [{"id": e["id"], "source": e["source"]} for e in self.entries]
+        return [{"id": e["id"], "source": e["source"], "added": e.get("added", 0)} for e in self.entries]
 
     async def library_chapters(self, ids):
-        return [e for e in self.entries if e["id"] in ids]
+        # like Suwayomi's chapter query: no added date here, it comes from library()
+        return [{k: v for k, v in e.items() if k != "added"} for e in self.entries if e["id"] in ids]
 
     async def download_queue(self):
         return []
