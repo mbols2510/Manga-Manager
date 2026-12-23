@@ -11,6 +11,7 @@ locked there by hand is left alone.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -77,6 +78,13 @@ def highest_owned(folder: Path) -> float:
     except (OSError, ValueError):
         pass
     return found
+
+
+def row_key(name: str) -> str:
+    """The `tool_state` key of a manga. The column holds 80 characters and titles can be far longer: those keep their
+    start and get a digest of the whole title."""
+    key = title_key(name)
+    return key if len(key) <= 80 else f"{key[:63]}~{hashlib.sha1(key.encode()).hexdigest()[:16]}"
 
 
 def suwayomi_status(statuses) -> str | None:
@@ -166,7 +174,7 @@ class Metadata:
         for m in library:
             alias = aliases.get(title_key(m["title"]))
             name = alias or clean_title(m["title"])
-            key = title_key(name)
+            key = row_key(name)
             if not key:
                 continue
             g = groups.setdefault(key, {"name": name, "titles": [], "statuses": [], "have": 0.0, "entries": []})
@@ -231,7 +239,7 @@ class Metadata:
                     # an alias or a rename changes the key: the user's pick moves along
                     if key not in stored:
                         for title in g["titles"]:
-                            old = stored.get(title_key(title)) or {}
+                            old = stored.get(row_key(title)) or {}
                             if old.get("how") in ("manual", "none"):
                                 stored[key] = await self._save(key, dict(old))
                                 break

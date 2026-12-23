@@ -4,8 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request
 
 from ..ui.render import render
-from .metadata import clean_title, verdict
-from .stale import title_key
+from .metadata import clean_title, row_key, verdict
 from ..ui.session import Session, admin_write, require_login
 from ..ui.updates import suwayomi_link_base
 from .ui_common import page, toast
@@ -24,7 +23,7 @@ async def _ctx(request: Request, category: str = "", tries: int = 0, why: str = 
     res = await c.result()
     cats = sorted({x for s in res["series"] for x in s["categories"]}, key=str.casefold)
     known = await request.app.state.tools.metadata.entries()
-    series = [{**s, "why": verdict(known.get(title_key(clean_title(s["name"]))))}
+    series = [{**s, "why": verdict(known.get(row_key(clean_title(s["name"]))))}
               for s in res["series"] if not category or category in s["categories"]]
     reasons = [(k, label, n) for k, label in WHY if (n := sum(1 for s in series if (s["why"] or {}).get("key", "") == k))]
     if why:
