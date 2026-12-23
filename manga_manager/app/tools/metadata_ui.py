@@ -69,7 +69,7 @@ async def mu_pick(request: Request, key: str = Form(...), series: str = Form("")
         message, kind = "Paste a MangaUpdates series address or number", "error"
     else:
         try:
-            await service(request).pick(key, number, sess.username)
+            await service(request).pick(key, number, sess.user.username)
         except MangaUpdatesError as exc:
             message, kind = str(exc), "error"
     resp = await render(request, "tools/_mu_list.html", **await _ctx(request, show))
@@ -77,8 +77,19 @@ async def mu_pick(request: Request, key: str = Form(...), series: str = Form("")
     return resp
 
 
-@router.post("/not-listed")
-async def mu_not_listed(request: Request, key: str = Form(...), show: str = "pick",
+@router.post("/ignore")
+async def mu_ignore(request: Request, key: str = Form(...), show: str = "pick",
                         sess: Session = Depends(admin_write)):
-    await service(request).not_listed(key, sess.username)
-    return await render(request, "tools/_mu_list.html", **await _ctx(request, show))
+    await service(request).ignore(key, sess.user.username)
+    resp = await render(request, "tools/_mu_list.html", **await _ctx(request, show))
+    resp.headers.update(toast("Ignored"))
+    return resp
+
+
+@router.post("/unignore")
+async def mu_unignore(request: Request, key: str = Form(...), show: str = "ignored",
+                      sess: Session = Depends(admin_write)):
+    await service(request).unignore(key, sess.user.username)
+    resp = await render(request, "tools/_mu_list.html", **await _ctx(request, show))
+    resp.headers.update(toast("Looked up again on the next run", "info"))
+    return resp

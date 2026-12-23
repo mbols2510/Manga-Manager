@@ -11,7 +11,7 @@ from manga_manager.app.tools import metadata as md
 from manga_manager.app.tools import settings as _register  # noqa: F401
 from manga_manager.app.tools.metadata_ui import series_id
 
-from .test_pages import admin  # noqa: F401 - fixture
+from .test_pages import H, admin  # noqa: F401 - fixtures
 
 
 class Clock:
@@ -144,6 +144,33 @@ async def test_a_very_long_title_does_not_stop_the_run(env):
     assert len(await m.entries()) == 2 and md.row_key(long + "One") in await m.entries()
 
 
+async def test_the_buttons_on_the_tab(admin, tapp):
+    m = tapp.tools.metadata
+    m.client = MangaUpdates()
+    await m.kv.set("solo leveling", {"name": "Solo Leveling", "present": True, "searched": "2026-01-01T00:00:00+00:00",
+                                     "how": "", "candidates": [hit(5, "Solo Leveling")]})
+    h = H(admin)
+    page = await admin.get("/tools/mangaupdates")
+    assert "This one" in page.text and "Ignore" in page.text
+    r = await admin.post("/tools/mangaupdates/ignore", headers=h, data={"key": "solo leveling"})
+    assert r.status_code == 200 and (await m.entries())["solo leveling"]["how"] == "none"
+    assert "Stop ignoring" in (await admin.get("/tools/mangaupdates?show=ignored")).text
+    r = await admin.post("/tools/mangaupdates/unignore", headers=h, data={"key": "solo leveling"})
+    assert r.status_code == 200 and (await m.entries())["solo leveling"]["how"] == ""
+    r = await admin.post("/tools/mangaupdates/pick", headers=h, data={"key": "solo leveling", "series": "5"})
+    assert r.status_code == 200 and (await m.entries())["solo leveling"]["how"] == "manual"
+
+
+async def test_an_ignored_manga_gets_no_status(env):
+    await env.settings.set_many({"mu.max_per_run": 10})
+    kavita = Kavita()
+    m = md.Metadata(sessionmaker=env.sm, suwayomi=Suwayomi(), kavita=kavita, client=MangaUpdates(),
+                    settings=env.settings, data_dir=env.data)
+    await m.ignore("solo leveling", "admin")
+    await m.run()
+    assert not kavita.updates
+
+
 def test_the_address_of_a_series_page_holds_its_id():
     assert series_id("https://www.mangaupdates.com/series/6z1uqw7/solo-leveling") == 15180124327
     assert series_id(" 42 ") == 42 and series_id("solo") is None
@@ -181,6 +208,9 @@ class Kavita:
 class MangaUpdates:
     def __init__(self):
         self.calls = []
+
+    async def aclose(self):
+        pass
 
     async def search(self, title):
         self.calls.append(("search", title))

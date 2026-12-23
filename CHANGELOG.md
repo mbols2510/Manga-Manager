@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.0.2 - 2026-12-23
+
+### Fixed
+- **MangaUpdates tab: *This one*, *Link* and *Not on MangaUpdates* answered with an error 500.**
+
+### Changed
+- *Not on MangaUpdates* is now **Ignore**, on every row, with *Stop ignoring* on the Ignored tab. An ignored manga is not
+  looked up and no status is written to Kavita for it.
+
 ## 5.0.1 - 2026-12-23
 
 ### Fixed
