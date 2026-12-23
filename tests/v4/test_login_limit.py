@@ -86,7 +86,7 @@ async def test_failures_expire_and_the_table_stays_small():
         await guess(lim, "1.1.1.1")
     for i in range(200):
         await guess(lim, f"10.1.{i}.1", "x" * 5000 + str(i % 3))
-    assert lim.size() <= 100 and all(len(k[-1]) <= 64 for k in lim.keys())
+    assert lim.size() <= 100 and all(len(k[-1]) <= 64 for k in lim.keys())  # names are cut
     assert await guess(lim, "1.1.1.1") == "blocked"      # flooding does not evict a blocked address
     now[0] = 601
     assert await guess(lim, "1.1.1.1") == "wrong"
@@ -155,3 +155,31 @@ async def test_home_lookup_keeps_the_last_value_on_failure():
         raise httpx.ConnectError("down")
     await refresh(lim, httpx.MockTransport(boom))
     assert lim.home_ip == "203.0.113.9"
+
+
+async def test_a_success_does_not_reset_guesses_from_a_shared_address():
+    lim = LoginLimiter()
+    for _ in range(7):
+        await guess(lim, "1.1.1.1")
+    assert await guess(lim, "1.1.1.1", verify=ok()) == "ok"
+    assert [await guess(lim, "1.1.1.1") for _ in range(2)] == ["wrong", "blocked"]
+
+
+async def test_random_user_names_from_one_address_are_stopped():
+    lim = LoginLimiter()
+    got = [await guess(lim, "1.1.1.1", f"user{i}") for i in range(31)]
+    assert got == ["wrong"] * 30 + ["blocked"]
+    lim.home_ip = "7.7.7.7"
+    assert [await guess(lim, "7.7.7.7", f"user{i}") for i in range(31)][-1] == "wrong"
+
+
+async def test_an_error_while_checking_is_not_a_wrong_password():
+    lim = LoginLimiter()
+
+    async def broken():
+        raise OSError("database is restarting")
+
+    for _ in range(40):
+        with pytest.raises(OSError):
+            await lim.check("1.1.1.1", "admin", broken)
+    assert await guess(lim, "1.1.1.1", verify=ok()) == "ok"

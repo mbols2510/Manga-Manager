@@ -4,8 +4,8 @@
 
 ### Security
 - **The login limit now covers the API** (HTTP Basic), which had none, and parallel requests can no longer slip past it.
-  A user name also gets at most 30 failures per 10 minutes across all addresses; an address that logged in before, and
-  the home address (`MM_HOME_IP=auto`), are not held to that second limit.
+  A user name also gets at most 30 failures per 10 minutes across all addresses, and an address at most 30 across all
+  names; an address that logged in before, and the home address (`MM_HOME_IP=auto`), are not held to those two limits.
 - Password hashing no longer runs on the event loop, so a burst of logins cannot stall the app.
 - **Changed default:** `X-Forwarded-*` is trusted from private network addresses only, no longer from anywhere. If your
   proxy has a public address, or a CDN sits in front, set `FORWARDED_ALLOW_IPS`.

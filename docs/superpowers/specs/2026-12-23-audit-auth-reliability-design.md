@@ -15,7 +15,9 @@ notification URL stops the whole queue.
 - 8 failures per 10 minutes per (address, user name), as today.
 - 30 failures per 10 minutes per user name. Known addresses are exempt from this cap only: an address that
   logged in successfully since the last restart, and the home public address.
-- The attempt is recorded before any `await`, so parallel requests cannot slip past. A success removes it.
+- 30 failures per 10 minutes per address across user names, with the same exemptions (added after review).
+- A success removes only its own attempt. An error while checking is not a failure.
+- The attempt is recorded before any `await`, so parallel requests cannot slip past.
 - User names are capped at 64 characters and the table at a fixed size (S10, same code).
 
 **Home address:** `MM_HOME_IP=auto` makes the app ask `https://www.cloudflare.com/cdn-cgi/trace` for its public

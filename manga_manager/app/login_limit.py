@@ -1,8 +1,9 @@
 """Failed-login limit shared by /login and HTTP Basic. In memory, so a restart clears it.
 
-Two counters, both over 10 minutes: 8 failures per (address, user name), and 30 per user name so that changing
-address does not give unlimited guesses. The second one does not apply to the home address or to an address that
-has logged in as that user before, so nobody can lock the owner out from elsewhere."""
+Three counters, all over 10 minutes: 8 failures per (address, user name); 30 per user name, so that changing address
+does not give unlimited guesses; and 30 per address, so that changing the name does not queue unlimited password
+hashing. The last two do not apply to the home address or to an address that has logged in as that user before, so
+nobody can lock the owner out from elsewhere."""
 from __future__ import annotations
 
 import asyncio
@@ -14,6 +15,7 @@ from typing import Any
 WINDOW = 600
 PAIR_LIMIT = 8
 NAME_LIMIT = 30
+ADDRESS_LIMIT = 30
 NAME_LENGTH = 64
 
 
@@ -41,21 +43,32 @@ class LoginLimiter:
         pair = (ip, name)
         async with self._one_at_a_time(pair):       # parallel guesses cannot all pass the count before any fails
             capped = ip != self.home_ip and pair not in self._known
-            if len(self._hits(pair)) >= PAIR_LIMIT or (capped and len(self._hits((name,))) >= NAME_LIMIT):
+            wide = [(("name", name), NAME_LIMIT), (("address", ip), ADDRESS_LIMIT)] if capped else []
+            if any(len(self._hits(key)) >= limit for key, limit in [(pair, PAIR_LIMIT), *wide]):
                 raise Blocked
             stamp = self._clock()
-            self._add(pair, stamp)                  # counted before the await, taken back on success
-            if capped:
-                self._add((name,), stamp)
-            user = await verify()
+            counted = [pair, *(key for key, _ in wide)]
+            for key in counted:
+                self._add(key, stamp)
+            try:
+                user = await verify()
+            except Exception:           # not a wrong password; a cancelled request stays counted
+                self._take_back(counted, stamp)
+                raise
             if user:
-                self._fails.pop(pair, None)
-                if capped and stamp in self._fails.get((name,), []):
-                    self._fails[(name,)].remove(stamp)
+                # only this attempt: clearing the address would let a guesser behind it start over after each login
+                self._take_back(counted, stamp)
                 if len(self._known) >= self._max:
                     del self._known[next(iter(self._known))]
                 self._known[pair] = None
             return user
+
+    def _take_back(self, keys: list[tuple[str, ...]], stamp: float) -> None:
+        for key in keys:
+            if stamp in self._fails.get(key, []):
+                self._fails[key].remove(stamp)
+                if not self._fails[key]:
+                    del self._fails[key]
 
     @asynccontextmanager
     async def _one_at_a_time(self, pair: tuple[str, str]):

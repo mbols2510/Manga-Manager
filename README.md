@@ -517,10 +517,10 @@ card** and explains HTTP errors (a 403 from ntfy names the missing token).
 - **Reverse proxy** (Traefik, Caddy, nginx): terminate https there and forward to port 8080. `X-Forwarded-Proto/For`
   are trusted from private network addresses, and the visitor is the right-most address that is not trusted, so a faked
   header is ignored. Set `FORWARDED_ALLOW_IPS` (comma separated addresses or networks) to replace the list: needed for a
-  proxy with a public address, and behind a CDN add its ranges (and let your proxy pass its header on). Without trusted
+  proxy with a public address, or to name only your proxy so that other machines on the LAN cannot fake an address; behind a CDN add its ranges (and let your proxy pass its header on). Without trusted
   forwarded headers an https site is seen as http and every visitor looks like the proxy.
-- **Login limit** (`/login` and the API's Basic login): 8 failures per 10 minutes for an address and user name, and 30 for
-  a user name from all addresses together. The second does not apply to an address that already logged in as that user,
+- **Login limit** (`/login` and the API's Basic login): 8 failures per 10 minutes for an address and user name, 30 for a
+  user name from all addresses together, and 30 for an address across all names. The last two do not apply to an address that already logged in as that user,
   or to the home address (`MM_HOME_IP=auto`). A restart clears it.
   The session cookie is `Secure` when the request arrived over https. Notifications need the public address in
   *Dashboard link in messages*. The dashboard has no sub-path setting; serve it on its own host name. The interactive API
