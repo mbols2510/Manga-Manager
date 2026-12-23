@@ -91,6 +91,14 @@ def test_verdicts():
     assert md.kavita_status("complete", 80, 100) == md.ENDED and md.kavita_status("complete", 100, 100) == md.COMPLETED
 
 
+def test_the_chapter_count_in_the_status_beats_a_stray_latest_chapter():
+    assert md.known_chapters({"status_text": "120 Chapters (Complete)", "latest_chapter": 0}) == 120
+    assert md.known_chapters({"status_text": "17 Chapters (Ongoing)", "latest_chapter": 23}) == 23
+    assert md.known_chapters({"status_text": "3 Volumes (Complete)\n\nS2: 40 Chapters", "latest_chapter": 31}) == 31
+    v = md.verdict({"data": {"status_text": "94 Chapters (Ongoing)", "latest_chapter": 17}, "have": 40})
+    assert v["key"] == "behind"
+
+
 def test_the_address_of_a_series_page_holds_its_id():
     assert series_id("https://www.mangaupdates.com/series/6z1uqw7/solo-leveling") == 15180124327
     assert series_id(" 42 ") == 42 and series_id("solo") is None

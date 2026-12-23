@@ -55,6 +55,14 @@ def parse_status(text: str) -> str | None:
     return None
 
 
+def known_chapters(mu: dict) -> float:
+    """How far the series goes. `latest_chapter` is only the newest release entered there (often 0 or a season's
+    number), so the "94 Chapters" at the top of the status text counts too."""
+    head = (mu.get("status_text") or "").strip().split("\n")[0]
+    counted = re.search(r"(\d+)\s+chapters", head, re.I)
+    return max(float(mu.get("latest_chapter") or 0), float(counted.group(1)) if counted else 0.0)
+
+
 def suwayomi_status(statuses) -> str | None:
     have = set(statuses)
     return next((ours for theirs, ours in _SUWAYOMI if theirs in have), None)
@@ -80,7 +88,7 @@ def verdict(entry: dict | None) -> dict | None:
         return None
     mu, have = entry.get("data") or {}, float(entry.get("have") or 0)
     status, source = parse_status(mu.get("status_text", "")), "MangaUpdates"
-    latest = float(mu.get("latest_chapter") or 0)
+    latest = known_chapters(mu)
     if not status:
         status, source = suwayomi_status(entry.get("statuses") or []), "Suwayomi"
     if not status:
@@ -89,7 +97,7 @@ def verdict(entry: dict | None) -> dict | None:
         key, label = ("finished", "Finished") if not latest or have >= latest else (
             "missing", f"Finished, you are missing chapters (you have {have:g} of {latest:g})")
     elif status == "ongoing" and latest > have + 1:
-        key, label = "behind", f"Your sources are behind: chapter {latest:g} is out, you have {have:g}"
+        key, label = "behind", f"Your sources are behind: {latest:g} chapters are out, you have {have:g}"
     else:
         key, label = {"ongoing": ("quiet", "Still running, nothing newer anywhere"),
                       "hiatus": ("hiatus", "On hiatus"), "cancelled": ("cancelled", "Cancelled")}[status]
@@ -252,7 +260,7 @@ class Metadata:
             status = parse_status(mu.get("status_text", "")) or suwayomi_status(g["statuses"])
             if not status:
                 continue
-            value = kavita_status(status, g["have"], float(mu.get("latest_chapter") or 0))
+            value = kavita_status(status, g["have"], known_chapters(mu))
             for m in g["entries"]:
                 library = cfg.library_for_category(m["categories"])
                 if library is None:
