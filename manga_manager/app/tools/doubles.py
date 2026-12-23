@@ -204,7 +204,8 @@ def _pct(a: int, b: int) -> int:
 
 
 def choose_keep(files: list[dict], keep_file_id=None, min_page_pct: int = 60, force: bool = False) -> tuple[dict, str]:
-    """Which file of a double to keep: official (newest official), else the newest; `keep_file_id` overrides.
+    """Which file of a double to keep: official (newest official), else the newest that is not "unofficial", else the
+    newest; `keep_file_id` overrides.
 
     Raises Refusal when keeping that file could lose the better copy: an empty file (never overridable), or a file
     with less than `min_page_pct` percent of the bytes or pages of another copy (the Settings > Preferred sources >
@@ -213,8 +214,11 @@ def choose_keep(files: list[dict], keep_file_id=None, min_page_pct: int = 60, fo
     keep = next((f for f in files if f.get("isOfficial")), None)
     reason = "Official (newest official when several exist)"
     if keep is None:
-        keep = next((f for f in files if f.get("isNewest")), files[0])
-        reason = "Newest available file"
+        best = max(preferred.chapter_rank(os.path.basename(f.get("filePath") or "")) for f in files)
+        ranked = [f for f in files if preferred.chapter_rank(os.path.basename(f.get("filePath") or "")) == best]
+        keep = next((f for f in ranked if f.get("isNewest")), None) or max(
+            ranked, key=lambda f: f.get("modifiedAt") or "")
+        reason = "Newest available file" if len(ranked) == len(files) else "Newest file that is not marked unofficial"
     if keep_file_id is not None and keep_file_id != keep["id"]:
         keep = next((f for f in files if f["id"] == keep_file_id), None)
         if keep is None:
@@ -896,15 +900,19 @@ class Doubles:
 
 
 def _group_files(folder: Path, wanted: set[str]) -> dict[str, list[Path]]:
-    groups: dict[str, list[Path]] = {}
+    """Files per chapter; a part 2, another season or an extra with the same number is its own group."""
+    groups: dict[tuple, list[Path]] = {}
     if not folder.is_dir():
         return groups
     for f in sorted(folder.iterdir()):
         if f.is_file() and f.suffix.lower() in EXTENSIONS:
             key = chapter_key(chapter_label_fast(f))
             if key in wanted:
-                groups.setdefault(key, []).append(f)
-    return groups
+                groups.setdefault((key, preferred.variant(f.name)), []).append(f)
+    out: dict[str, list[Path]] = {}
+    for (key, marks), files in groups.items():
+        out[" ".join((key, *marks))] = files
+    return out
 
 
 def _files_as_chapter(files: list[Path], mapper: PathMapper, lib_id: int) -> dict:
