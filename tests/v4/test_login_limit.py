@@ -198,3 +198,43 @@ async def test_home_networks_are_home():
     assert await guess(lim, "198.51.100.7", verify=ok()) == "ok"
     assert await guess(lim, "2001:db8:1200:100::5", verify=ok()) == "blocked"
     assert await guess(lim, "?", verify=ok()) == "blocked"
+
+
+async def test_too_many_waiting_checks_are_refused_except_from_home_and_known():
+    lim = LoginLimiter()
+    assert await guess(lim, "5.5.5.5", verify=ok()) == "ok"
+    lim.home_ip = "7.7.7.7"
+    release = asyncio.Event()
+
+    async def slow():
+        await release.wait()
+
+    queued = [asyncio.create_task(guess(lim, f"10.0.{i}.1", f"u{i}", slow)) for i in range(40)]
+    await asyncio.sleep(0.05)
+    assert sum(t.done() for t in queued) == 8        # 32 wait, the rest are refused at once
+    assert await guess(lim, "9.9.9.9", "new") == "blocked"
+    others = [asyncio.create_task(guess(lim, ip, verify=ok())) for ip in ("5.5.5.5", "7.7.7.7")]
+    assert await asyncio.gather(*others) == ["ok", "ok"]
+    release.set()
+    await asyncio.gather(*queued)
+    assert await guess(lim, "9.9.9.9", "new") == "wrong"      # a refusal was not counted, and the queue drained
+
+
+async def test_ipv6_addresses_count_by_their_64():
+    lim = LoginLimiter()
+    got = [await guess(lim, f"2001:db8:1:2::{i:x}") for i in range(1, 10)]
+    assert got == ["wrong"] * 8 + ["blocked"]
+    assert await guess(lim, "2001:db8:1:3::1") == "wrong"
+    for i in range(8):
+        await guess(lim, "::ffff:192.0.2.1")
+    assert await guess(lim, "192.0.2.1") == "blocked" and await guess(lim, "::ffff:192.0.2.2") == "wrong"
+
+
+async def test_home_lookup_survives_any_error():
+    from manga_manager.app.home_ip import refresh
+    lim = LoginLimiter()
+
+    def boom(request):
+        raise RuntimeError("not an httpx error")
+    await refresh(lim, httpx.MockTransport(boom))
+    assert lim.home_ip is None
