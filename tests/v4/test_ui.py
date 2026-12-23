@@ -341,60 +341,6 @@ async def test_live_path_and_rule_checks(ui, tmp_path, monkeypatch):
 
 
 # ------------------------------------------------------------------ legacy import
-LEGACY = """
-libraries:
-  - category: Regular
-    kavita_library_id: 1
-    path: {good}
-  - category: "Adult [18+]"
-    kavita_library_id: 2
-    path: /nonexistent/adult
-    label: Adult
-  - category: Broken
-    path: /x
-novels:
-  libraries:
-    - {{label: Fan, input: /in, kavita_library_id: 5, path: /books}}
-"""
-
-
-def test_parse_legacy_libraries():
-    libs, problems = svc.parse_legacy_libraries(LEGACY.format(good="/tmp"))
-    assert [(l.name, l.category_rule, l.kavita_library_id) for l in libs] == [
-        ("Regular", "Regular*", 1), ("Adult", "Adult [[]18+]*", 2)]
-    assert svc.rule_matches("Adult [[]18+]*", "adult [18+] extra")
-    assert any("libraries[3]" in p for p in problems) and any("novels" in p for p in problems)
-    assert svc.parse_legacy_libraries("a: [")[1]
-    assert svc.parse_legacy_libraries("")[0] == []
-
-
-async def test_import_legacy_service_and_route(ui, app, tmp_path):
-    good = tmp_path / "Regular"
-    good.mkdir()
-    text = LEGACY.format(good=good)
-    res = await svc.import_legacy_libraries(app.state.sessionmaker, text)
-    assert res.created == ["Regular", "Adult"] and not res.skipped
-    assert any("imported disabled" in w for w in res.warnings)
-    again = await svc.import_legacy_libraries(app.state.sessionmaker, text)
-    assert again.created == [] and len(again.skipped) == 2
-
-    page = await ui.get("/libraries/list")
-    assert "Regular*" in page.text and "Disabled" in page.text
-
-    form = await ui.get("/libraries/import")
-    assert form.status_code == 200 and "config.yml" in form.text
-    r = await ui.post("/libraries/import", headers=H(ui), data={"config": text.replace("Regular", "Other")})
-    assert r.status_code == 200 and "1 imported" in r.text and "libraries-changed" in r.headers["HX-Trigger"]
-    r = await ui.post("/libraries/import", headers=H(ui), data={"config": "x: ["})
-    assert "0 imported" in r.text and "not valid YAML" in r.text
-
-
-async def test_import_form_reads_configured_file(ui, tmp_path, monkeypatch):
-    cfg = tmp_path / "config.yml"
-    cfg.write_text("libraries:\n  - category: Zed\n    kavita_library_id: 9\n    path: /z\n")
-    monkeypatch.setenv("MANGA_MANAGER_CONFIG", str(cfg))
-    form = await ui.get("/libraries/import")
-    assert "category: Zed" in form.text and "Loaded from" in form.text
 
 
 # ------------------------------------------------------------------ settings

@@ -25,7 +25,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from .app.categories import matching_pattern
+from ..categories import matching_pattern
 
 log = logging.getLogger(__name__)
 

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# Manga Manager 4.4.1 (FastAPI + uvicorn). Runtime: python:3.12-slim, amd64 and arm64.
+# Manga Manager (FastAPI + uvicorn). Runtime: python:3.12-slim, amd64 and arm64.
 #
 # Nothing in this file RUNs under emulation: the multi-arch (amd64 + arm64) image is built on an amd64 runner and every
 # step that would execute arm64 code under qemu (pip install, apt-get) is done natively instead:
@@ -48,10 +48,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PGID=1000 \
     UMASK=022 \
     TZ=Etc/UTC \
-    MANGA_MANAGER_CONFIG=/config/config.yml \
     MM_DATA_DIR=/data
 # PUID/PGID/UMASK: the entrypoint drops to this user (it refuses 0) and files get this mask (compose.yaml sets 002).
-# MANGA_MANAGER_CONFIG: only read by the 3.x import (import-v3); the frames folder is /config/frames.
+# /config/frames: optional cover frames.
 # MM_DATA_DIR: the restorable trash (/data/trash) and the CBZ editor scratch folder. Logs go to stdout.
 # Other variables (DATABASE_URL, KAVITA_*, SUWAYOMI_*, LOG_LEVEL, FORWARDED_ALLOW_IPS, ...): .env.example
 
@@ -63,7 +62,6 @@ COPY --from=deps /out /usr/local/lib/python3.12/site-packages
 
 COPY manga_manager ./manga_manager
 COPY alembic.ini ./alembic.ini
-COPY config.example.yml /app/config.example.yml
 COPY --chmod=755 docker/entrypoint.sh /entrypoint.sh
 
 VOLUME ["/config", "/data"]
@@ -73,6 +71,4 @@ HEALTHCHECK --interval=60s --timeout=5s --start-period=30s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4)" || exit 1
 
 ENTRYPOINT ["/entrypoint.sh"]
-# `serve-v4` (the 4.x dashboard and jobs) is the default. `serve-legacy` starts the 3.x code for a rollback (it reads
-# /config/config.yml and the `public` tables); see the README, "Migrating from 3.6.3".
-CMD ["serve-v4"]
+CMD ["serve"]

@@ -18,8 +18,8 @@ class BootstrapSettings(BaseSettings):
     kavita_url: str = Field(default="", validation_alias="KAVITA_URL")
     kavita_api_key: str = Field(default="", validation_alias="KAVITA_API_KEY")
     kavita_public_url: str = Field(default="", validation_alias="KAVITA_PUBLIC_URL")
-    # decorative cover frames: your own images go in <frames_dir>/{adult,hentai,mature}/*.png. Default: the `frames`
-    # folder next to config.yml (/config/frames); the built-in frame is used when that has none.
+    # decorative cover frames: your own images go in <frames_dir>/{adult,hentai,mature}/*.png. Default:
+    # /config/frames; the built-in frame is used when that has none.
     frames_dir: str = Field(default="", validation_alias="MM_FRAMES_DIR")
     suwayomi_url: str = Field(default="", validation_alias="SUWAYOMI_URL")
     suwayomi_username: str = Field(default="", validation_alias="SUWAYOMI_USERNAME")

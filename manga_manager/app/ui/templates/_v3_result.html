@@ -1,9 +1,0 @@
-{% if error %}<p class="formerr" role="alert">{{ error }}</p>
-{% else %}<div class="result" role="status">
-  <strong>{{ "Preview: nothing was written. This would import" if dry else "Imported" }}</strong>
-  <ul>{% for name, c in rep.counts.items() %}<li>{{ name }}: {{ c.created }} {{ "would be added" if dry else "added" }}, {{ c.skipped }} already there</li>{% endfor %}</ul>
-  {% if rep.env_hints %}<p>Set these in the <code>.env</code> of 4.x:</p><ul>{% for h in rep.env_hints %}<li><code>{{ h }}</code></li>{% endfor %}</ul>{% endif %}
-  {% if rep.skipped %}<p>Not imported:</p><ul>{% for s in rep.skipped %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
-  {% if rep.warnings %}<p>Check:</p><ul>{% for w in rep.warnings %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
-  {% if rep.done %}<span class="hint">Reload the page to see the imported data.</span>{% endif %}
-</div>{% endif %}

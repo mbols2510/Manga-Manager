@@ -13,10 +13,6 @@ if [ "$PUID" = "0" ] || [ "$PGID" = "0" ]; then
 fi
 
 mkdir -p /data /config
-if [ ! -f "${MANGA_MANAGER_CONFIG:-/config/config.yml}" ] && [ -w /config ]; then
-  cp /app/config.example.yml /config/config.example.yml 2>/dev/null || true
-fi
-
 if [ "$(id -u)" = "0" ]; then
   chown -R "$PUID:$PGID" /data 2>/dev/null || true
   chown "$PUID:$PGID" /config 2>/dev/null || true
