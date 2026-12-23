@@ -142,7 +142,8 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
         runner.start()
         watchdog = asyncio.create_task(loop_watch.watch(), name="loop-watch")
         home = []
-        if os.environ.get("MM_HOME_IP", "").strip().lower() == "auto":
+        lookup, app.state.login_limiter.home_networks = home_ip.parse_setting(os.environ.get("MM_HOME_IP", ""))
+        if lookup:
             home.append(asyncio.create_task(home_ip.watch(app.state.login_limiter), name="home-ip"))
         try:
             yield
