@@ -141,6 +141,13 @@ class AsyncKavitaClient:
         body = (await self.request("GET", "/api/Server/media-errors")).json()
         return [e for e in body if isinstance(e, dict)] if isinstance(body, list) else []
 
+    async def series_metadata(self, series_id: int) -> dict:
+        return (await self.request("GET", "/api/Series/metadata", params={"seriesId": series_id})).json()
+
+    async def update_series_metadata(self, metadata: dict) -> None:
+        """`metadata` is the whole object series_metadata returned, edited: Kavita replaces it as given."""
+        await self.request("POST", "/api/Series/metadata", json={"seriesMetadata": metadata})
+
     async def series_chapters(self, series_id: int) -> list[dict]:
         """Flat chapter list as Kavita reports it (id, volumeId, pages, pagesRead, files). Never cached."""
         resp = await self.request("GET", "/api/Series/volumes", params={"seriesId": series_id})

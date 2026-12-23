@@ -150,6 +150,7 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
             await runner.stop()
             await kavita.aclose()
             await suwayomi.aclose()
+            await tools_service.metadata.client.aclose()
             await engine.dispose()
 
     app = FastAPI(title="Manga Manager", version=__version__, lifespan=lifespan)

@@ -18,6 +18,14 @@ from manga_manager.app.security import hash_password
 TABLES = ("libraries, settings, users, aliases, runs, updates, outbox, carries, alias_hidden, chapter_sources, "
           "cover_uploads, trash, ignored_items")
 
+
+@pytest.fixture(autouse=True)
+def _no_real_mangaupdates(monkeypatch):
+    """The app's job loops run in page tests: nothing may reach the real MangaUpdates."""
+    from manga_manager.app.clients import mangaupdates
+    monkeypatch.setattr(mangaupdates, "BASE_URL", "http://mangaupdates.invalid/v1")
+
+
 KAVITA_LIBRARIES = [
     {"id": 1, "name": "Regular", "type": 0, "folders": ["/manga/Regular"]},
     {"id": 2, "name": "Novels", "type": 4, "folders": ["/books/Novels"]},

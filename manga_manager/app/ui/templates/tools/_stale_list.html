@@ -1,14 +1,16 @@
-<div id="stale-list" {% if running or tries %}hx-get="/tools/stale/list?category={{ category|urlencode }}&tries={{ tries - 1 if tries else 0 }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+<div id="stale-list" {% if running or tries %}hx-get="/tools/stale/list?category={{ category|urlencode }}&why={{ why|urlencode }}&tries={{ tries - 1 if tries else 0 }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   <div class="tl-status"><div class="status{% if running %} running{% elif error %} error{% endif %}"><span class="dot"></span>
     {% if running %}Checking Suwayomi…{% elif error %}Last check failed{% else %}{{ series|length }} stale manga{% endif %}</div>
     <span class="meta">{% if checked %}Last check {{ checked[:16]|replace("T", " ") }} UTC{% else %}Not checked yet{% endif %}{% if scheduled %} · every {{ interval }} h{% else %} · schedule off{% endif %}</span>
     {% if error %}<span class="meta" style="color:var(--warn)">{{ error }}</span>{% endif %}
     {% if cats|length > 1 %}<span class="grow">{% for c in cats %}<a class="btn sm {{ '' if c == category else 'ghost' }}" href="/tools/stale?category={{ c|urlencode }}">{{ c }}</a> {% endfor %}{% if category %}<a class="btn sm ghost" href="/tools/stale">All</a>{% endif %}</span>{% endif %}</div>
+  {% if reasons %}<p>{% for k, label, n in reasons %}<a class="btn sm {{ '' if why == k else 'ghost' }}" href="/tools/stale?category={{ category|urlencode }}&why={{ k }}">{{ label }} ({{ n }})</a> {% endfor %}{% if why %}<a class="btn sm ghost" href="/tools/stale?category={{ category|urlencode }}">All reasons</a>{% endif %}</p>{% endif %}
   <div class="tl-list">
     {% for s in series %}
     <div class="tl-row"><div class="tl-stale-row">
       <div><h3>{{ s.name }}</h3>
         <span class="tl-miss">{% if s.last %}Last chapter {{ s.last[:10] }} · {{ s.months }} months ago{% else %}No chapter dates known{% endif %}</span>
+        {% if s.why %}<span class="sub"><strong>{{ s.why.label }}</strong> · {% if s.why.url and s.why.source == "MangaUpdates" %}<a href="{{ s.why.url }}" target="_blank" rel="noopener">MangaUpdates</a>{% else %}{{ s.why.source }}{% endif %}</span>{% endif %}
         <span class="sub">{{ s.chapters }} chapter{{ "s" if s.chapters != 1 }}{% if s.sources %} · {{ s.sources|join(", ") }}{% endif %}</span>
         <div class="chips">{% for c in s.categories %}<span class="chip">{{ c }}</span>{% endfor %}</div></div>
       {% if suwayomi_url %}<a class="btn sm ghost" href="{{ suwayomi_url }}/manga/{{ s.id }}" target="_blank" rel="noopener">Open in Suwayomi</a>{% endif %}

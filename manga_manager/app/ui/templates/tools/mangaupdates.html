@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block actions %}{% if is_admin %}<button class="btn sig" type="button" hx-post="/tools/mangaupdates/run?show={{ show }}" hx-target="#mu-list" hx-swap="outerHTML">Run now</button>{% endif %}{% endblock %}
+{% block content %}
+{% include "tools/_tabs.html" %}
+<p class="lead">Every manga is looked up on <a href="https://www.mangaupdates.com/" target="_blank" rel="noopener">MangaUpdates</a>, which says whether it is finished, on hiatus or cancelled. That status goes to Kavita and explains the Stale list. Only exact titles are linked by themselves; pick the others here.</p>
+{% include "tools/_mu_list.html" %}
+{% endblock %}

@@ -11,11 +11,13 @@ from datetime import datetime, timezone
 from fastapi import FastAPI
 
 from . import settings as tool_settings
+from ..clients.mangaupdates import AsyncMangaUpdatesClient
 from ..pipeline.config import PipelineConfig
 from ..services import backup
 from .deprecated import DeprecatedReport
 from .doubles import Doubles
 from .kv import KV
+from .metadata import Metadata
 from .media_issues import MediaFixer
 from .missing import Checker
 from .stale import StaleChecker
@@ -56,6 +58,7 @@ class ToolsService:
     workflow: Workflow
     runner: object
     media: MediaFixer | None = None
+    metadata: Metadata | None = None
     _tasks: set = field(default_factory=set)
 
     def trigger(self, job: str) -> None:
@@ -98,7 +101,9 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
     media = MediaFixer(sessionmaker=sessionmaker, kavita=kavita, settings=settings, store=pipeline.store,
                        outbox=pipeline_service.outbox, data_dir=data_dir, mapper=doubles.mapper, sleep=sleep,
                        on_outbox=on_outbox)
-    service = ToolsService(doubles, missing, stale, upgrades, thumbs, workflow, runner, media)
+    metadata = Metadata(sessionmaker=sessionmaker, suwayomi=suwayomi, kavita=kavita,
+                        client=AsyncMangaUpdatesClient(), settings=settings, data_dir=data_dir)
+    service = ToolsService(doubles, missing, stale, upgrades, thumbs, workflow, runner, media, metadata)
 
     # the engine hooks that exist for the Workflow tab
     pipeline.hooks.skip_category = workflow.skip_category
@@ -213,6 +218,20 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
     async def backup_job() -> dict:
         return await run_backup(sessionmaker, settings)
 
+    async def metadata_gate() -> str | None:
+        if suwayomi is None or not suwayomi.configured:
+            return "Suwayomi is not configured"
+        return None if await metadata.due() else "not due yet"
+
+    async def metadata_job() -> dict:
+        result = await metadata.run()
+        if result.get("skipped"):
+            return {"idle": True, "message": "already running"}
+        if result.get("error") and not result.get("looked_up"):
+            raise RuntimeError(result["error"])
+        return {"idle": not (result.get("looked_up") or result.get("statuses")), "message": result["message"]}
+
+    runner.register("mangaupdates", metadata_job, interval=MISSING_TICK_SECONDS, gate=metadata_gate)
     runner.register("dc-scan", scan_job, interval=TICK_SECONDS, gate=scan_gate)
     runner.register("dc-trash", doubles.purge_expired_trash, interval=TRASH_SECONDS, record_idle=False)
     runner.register("dc-digest", doubles.notify_tick, interval=DIGEST_SECONDS, record_idle=False)
@@ -251,7 +270,7 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
 
 
 def install_routes(app: FastAPI) -> None:
-    from . import deprecated_ui, doubles_ui, media_ui, missing_ui, stale_ui, thumbs_ui, ui_common, upgrades_ui, workflow_ui
+    from . import deprecated_ui, doubles_ui, media_ui, metadata_ui, missing_ui, stale_ui, thumbs_ui, ui_common, upgrades_ui, workflow_ui
     tool_settings.register()
-    for module in (ui_common, doubles_ui, missing_ui, stale_ui, upgrades_ui, thumbs_ui, media_ui, workflow_ui, deprecated_ui):
+    for module in (ui_common, metadata_ui, doubles_ui, missing_ui, stale_ui, upgrades_ui, thumbs_ui, media_ui, workflow_ui, deprecated_ui):
         app.include_router(module.router)

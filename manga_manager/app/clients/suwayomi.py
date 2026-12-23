@@ -41,6 +41,10 @@ query Chapters($ids: [Int!]!) { mangas(filter: {id: {in: $ids}}) { nodes { id ti
   chapters { nodes { id chapterNumber scanlator isDownloaded } } } } }
 """
 
+LIBRARY_STATUS_QUERY = """
+query Status { mangas(condition: {inLibrary: true}) { nodes { id status highestNumberedChapter { chapterNumber } } } }
+"""
+
 ALL_IDS_QUERY = "query AllIds { mangas { nodes { id } } }"
 
 ENQUEUE_MUTATION = """
@@ -156,6 +160,12 @@ class AsyncSuwayomiClient:
                                           "scanlator": c.get("scanlator") or "", "downloaded": bool(c.get("isDownloaded"))}
                                          for c in (n.get("chapters") or {}).get("nodes", [])]})
         return out
+
+    async def library_status(self) -> dict[int, tuple[str, float]]:
+        """{manga id: (publication status, highest chapter number)} of the library. Never cached."""
+        nodes = (await self.graphql(LIBRARY_STATUS_QUERY)).get("mangas", {}).get("nodes", [])
+        return {int(n["id"]): (n.get("status") or "",
+                               float((n.get("highestNumberedChapter") or {}).get("chapterNumber") or 0)) for n in nodes}
 
     async def all_manga_ids(self) -> set[int]:
         """Every manga id Suwayomi still knows, in the library or not. Never cached."""
