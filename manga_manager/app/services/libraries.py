@@ -1,13 +1,11 @@
-"""Library mapping services shared by the UI: discovery of unmapped items, path checks, legacy config.yml import."""
+"""Library mapping services shared by the UI: discovery of unmapped items, path checks."""
 from __future__ import annotations
 
 import os
-import re
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -18,11 +16,6 @@ from ..validation import check_library_path
 
 def rule_matches(rule: str, category: str) -> bool:
     return fnmatchcase(category.casefold(), rule.casefold())
-
-
-def glob_escape(text: str) -> str:
-    """Escape fnmatch metacharacters so a literal category name can be combined with a trailing wildcard."""
-    return re.sub(r"([*?\[])", r"[\1]", text)
 
 
 # ------------------------------------------------------------------ path checks
@@ -142,74 +135,3 @@ def suggest_kavita_library(category: str, kavita_libs: list[dict]) -> dict | Non
     return hits[0] if len(hits) == 1 else None
 
 
-# ------------------------------------------------------------------ legacy 3.x config.yml
-@dataclass
-class ImportResult:
-    created: list[str] = field(default_factory=list)
-    skipped: list[str] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
-    errors: list[str] = field(default_factory=list)
-
-
-@dataclass
-class LegacyLibrary:
-    name: str
-    category_rule: str
-    kavita_library_id: int
-    path: str
-
-
-def parse_legacy_libraries(text: str) -> tuple[list[LegacyLibrary], list[str]]:
-    """Parse the `libraries:` section of a 3.x config.yml. 3.x matched categories as a case-insensitive PREFIX, so
-    `Regular` becomes the glob `Regular*`. Returns (libraries, problems); unparseable entries are reported, not fatal."""
-    problems: list[str] = []
-    try:
-        raw = yaml.safe_load(text) or {}
-    except yaml.YAMLError as exc:
-        return [], [f"config is not valid YAML: {exc}"]
-    if not isinstance(raw, dict):
-        return [], ["config must be a YAML mapping"]
-    entries = raw.get("libraries") or []
-    if not isinstance(entries, list):
-        return [], ["`libraries` must be a list"]
-    out = []
-    for i, lib in enumerate(entries, 1):
-        try:
-            category = str(lib["category"]).strip()
-            if not category:
-                raise ValueError("empty category")
-            out.append(LegacyLibrary(name=str(lib.get("label") or category).strip(),
-                                     category_rule=glob_escape(category) + "*",
-                                     kavita_library_id=int(lib["kavita_library_id"]), path=str(lib["path"])))
-        except (KeyError, TypeError, ValueError) as exc:
-            problems.append(f"libraries[{i}] skipped ({exc}); it needs category, kavita_library_id and path")
-    if (raw.get("novels") or {}).get("libraries"):
-        problems.append("novels.libraries are not imported (they have no Suwayomi category); add them with "
-                        "the type 'novel' on the Libraries page")
-    return out, problems
-
-
-async def import_legacy_libraries(sessionmaker: async_sessionmaker, text: str) -> ImportResult:
-    """Insert the 3.x libraries as mappings. Rules that already exist are skipped. A library whose folder is not
-    usable from here is still imported but disabled, so the pipeline never runs against a broken path."""
-    parsed, problems = parse_legacy_libraries(text)
-    res = ImportResult(errors=[p for p in problems if "skipped" in p or "YAML" in p or "must be" in p],
-                       warnings=[p for p in problems if "not imported" in p])
-    async with sessionmaker() as s, s.begin():
-        existing = {r.casefold() for r in (await s.execute(select(Library.category_rule))).scalars()}
-        for lib in parsed:
-            if lib.category_rule.casefold() in existing:
-                res.skipped.append(f"{lib.name} (rule {lib.category_rule} already mapped)")
-                continue
-            issues = check_library_path(lib.path)
-            s.add(Library(name=lib.name, category_rule=lib.category_rule, kavita_library_id=lib.kavita_library_id,
-                          path=lib.path, type="manga", enabled=not issues))
-            existing.add(lib.category_rule.casefold())
-            res.created.append(lib.name)
-            if issues:
-                res.warnings.append(f"{lib.name}: {issues[0]}; imported disabled")
-    return res
-
-
-def legacy_config_path() -> Path:
-    return Path(os.environ.get("MANGA_MANAGER_CONFIG", "/config/config.yml"))

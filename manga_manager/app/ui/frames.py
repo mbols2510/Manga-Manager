@@ -6,13 +6,12 @@ A frame is picked at random for every cover each time the page (or the next batc
 from __future__ import annotations
 
 import logging
-import os
 import random
 from pathlib import Path
 
 from fastapi import Request
 
-from ...frames import FrameStore, slug
+from .frame_store import FrameStore, slug
 
 log = logging.getLogger(__name__)
 
@@ -22,7 +21,7 @@ def frames_dir(request_or_app) -> Path:
     configured = app.state.settings.frames_dir
     if configured:
         return Path(configured)
-    return Path(os.environ.get("MANGA_MANAGER_CONFIG", "/config/config.yml")).parent / "frames"
+    return Path("/config/frames")
 
 
 def store_for(app, categories: list[str]) -> FrameStore:

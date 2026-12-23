@@ -1,5 +1,17 @@
 # Changelog
 
+## 5.0.0 - 2026-12-23
+
+### Removed
+- **The 3.x code**: the Flask application, `serve-legacy`, `run-once`, `check`, `import-legacy`, `import-v3` and
+  Settings > *Migrate from 3.x*, *Import from config.yml* on the Libraries page, `config.example.yml`, the
+  `MANGA_MANAGER_CONFIG` variable and the Flask, waitress, requests, PyYAML and psycopg-pool dependencies.
+
+### Upgrading
+- Still on 3.x? Import with **4.5.0** first, then upgrade. An install that already runs 4.x needs no action: database,
+  volumes and environment are unchanged. Cover frames stay in `/config/frames` (or `MM_FRAMES_DIR`). The 3.x tables in
+  the `public` schema are left as they are.
+
 ## 4.5.0 - 2026-12-23
 
 ### Added

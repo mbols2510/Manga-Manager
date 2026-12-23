@@ -10,8 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ..models import LIBRARY_TYPES, IgnoredItem, Library
 from ..validation import check_library_path
-from ..services.libraries import (check_path, discover_unmapped, import_legacy_libraries, legacy_config_path,
-                                  load_ignored,
+from ..services.libraries import (check_path, discover_unmapped, load_ignored,
                                   rule_matches, suggest_kavita_library)
 from .render import render
 from .session import Session, admin_write, require_admin_session, require_login
@@ -283,23 +282,3 @@ async def delete(library_id: int, request: Request, _: Session = Depends(admin_w
         {"libraries-changed": True, "mm-toast": f"{name} removed (files untouched)"})})
 
 
-@router.get("/import")
-async def import_form(request: Request, _: Session = Depends(require_admin_session)):
-    path = legacy_config_path()
-    try:
-        text = path.read_text(encoding="utf-8")
-        found = True
-    except OSError:
-        text, found = "", False
-    return await render(request, "_import_form.html", text=text, found=found, path=str(path), result=None)
-
-
-@router.post("/import")
-async def import_submit(request: Request, _: Session = Depends(admin_write)):
-    data = await request.form()
-    text = str(data.get("config") or "")
-    result = await import_legacy_libraries(request.app.state.sessionmaker, text)
-    resp = await render(request, "_import_form.html", text=text, found=True, path=str(legacy_config_path()),
-                        result=result)
-    resp.headers["HX-Trigger"] = json.dumps({"libraries-changed": True})
-    return resp

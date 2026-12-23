@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block actions %}
 {% if is_admin %}
-<button class="btn ghost" type="button" hx-get="/libraries/import" hx-target="#wizard-body" hx-swap="innerHTML">Import from config.yml</button>
+
 <button class="btn sig" type="button" hx-get="/libraries/new" hx-target="#wizard-body" hx-swap="innerHTML">Add library</button>
 {% endif %}
 {% endblock %}

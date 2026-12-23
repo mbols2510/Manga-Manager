@@ -1,4 +1,4 @@
-# Dev/test stack (Manga Manager 4.0.0)
+# Dev/test stack
 
 Throwaway stack, compose project `mm4-dev`, named volumes only. It never mounts production folders
 (`/home/bolm/docker/{kavita,suwayomi,postgresql,manga-manager/data,config}`).
@@ -10,7 +10,7 @@ Throwaway stack, compose project `mm4-dev`, named volumes only. It never mounts 
 | kavita   | 25000                 | full    | set up by `dev/setup_stack.py` |
 | suwayomi | 24567                 | full    | set up by `dev/setup_stack.py` |
 | ntfy     | 28080                 | full    | no setup needed |
-| app      | 28090                 | full    | the 4.x app built from this checkout (`admin` / `admin-test-only`) |
+| app      | 28090                 | full    | the app built from this checkout (`admin` / `admin-test-only`) |
 
 ## Run the tests (only Postgres is needed)
 
@@ -22,8 +22,7 @@ Throwaway stack, compose project `mm4-dev`, named volumes only. It never mounts 
 From a host Python with the requirements installed:
 `TEST_DATABASE_URL=postgresql://mm:mm-test-only@127.0.0.1:25432/mm_test python -m pytest`
 
-`tests/v4/` (the 4.x suite) creates a throwaway Postgres schema per session, so it coexists with `tests/` (the 3.x suite for
-the legacy code that still ships for `serve-legacy` and the importer; it uses the `public` schema of the same database).
+The suite is in `tests/v4/` and creates a throwaway Postgres schema per session.
 Under `pytest -n N` (pytest-xdist) every worker gets its own database (`<name>_gwN`, created and dropped by `tests/conftest.py`),
 which is how CI runs: `pytest -q -n auto --dist loadfile`. Kavita/Suwayomi are mocked in the unit tests. The `tests` service
 installs `requirements-dev.lock` on every run (pip cache in a named volume).
@@ -43,7 +42,7 @@ Copy them into the stack's named volumes if you want something to scan, e.g.
     docker compose -f dev/compose.test.yml --profile full up -d kavita suwayomi ntfy
     python3 dev/make_samples.py
     python3 dev/setup_stack.py                      # Kavita admin + libraries + scan, Suwayomi library/categories, dev/.app.env
-    docker compose -f dev/compose.test.yml --profile full up -d --build app    # the v4 app on http://127.0.0.1:28090
+    docker compose -f dev/compose.test.yml --profile full up -d --build app    # the app on http://127.0.0.1:28090
 
 `setup_stack.py` registers the Kavita admin (`mmdev` / `Mmdev-test-1234`), creates the libraries Regular, Adult (manga,
 `/manga/...`), Light novels and Fanfiction (books, `/books/...`) and writes `dev/.app.env` with the API key. Suwayomi's

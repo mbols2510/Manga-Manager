@@ -1,6 +1,6 @@
 # How it works
 
-How a 4.x run goes from a finished Suwayomi download to a Kavita series. Setting names are the keys of the Settings page.
+How a run goes from a finished Suwayomi download to a Kavita series. Setting names are the keys of the Settings page.
 
 ## One run, step by step
 
@@ -16,7 +16,7 @@ How a 4.x run goes from a finished Suwayomi download to a Kavita series. Setting
         │
         ▼
  per manga folder:  ComicInfo <Series> ──► Suwayomi manga ──► its categories ──► library (libraries table)
-        │            ──► Kavita series (alias, then name matching) ──► preferred-source plan
+        │            ──► Kavita series (alias, then name matching) ──► preferred-source and chapter-rank plan
         ▼
  atomic move into the folder Kavita already uses (temp name, then replace); replaced or redundant files go to the trash;
  one `updates` row (with undo data) and one outbox row per channel are written
@@ -41,6 +41,10 @@ category `pipeline.official_library` (default `ADULT_OFFICIAL`) are added as ali
 chapters stay in Suwayomi's folder until you pick the Kavita series), and manga of `pipeline.no_official_categories` (default
 `ADULT`, `ADULT_COMPLETE`) without an official or uncensored version are added as "No official yet" (still processed as normal;
 hidden ones are left out). Updates older than `pipeline.keep_days` are removed at the start of a moving run.
+
+The other jobs are independent of this run: `mangaupdates` links manga to MangaUpdates and writes the publication status
+to Kavita (README, "Tools > MangaUpdates"), and `source-health` reads Suwayomi's last library update and warns about a
+source that keeps failing.
 
 Novels and fanfiction are not part of this run: the separate `intake` job files them (see README, "Novels and fanfiction").
 **Simulate next run** (Updates page, `GET /api/pipeline/preview`) executes the same decisions without any write.
@@ -137,6 +141,13 @@ still sent; runs never overlap (a job has one lock).
 
 Only libraries on the Libraries page (enabled) are touched; other Kavita libraries are ignored.
 
+## Which file wins
+
+A chapter Kavita already has is compared by title rank (`(Official)` 1, `(Uncensored)` 2, both 3), then by the scanlator
+in the file name (official > a group > unofficial), then by age (newest). Between files of one title rank both names must
+state the same season, volume, number and part, and a file with less than half the pages never pushes out the other.
+When in doubt both are kept and the Doubles tab lists them. See `pipeline/preferred.py`.
+
 ## Covers
 
 Kavita does not use a `cover.png` in a series folder as the series cover (see [covers.md](covers.md)), so the follow-up job
@@ -149,7 +160,7 @@ Novel and fanfiction covers are the EPUB's own cover as Kavita reports it.
 | Place | What |
 |---|---|
 | PostgreSQL schema `mm4` | `libraries`, `settings`, `users`, `aliases`, `alias_hidden`, `ignored_items`, `updates` (with undo data), `runs`, `chapter_sources`, `cover_uploads`, `trash` (index), `outbox`, `carries`, `tool_state`, `audit_log`, `collection_*` |
-| `/data/trash/<timestamp>/` | files that were replaced, dropped, overwritten or trashed by Doubles/Combine; restorable until the retention job purges them (`dc.trash_retention_days`) |
+| `/data/trash/<timestamp>/` | files that were replaced, dropped, overwritten or trashed by Doubles and the CBZ tools; restorable until the retention job purges them (`dc.trash_retention_days`) |
 | `/data/cbz-scratch/` | CBZ editor uploads (wiped on the first use after a start) |
 | `/config/frames/` | optional decorative cover frames (`adult/`, `hentai/`, `mature/`) |
 | stdout | logs (`docker logs`); there is no log file |
@@ -190,8 +201,7 @@ deleted after the destination is complete.
   the file is copied. When the series name must change this is done in **one streaming pass**: every page is copied as the
   raw compressed bytes (no decompress/recompress, no CRC pass) and only `ComicInfo.xml` is rewritten. The result is checked
   cheaply (central directory readable, same entries and sizes, the rewritten entry decompresses with a good CRC) before it is
-  swapped in. Before 4.0.0 this was copy, read ComicInfo, rebuild the archive, full `testzip`: about five passes over each
-  file over the network.
+  swapped in.
 * Up to `pipeline.move_workers` (default 4, Settings > Moving chapters) chapters of a manga are moved at once, because network
   latency, not bandwidth, dominates.
 * **Put both folders under one mount** (for example `- /mnt/nas/books:/nas`, downloads at `/nas/suwayomi/downloads`, libraries

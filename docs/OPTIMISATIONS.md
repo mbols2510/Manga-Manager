@@ -1,7 +1,7 @@
 # Optimisations
 
-Numbers refer to the list in `docs/functions-and-workflows.md` section 13 (the analysis was written against 3.6.3; section 13
-now carries the 4.0.0 status of every item).
+Numbers refer to the list in section 13 of the 4.0.0 `docs/functions-and-workflows.md` (the analysis was written against 3.6.3; section 13
+carries the status of every item).
 
 ## Delivered in 4.0.0
 

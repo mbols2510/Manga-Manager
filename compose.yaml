@@ -1,11 +1,11 @@
-# Manga Manager 4.5.0: download this file and .env.example, then
+# Manga Manager 5.0.0: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.5.0) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:5.0.0) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -23,7 +23,7 @@ services:
       - .env                                      # every variable of .env reaches the app: NTFY_TOKEN, DISCORD_WEBHOOK_URL, NOVELS_*, LOG_LEVEL, FORWARDED_ALLOW_IPS, ...
     environment:
       DATABASE_URL: ${DATABASE_URL}               # postgresql://user:password@host:5432/database
-      MM_DB_SCHEMA: ${MM_DB_SCHEMA:-mm4}          # 4.x tables live here; 3.x used "public", so both can share a database
+      MM_DB_SCHEMA: ${MM_DB_SCHEMA:-mm4}          # the PostgreSQL schema of the app's tables
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}         # first admin, created only while there are no users
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       KAVITA_URL: ${KAVITA_URL:-}                 # addresses as this container reaches them
@@ -39,7 +39,7 @@ services:
       - "${WEB_PORT:-8080}:8080"                  # the container always listens on 8080
     volumes:
       - ./data:/data                                                    # trash (/data/trash) and the CBZ editor's scratch folder; logs go to docker logs
-      - ./config:/config                                                # optional cover frames (/config/frames); config.yml only for the 3.x import
+      - ./config:/config                                                # optional cover frames (/config/frames)
       - ${BACKUP_DIR:-./backups}:/backups                               # scheduled backups (Settings > Scheduled backup)
       # Suwayomi's downloads and the Kavita libraries should be on ONE mount for instant moves: with a NAS, mount the
       # parent once (for example /mnt/nas/books:/nas) and use /nas/suwayomi/downloads/mangas and /nas/manga in Settings

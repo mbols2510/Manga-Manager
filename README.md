@@ -1,13 +1,12 @@
-# Manga Manager 4
+# Manga Manager
 
 One self-hosted dashboard that connects **Suwayomi** (the downloader) to **Kavita** (the reader). It moves finished
-Suwayomi downloads into the right Kavita library, scans, keeps covers right and tells you about it (ntfy, Discord).
-It also finds double chapters, fills collections, edits CBZ metadata, joins split chapters and files novels and
-fanfiction. One container, one login, one PostgreSQL database; everything except the connection addresses is configured
-in the browser.
+Suwayomi downloads into the right Kavita library, scans, keeps covers and publication status right and tells you about it
+(ntfy, Discord). It also finds double and missing chapters, fills collections, edits CBZ metadata, joins split chapters
+and files novels and fanfiction. One container, one login, one PostgreSQL database; everything except the connection
+addresses is configured in the browser.
 
-Version 4 is a rewrite of 3.x: FastAPI with async clients, SQLAlchemy/Alembic and server-rendered htmx pages. Data from
-3.6.3 can be imported (see [Migrating from 3.6.3](#migrating-from-363)).
+Upgrading from 3.x? Version 5 no longer contains the 3.x code or its importer: see [Coming from 3.x](#coming-from-3x).
 
 ## Contents
 
@@ -20,7 +19,7 @@ Version 4 is a rewrite of 3.x: FastAPI with async clients, SQLAlchemy/Alembic an
 - [Notifications](#notifications)
 - [Performance notes](#performance-notes)
 - [Reverse proxy, logging, API](#reverse-proxy-logging-and-api)
-- [Migrating from 3.6.3](#migrating-from-363)
+- [Coming from 3.x](#coming-from-3x)
 - [Backups](#backups)
 - [Troubleshooting](#troubleshooting)
 - [Development and testing](#development-and-testing)
@@ -45,7 +44,7 @@ Suwayomi downloads (.cbz) --> Manga Manager --> Kavita libraries
 - **Keeps read progress** when a chapter file is replaced (persisted, survives a restart).
 - **Covers**: every unlocked Kavita series gets the cover Suwayomi has for it.
 - **Notifies** through a queue (outbox) with retry, an optional digest and quiet hours; covers in messages use signed links.
-- **Tabs**: Updates, Suwayomi Library, Libraries, Aliases, and under Tools: Doubles, Missing, Deprecated, CBZ editor, Collections, Combine CBZ, Workflow; plus Settings.
+- **Tabs**: Updates, Suwayomi Library, Libraries, Aliases, Settings, and under Tools: Doubles, Missing, Stale, Deprecated, MangaUpdates, Official, Thumbnails, Media issues, CBZ tools, Collections, Workflow.
 - **Novels and fanfiction**: an intake folder per library; AO3 HTML saved by the AO3-track-reader userscript becomes an EPUB.
 - **Roles** `admin` and `viewer`, backup/restore of aliases, libraries and settings, an audit log for workflow steps and trash actions.
 
@@ -68,23 +67,32 @@ Open `http://<host>:8080` and log in with the admin from `.env`.
 The `compose.yaml` of this repository (shown in full so you can see what the container gets; `.env.example` lists every variable):
 
 ```yaml
-# Manga Manager 4.5.0: download this file and .env.example, then
+# Manga Manager 5.0.0: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:4.5.0) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:5.0.0) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:                                      # the entrypoint starts as root, chowns /data and drops to PUID:PGID
+      - CHOWN
+      - SETUID
+      - SETGID
+    read_only: true
+    tmpfs:
+      - /tmp
     env_file:
       - .env                                      # every variable of .env reaches the app: NTFY_TOKEN, DISCORD_WEBHOOK_URL, NOVELS_*, LOG_LEVEL, FORWARDED_ALLOW_IPS, ...
     environment:
       DATABASE_URL: ${DATABASE_URL}               # postgresql://user:password@host:5432/database
-      MM_DB_SCHEMA: ${MM_DB_SCHEMA:-mm4}          # 4.x tables live here; 3.x used "public", so both can share a database
+      MM_DB_SCHEMA: ${MM_DB_SCHEMA:-mm4}          # the PostgreSQL schema of the app's tables
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}         # first admin, created only while there are no users
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       KAVITA_URL: ${KAVITA_URL:-}                 # addresses as this container reaches them
@@ -100,7 +108,7 @@ services:
       - "${WEB_PORT:-8080}:8080"                  # the container always listens on 8080
     volumes:
       - ./data:/data                                                    # trash (/data/trash) and the CBZ editor's scratch folder; logs go to docker logs
-      - ./config:/config                                                # optional cover frames (/config/frames); config.yml only for the 3.x import
+      - ./config:/config                                                # optional cover frames (/config/frames)
       - ${BACKUP_DIR:-./backups}:/backups                               # scheduled backups (Settings > Scheduled backup)
       # Suwayomi's downloads and the Kavita libraries should be on ONE mount for instant moves: with a NAS, mount the
       # parent once (for example /mnt/nas/books:/nas) and use /nas/suwayomi/downloads/mangas and /nas/manga in Settings
@@ -113,7 +121,7 @@ services:
 | Container path | Purpose |
 |---|---|
 | `/data` | the restorable trash (`/data/trash/<timestamp>/`) and the CBZ editor's scratch folder. Logs go to stdout (`docker logs`), not to a file. |
-| `/config` | optional decorative cover frames (`/config/frames/`) and, for the 3.x import only, `config.yml` |
+| `/config` | optional decorative cover frames (`/config/frames/`) |
 | `/suwayomi/downloads` | Suwayomi's download folder (contains `mangas/` and `thumbnails/`) |
 | `/manga` | the Kavita library folders (see [Performance notes](#performance-notes): keep them on the same mount as the downloads) |
 | `/novels` | optional intake folders for novels and fanfiction |
@@ -121,8 +129,7 @@ services:
 The container drops privileges to `PUID:PGID` (it refuses 0) and files it writes get `UMASK` (the compose file sets `002`).
 The image runs on amd64 and arm64 and has a health check on `GET /health`.
 
-Tables are created (and upgraded on every start) in the PostgreSQL schema `MM_DB_SCHEMA`, default `mm4`. For a database
-that 3.x never used you may set `MM_DB_SCHEMA=public`; keep `mm4` when you are going to import 3.x data from `public`.
+Tables are created (and upgraded on every start) in the PostgreSQL schema `MM_DB_SCHEMA`, default `mm4`.
 
 ### First login and the bootstrap admin
 
@@ -130,8 +137,7 @@ On start the app creates one account, role `admin`, from `ADMIN_USERNAME` / `ADM
 table is empty. Changing these variables later does nothing. Passwords are stored as scrypt hashes; sessions are signed
 cookies (30 days) with a CSRF token on every change; failed logins are throttled (8 per 10 minutes for an address and user name).
 
-There is no user management page in 4.0. Accounts come from the bootstrap admin and from `import-v3` (3.x accounts keep
-their passwords: the first 3.x account and the accounts listed in `config.yml` become admins, the rest viewers). To add
+There is no user management page. The first account is the bootstrap admin (accounts imported from 3.x keep working). To add
 a viewer or reset a password by hand, make a hash with the app's own function and write it to the database:
 
 ```bash
@@ -151,7 +157,6 @@ Two layers:
 1. **Environment** (`.env`, passed to the container by `env_file`): the connections and a few process options.
 2. **The database** (the Settings and Libraries pages): everything else. Saved settings take effect on the next run
    (the config is rebuilt per run; the series cache lifetime and the cover frames apply immediately), no restart.
-   `config.yml` is **not** a source of truth any more: it is only read by the 3.x import.
 
 ### Environment variables
 
@@ -160,8 +165,8 @@ Every variable the code reads (`manga_manager/app/config.py`, `settings_store.py
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DATABASE_URL` | none (required) | `postgresql://user:password@host:5432/database`. As an alternative the 3.x style `POSTGRES_HOST`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` still work. |
-| `MM_DB_SCHEMA` | `mm4` | schema for the 4.x tables |
+| `DATABASE_URL` | none (required) | `postgresql://user:password@host:5432/database`. As an alternative `POSTGRES_HOST`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` still work. |
+| `MM_DB_SCHEMA` | `mm4` | schema of the app's tables |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | empty | bootstrap admin, used only while there are no users |
 | `KAVITA_URL`, `KAVITA_API_KEY` | empty | Kavita address as this container reaches it, and an admin API key (needed for the scan-busy check) |
 | `SUWAYOMI_URL`, `SUWAYOMI_USERNAME`, `SUWAYOMI_PASSWORD` | empty | Suwayomi address; the login only when Suwayomi uses basic auth |
@@ -183,10 +188,6 @@ Every variable the code reads (`manga_manager/app/config.py`, `settings_store.py
 | `PORT` | `8080` | port inside the container; leave it, change `WEB_PORT` instead |
 | `PUID`, `PGID`, `UMASK`, `TZ` | `1000`, `1000`, `002` (compose), `Europe/Brussels` | user, group, file mode mask and time zone (quiet hours, digest hour and log times use `TZ`) |
 | `WEB_PORT`, `SUWAYOMI_DOWNLOADS`, `MANGA_ROOT`, `NOVELS_INPUT` | `8080`, `./suwayomi-downloads`, `./manga`, `./novels` | used by `compose.yaml` only (host port and host folders) |
-| `MANGA_MANAGER_CONFIG` | `/config/config.yml` | where the 3.x import looks for `config.yml`; the frames folder is `frames/` next to it |
-
-Variables only the 3.x code (`serve-legacy`) reads, such as `WEB_INSECURE_NO_AUTH`, `DC_MANGA_ROOT` and `${VAR}` references
-inside a 3.x `config.yml`, are not part of 4.x.
 
 ### Settings page
 
@@ -205,8 +206,8 @@ from `.env`. The groups below it, with the keys they store (also visible through
 | Notifications | ntfy URL/topic/token, Discord webhook and emoji, novels destination, `notify.dashboard_url`, `notify.digest`, `notify.quiet_hours`, `notify.delay_seconds` (10); status of the queue; test buttons; **Retry failed** |
 | Updates page | `kavita.public_url`, `ui.blur_categories` (default `hentai*`), `ui.mature_categories` (default `adult*, hentai*`) |
 | Paths and cache | `paths.suwayomi_downloads`, `paths.suwayomi_thumbnails`, `cache.series_ttl_seconds` |
-| Doubles, Missing chapters, CBZ editor and collections | the settings of those tabs (see below) |
-| Backup, Migrate from 3.x | export/import of aliases, libraries and settings; the 3.x importer |
+| Doubles, Missing chapters, Stale manga, MangaUpdates, Source health, Deprecated sources, Official upgrades, Thumbnail cleanup, Media issues, CBZ editor, Collections, Scheduled backup | the settings of those tabs (see below) |
+| Backup | export/import of aliases, libraries and settings |
 
 **Secrets** (ntfy token, Discord webhook, the novels token and webhook) are write-only on the page: it shows only whether
 one is set and where it comes from (saved, or the environment), an empty field keeps the stored value, and they are never
@@ -237,13 +238,12 @@ rule are moved into that folder and Kavita library. They live in the database; n
 5. Types: `manga` (fed from Suwayomi), `novel` and `fanfic` (fed from an *Intake folder*, see below).
 
 Libraries can be switched off (kept but ignored) or deleted (files are untouched). A manga whose categories match no
-enabled library is skipped and reported as such. **Import from config.yml** reads only the `libraries:` section of a 3.x
-config (a category `Regular` becomes the rule `Regular*`, as 3.x matched prefixes); use `import-v3` for everything else.
+enabled library is skipped and reported as such.
 
 ## The tabs
 
 The nav has **Updates**, **Suwayomi Library**, **Libraries**, **Aliases**, **Tools** and **Settings**; Tools holds the tabs Doubles, Missing,
-CBZ editor, Collections, Combine CBZ and Workflow.
+Stale, Deprecated, MangaUpdates, Official, Thumbnails, Media issues, CBZ tools, Collections and Workflow.
 
 ### Updates
 
@@ -289,7 +289,8 @@ Kavita has for that number: first by this title rank, then by the scanlator in t
 unofficial). The better file wins and the other goes to the trash; between two equal files the newest wins. Between
 files of the same title rank both names must say the same season, volume, number and part, else both are kept; files
 that differ in a part, season, volume or extra are always different chapters. A file with fewer than `src.min_page_pct`
-percent (between equal title ranks at least 50 %) of the other's pages never pushes it out: both are kept, and `src.enabled` off keeps both always. **Move chapters** (reprocess)
+percent (between equal title ranks at least 50 %) of the other's pages never pushes it out: both are kept.
+`src.enabled` off keeps both always. **Move chapters** (reprocess)
 moves chapters that were filed under the Suwayomi name into the Kavita series folder after you added an alias.
 
 ### Libraries
@@ -301,7 +302,7 @@ missing, not writable, on another mount than the downloads).
 
 Kavita chapters that have more than one file. A scan (`dc-scan`, every `dc.scan_interval_minutes`, 15) lists them per
 series. Per chapter an admin keeps one file and the others go to the trash (restorable until
-`dc.trash_retention_days`, 7; 0 = until you empty it). **Process all** previews every chapter with the default choice
+`dc.trash_retention_days`, 7; 0 = until you empty it). The same trash serves the pipeline, the CBZ tools and media repairs. **Process all** previews every chapter with the default choice
 (official file, else the newest) and applies it in the background, one Kavita rescan per series; a series can also be
 processed on its own, and each series has a **Recheck** button (a file you deleted by hand disappears even before Kavita
 rescans: the disk wins). Every file is checked first and a chapter is refused, with its exact reason shown and logged, when:
@@ -309,7 +310,7 @@ the file to keep is empty (`empty_keep`), a file is outside the library folder (
 (`missing_file`), listed twice (`repeated`, `shared_path`) or fewer than two files remain (`single_file`); and, when it is
 not the file you chose by hand, when it has less than **Settings > Preferred sources > Minimum page share** percent of the
 bytes (`much_smaller`) or pages (`fewer_pages`) of the biggest other copy (an official file is exempt; 0 turns these two
-off). Only those two can be overridden by an admin with *Process anyway*. The same trash is used by the pipeline and Combine CBZ.
+off). Only those two can be overridden by an admin with *Process anyway*.
 Optional: `dc.auto_resolve` settles doubles right after a manga is moved (same rules; refused chapters stay for review) and
 a weekly ntfy digest (`dc.notify_*`, topic `Double_Chapters`).
 
@@ -392,9 +393,9 @@ listed after the second scan, or cannot be repaired (for example a page that doe
 in the log, on the tab and by ntfy (`media.notify`, topic `media.topic`). The automatic part is `media.auto_fix` (on); the tab
 lists the CBZ files currently in Media Issues and has **Fix now** for all of them.
 
-### Tools > CBZ editor
+### Tools > CBZ tools
 
-Upload `.cbz` files (scratch folder; largest upload `cbz.max_upload_mb`, 2048), edit every simple ComicInfo v2.1 field,
+Three modes. **Edit pages** is the ComicInfo editor: upload `.cbz` files (scratch folder; largest upload `cbz.max_upload_mb`, 2048), edit every simple ComicInfo v2.1 field,
 run **bulk operations** (set a value, number files with start/step/zero padding, regex replace; at most 20 operations on
 2000 files) with a preview. Archives are treated as untrusted: nothing is extracted to disk, names, sizes and entry counts
 are capped. Uploaded files are downloaded (one file or a zip). Files you **pick from a library** (library, series folder,
@@ -404,6 +405,17 @@ library file changed since you picked it, or while the pipeline or a merge runs;
 **Save to library** button. Loading the page empties the editor (the browser warns first about edits not yet saved or
 downloaded), also in another tab of the same server.
 
+**Combine parts** finds chapters that were downloaded in parts (`12.1` + `12.2`, `12a` + `12b`, `12 Part 1` + `12 Part 2`)
+by file name, shows each group with page counts and warnings, and merges the parts into one CBZ on approval: the merged
+file is written next to the parts under a temporary name, verified (CRCs, page order, ComicInfo number and page count),
+linked into place, and only then the parts go to the trash (everything is rolled back if one cannot). A manual mode merges
+files you pick.
+
+**Combine series** turns several series folders of one library into one new series, each source becoming a volume: files
+are renamed `<name> Vol 01 Ch 001.cbz` with matching ComicInfo, you can set a cover, and the originals go to the trash
+only when every file was written. Kavita is rescanned afterwards. Nothing is trusted from the browser except ids and
+folder names.
+
 ### Tools > Collections
 
 Rules that file Kavita series into Kavita collections: keywords matched against genres, tags, name, author, publication
@@ -411,14 +423,6 @@ status, age rating or library (`contains`, `exact` or `regex`), optionally *remo
 added are ever removed), and *first matching rule only*. Runs every `col.interval_hours` (24) over the libraries in
 `col.library_ids` (empty = every series), on **Run now** (also dry-run and a single rule), and keeps the last 50 runs.
 A summary goes to the ntfy topic `col.topic`.
-
-### Tools > Combine CBZ
-
-Finds chapters that were downloaded in parts (`12.1` + `12.2`, `12a` + `12b`, `12 Part 1` + `12 Part 2`) by file name,
-shows each group with page counts and warnings, and merges the parts into one CBZ on approval: the merged file is written
-next to the parts under a temporary name, verified (CRCs, page order, ComicInfo number and page count), linked into place,
-and only then the parts go to the trash (everything is rolled back if one cannot). A manual mode merges files you pick.
-Kavita is rescanned afterwards. Nothing is trusted from the browser except a group id.
 
 ### Tools > Workflow
 
@@ -523,50 +527,24 @@ card** and explains HTTP errors (a 403 from ntfy names the missing token).
   app;dur=<ms>` header, and requests slower than `MM_SLOW_REQUEST_MS` (800) are logged at WARNING by `manga_manager.requests`.
 - **Jobs**: `pipeline` (gate ticks every minute, runs every `run.interval_minutes`), `pipeline-followup` (2 min), `outbox` (1 min),
   `intake` (1 min), `alias-sync` (10 min), `dc-scan`, `dc-trash` (hourly), `dc-digest` (10 min check), `missing`,
-  `collections`, plus `refresh-series-cache` (manual). Runs are recorded in the `runs` table.
+  `collections`,
+  `missing-digest`, `stale`, `deprecated-digest`, `mangaupdates`, `source-health`, `upgrades`, `thumbs`, `thumbs-trash`,
+  `media`, `backup`, plus `refresh-series-cache` (manual). Runs are recorded in the `runs` table.
 - **JSON API** (HTTP Basic with a dashboard account; GET = any role, changes = admin): `GET /health` (no login),
   `/api/libraries`, `/api/discovery/kavita-libraries`, `/api/discovery/suwayomi-categories`, `/api/settings`, `/api/jobs`
   (`POST /api/jobs/{name}/run`, `GET /api/jobs/runs`), `/api/pipeline/{preview,status,reprocess,preferred-preview}`,
   `POST /api/pipeline/updates/{id}/undo` and `/rerun`, `/api/aliases`, `/api/backup/{export,import}`.
 
-## Migrating from 3.6.3
+## Coming from 3.x
 
-3.x keeps its tables in the `public` schema; 4.x writes to its own schema (`mm4`) in the same database, so the old data is
-never modified and rollback is trivial.
-
-1. **Back up** the database (`pg_dump`) and keep your `config.yml`.
-2. Stop the 3.x container. Start 4.x with the same `DATABASE_URL`, the `/config` mount that holds the 3.x `config.yml`,
-   and the same `/manga`, `/suwayomi/downloads` and `/data` mounts so paths stay valid. It creates the `mm4` tables and starts empty.
-3. Log in (admin from `.env`; a 3.x admin account is only available after the import), then either press **Settings >
-   Migrate from 3.x** (leave *Preview only* ticked first) or run:
-   ```bash
-   docker compose exec manga-manager python -m manga_manager import-v3 --dry-run
-   docker compose exec manga-manager python -m manga_manager import-v3
-   ```
-   Options: `--source-schema` (default `public`), `-c /path/to/config.yml`, `--skip-path-check`.
-4. Read the report: what was added, what was skipped (scan caches, activity feed, the Doubles trash index, collection run
-   history) and the `KAVITA_URL`, `SUWAYOMI_*` values to put in `.env` (secrets are not echoed). Libraries whose folder is
-   not visible from the container are imported switched off. Workflow command steps are imported switched off until you review them.
-5. Check **Libraries**, **Aliases**, **Settings**, then let a run happen (or use **Simulate next run**).
-
-What is imported: aliases (source rank, "no official yet" entries, hidden titles), update history, the last 500 runs,
-chapter sources, cover uploads, users (password hashes keep working), settings (the saved ones, plus those of `config.yml`
-and the notification variables when they are in the environment of the import, fill-only-if-empty), libraries from `config.yml`
-(a category such as `Regular` becomes the rule `Regular*`, which matches what the old prefix match did), novel libraries,
-Collections rules, Workflow steps and overrides, the Missing ignore list. Re-running adds nothing twice and never overwrites
-what you changed in 4.x. The importer was tested with synthetic 3.x data, not against a production database: run the preview first.
-
-### Rollback
-
-Nothing in the 3.x tables changes. Stop 4.x and start the 3.6.3 image again with the old `compose.yaml`/`.env`/`config.yml`:
-it carries on where it stopped. Anything done in 4.x after the import (new aliases, moves) is not copied back; the files
-that 4.x moved stay where they are. To drop the 4.x data entirely: `DROP SCHEMA mm4 CASCADE;`. The 4.x image can also run
-the old 3.x code with `python -m manga_manager serve-legacy` (it reads `config.yml` and the `public` tables).
+Version 5 has no 3.x code: no importer, no `serve-legacy`, no `config.yml`. If your data is still in a 3.x install, first
+run a 4.x image (`ghcr.io/mbols2510/manga-manager:4.5.0`), import it there (Settings > Migrate from 3.x, see that
+version's README) and then move to 5. If you already imported, just upgrade: the database is the same. The old 3.x tables
+in the `public` schema are never touched; drop them yourself once you no longer want them.
 
 ## Backups
 
-- **The database is the state.** Back it up with `pg_dump` (the schema `mm4`, plus `public` while you still need the 3.x
-  tables): aliases, libraries, settings including the notification secrets, users, history, the outbox, the trash index,
+- **The database is the state.** Back it up with `pg_dump` (the schema `mm4`): aliases, libraries, settings including the notification secrets, users, history, the outbox, the trash index,
   collection rules and Workflow steps are all in it.
 - **Settings > Backup** is a portable JSON of aliases, hidden titles, libraries and settings, without secrets, users or
   history. Good for moving to a new install; it does not replace `pg_dump`.
@@ -591,7 +569,7 @@ the old 3.x code with `python -m manga_manager serve-legacy` (it reads `config.y
 | Chapters move but are slow, log shows a mount warning | Downloads and library are different bind mounts; see [Performance notes](#performance-notes). |
 | Permission denied while moving | `PUID`/`PGID` must own or be able to write both the download and library folders; for NFS check root squash and the export's user mapping. |
 | Doubles: "Process all" refuses a chapter | Read the reason on the chapter. `much_smaller` / `fewer_pages` follow *Minimum page share* (lower it, or 0 to disable) or an admin ticks *Process anyway*; `outside_root`, `missing_file`, `empty_keep`, `shared_path`, `repeated`, `single_file` are never overridable: fix the files or use Recheck. |
-| Login page unstyled behind a proxy | An old 3.x service worker was cached; reload twice. Check that the proxy passes `X-Forwarded-Proto`. |
+| Login page unstyled behind a proxy | An old service worker was cached; reload twice. Check that the proxy passes `X-Forwarded-Proto`. |
 | Edit dialog buttons do nothing | Hard-reload the page (an old cached `app.js`). |
 | Container exits at start: "DATABASE_URL is not set" | Set `DATABASE_URL` (or `POSTGRES_*`) in `.env`. |
 | Lost the admin password | Write a new hash with the command in [First login](#first-login-and-the-bootstrap-admin). |
@@ -612,19 +590,17 @@ docker compose -f dev/compose.test.yml --profile test run --rm tests
 # from a host Python:  TEST_DATABASE_URL=postgresql://mm:mm-test-only@127.0.0.1:25432/mm_test python -m pytest
 ```
 
-`tests/` holds the 3.x suite (the legacy code is still shipped for `serve-legacy` and the importer) and `tests/v4/` the
-4.x suite (it creates a throwaway schema per session). Under `pytest -n N` (pytest-xdist) every worker gets its own
-database, which is what CI uses (`pytest -q -n auto --dist loadfile`). For a full stack with a real Kavita, Suwayomi and
-ntfy, `dev/setup_stack.py` automates the setup (admin, libraries, sample series); see [dev/README.md](dev/README.md).
+The suite is in `tests/v4/` (it creates a throwaway schema per session). Under `pytest -n N` (pytest-xdist) every worker
+gets its own database, which is what CI uses (`pytest -q -n auto --dist loadfile`). For a full stack with a real Kavita,
+Suwayomi and ntfy, `dev/setup_stack.py` automates the setup (admin, libraries, sample series); see
+[dev/README.md](dev/README.md).
 
 Further reading: [docs/how-it-works.md](docs/how-it-works.md) (one run, matching, moves, covers, doubles),
 [docs/functions-and-workflows.md](docs/functions-and-workflows.md) (reference of every function and workflow),
 [docs/covers.md](docs/covers.md), [docs/OPTIMISATIONS.md](docs/OPTIMISATIONS.md), [docs/ROADMAP.md](docs/ROADMAP.md),
 [CHANGELOG.md](CHANGELOG.md).
 
-Command line: `python -m manga_manager` (= `serve-v4`, what the container runs), `import-v3 [--dry-run]`, and the
-3.x-code commands `serve-legacy`, `run-once`, `check`, `hash-password`, `import-legacy` (kept for rollback and the
-importer; they read `config.yml` and the `public` tables).
+Command line: `python -m manga_manager` (what the container runs) and `python -m manga_manager hash-password`.
 
 ## Credits
 
