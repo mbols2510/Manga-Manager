@@ -129,6 +129,21 @@ async def test_a_pick_made_during_a_run_survives(env):
     assert row["id"] == 77 and row["how"] == "manual" and not row.get("data")
 
 
+async def test_a_very_long_title_does_not_stop_the_run(env):
+    await env.settings.set_many({"mu.max_per_run": 10, "status.sync": False})
+    long = "I Was Reincarnated " * 12
+
+    class Long(Suwayomi):
+        async def library(self):
+            return [{"id": 1, "title": long + "One", "categories": ["Regular"]},
+                    {"id": 2, "title": long + "Two", "categories": ["Regular"]}]
+    m = md.Metadata(sessionmaker=env.sm, suwayomi=Long(), kavita=Kavita(), client=MangaUpdates(),
+                    settings=env.settings, data_dir=env.data)
+    out = await m.run()
+    assert out["error"] is None and out["looked_up"] == 2
+    assert len(await m.entries()) == 2 and md.row_key(long + "One") in await m.entries()
+
+
 def test_the_address_of_a_series_page_holds_its_id():
     assert series_id("https://www.mangaupdates.com/series/6z1uqw7/solo-leveling") == 15180124327
     assert series_id(" 42 ") == 42 and series_id("solo") is None

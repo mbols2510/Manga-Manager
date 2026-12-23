@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.0.1 - 2026-12-23
+
+### Fixed
+- **MangaUpdates: a manga with a title over 80 characters stopped the whole run.** Nothing was looked up and no status was
+  written to Kavita. Long titles are now stored under a shortened key.
+
 ## 5.0.0 - 2026-12-23
 
 ### Removed
