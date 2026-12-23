@@ -159,6 +159,10 @@ async def test_the_buttons_on_the_tab(admin, tapp):
     assert r.status_code == 200 and (await m.entries())["solo leveling"]["how"] == ""
     r = await admin.post("/tools/mangaupdates/pick", headers=h, data={"key": "solo leveling", "series": "5"})
     assert r.status_code == 200 and (await m.entries())["solo leveling"]["how"] == "manual"
+    linked = await admin.get("/tools/mangaupdates?show=linked")
+    assert "Unlink" in linked.text and "What a link does" in linked.text
+    r = await admin.post("/tools/mangaupdates/unlink", headers=h, data={"key": "solo leveling"})
+    assert r.status_code == 200 and (await m.entries())["solo leveling"]["how"] == "unlinked"
 
 
 async def test_an_ignored_manga_gets_no_status(env):
@@ -169,6 +173,23 @@ async def test_an_ignored_manga_gets_no_status(env):
     await m.ignore("solo leveling", "admin")
     await m.run()
     assert not kavita.updates
+
+
+async def test_unlink_stays_unlinked_and_offers_candidates(env):
+    await env.settings.set_many({"mu.max_per_run": 10, "status.sync": False})
+    m = md.Metadata(sessionmaker=env.sm, suwayomi=Suwayomi(), kavita=Kavita(), client=MangaUpdates(),
+                    settings=env.settings, data_dir=env.data)
+    await m.run()
+    await m.unlink("solo leveling", "admin")
+    row = (await m.entries())["solo leveling"]
+    assert row["how"] == "unlinked" and not row["id"] and not row["data"] and row["candidates"][0]["id"] == 5
+    await m.kv.update("solo leveling", lambda old: {**old, "searched": "2000-01-01T00:00:00+00:00"}, default={})
+    await m.run()                                                # searched again, still not linked by itself
+    row = (await m.entries())["solo leveling"]
+    assert row["how"] == "unlinked" and not row["id"] and row["candidates"]
+    assert await m.covers() == {"solo leveling": 1, "unknown thing": 2}
+    await m.pick("solo leveling", 5, "admin")
+    assert (await m.entries())["solo leveling"]["how"] == "manual"
 
 
 def test_the_address_of_a_series_page_holds_its_id():

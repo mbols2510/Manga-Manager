@@ -6,9 +6,9 @@
     <span class="grow">{% for k, label, n in [("pick", "To pick", n_pick), ("linked", "Linked", n_linked), ("ignored", "Ignored", n_ignored)] %}<a class="btn sm {{ '' if show == k else 'ghost' }}" href="/tools/mangaupdates?show={{ k }}">{{ label }} ({{ n }})</a> {% endfor %}</span></div>
   <div class="tl-list">
     {% for r in rows %}
-    <div class="tl-row"><div class="tl-stale-row">
-      <div><h3>{{ r.name }}</h3>
-        {% if is_admin %}{% if r.how == "none" %}<button class="btn sm" type="button" hx-post="/tools/mangaupdates/unignore?show={{ show }}" hx-vals='{{ {"key": r.key}|tojson }}' hx-target="#mu-list" hx-swap="outerHTML">Stop ignoring</button>{% else %}<button class="btn sm ghost" type="button" hx-post="/tools/mangaupdates/ignore?show={{ show }}" hx-vals='{{ {"key": r.key}|tojson }}' hx-target="#mu-list" hx-swap="outerHTML">Ignore</button>{% endif %}{% endif %}
+    <div class="tl-row"><div class="mu-row">
+      <span class="tl-cover">{% if covers.get(r.key) %}<img src="/thumb/{{ covers[r.key] }}.png" alt="" loading="lazy" decoding="async" onerror="this.remove()">{% endif %}</span>
+      <div class="mu-body"><h3>{{ r.name }}</h3>
         {% if r.data %}<span class="sub"><a href="{{ r.data.url }}" target="_blank" rel="noopener">{{ r.data.title }} on MangaUpdates</a> · {{ (r.data.status_text or "no status").split("\n")[0] }}{% if r.how == "manual" %} · picked by you{% endif %}</span>{% endif %}
         {% for c in r.candidates or [] %}
         <div class="sub"><a href="{{ c.url }}" target="_blank" rel="noopener">{{ c.title }}</a> ({{ c.type }}{% if c.year %}, {{ c.year }}{% endif %})
@@ -17,10 +17,11 @@
         {% if is_admin %}
         <form hx-post="/tools/mangaupdates/pick?show={{ show }}" hx-target="#mu-list" hx-swap="outerHTML">
           <input type="hidden" name="key" value="{{ r.key }}">
-          <input type="text" name="series" placeholder="{{ 'Change: ' if r.id else '' }}paste a MangaUpdates address" aria-label="MangaUpdates address for {{ r.name }}">
+          <input type="text" name="series" placeholder="{{ 'Other series? ' if r.id else '' }}Paste its MangaUpdates page address" aria-label="MangaUpdates address for {{ r.name }}">
           <button class="btn sm ghost" type="submit">Link</button>
         </form>
         {% endif %}
+        <div class="mu-actions">{% if is_admin %}{% if r.how == "none" %}<button class="btn sm" type="button" hx-post="/tools/mangaupdates/unignore?show={{ show }}" hx-vals='{{ {"key": r.key}|tojson }}' hx-target="#mu-list" hx-swap="outerHTML">Stop ignoring</button>{% else %}<button class="btn sm ghost" type="button" hx-post="/tools/mangaupdates/ignore?show={{ show }}" hx-vals='{{ {"key": r.key}|tojson }}' hx-target="#mu-list" hx-swap="outerHTML">Ignore</button>{% endif %}{% if r.id %} <button class="btn sm ghost" type="button" hx-post="/tools/mangaupdates/unlink?show={{ show }}" hx-vals='{{ {"key": r.key}|tojson }}' hx-target="#mu-list" hx-swap="outerHTML">Unlink</button>{% endif %}{% endif %}</div>
       </div>
     </div></div>
     {% else %}<div class="empty"><p>{% if show == "pick" %}Nothing waits for a pick.{% else %}Nothing here yet.{% endif %}</p></div>{% endfor %}

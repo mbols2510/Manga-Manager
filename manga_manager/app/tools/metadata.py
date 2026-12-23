@@ -164,10 +164,25 @@ class Metadata:
         hours = max(1, int(await self.settings.get("mu.interval_hours") or 1))
         return _age_days(checked, datetime.now(timezone.utc)) * 24 >= hours
 
-    async def _groups(self) -> dict[str, dict]:
+    async def _aliases(self) -> dict[str, str]:
         async with self.sm() as s:
             rows = (await s.execute(select(Alias.suwayomi_title, Alias.kavita_name))).all()
-        aliases = {title_key(t): k for t, k in rows if k}
+        return {title_key(t): k for t, k in rows if k}
+
+    async def covers(self) -> dict[str, int]:
+        """Row key -> a Suwayomi manga id of that manga, whose cover the tab shows. Empty when Suwayomi is away."""
+        try:
+            aliases, library = await self._aliases(), await self.suwayomi.library()
+        except Exception:  # noqa: BLE001 - covers are a help, the tab works without them
+            log.info("no covers: the Suwayomi library could not be read", exc_info=True)
+            return {}
+        out: dict[str, int] = {}
+        for m in library:
+            out.setdefault(row_key(aliases.get(title_key(m["title"])) or clean_title(m["title"])), m["id"])
+        return out
+
+    async def _groups(self) -> dict[str, dict]:
+        aliases = await self._aliases()
         library = await self.suwayomi.library()
         facts = await self.suwayomi.library_status()
         groups: dict[str, dict] = {}
@@ -191,12 +206,14 @@ class Metadata:
         """Merge into the stored row, so a pick made on the page during a run is not lost."""
         def merge(old):
             old = dict(old or {})
-            if old.get("how") in ("manual", "none") and fields.get("how") in (None, "auto", ""):
+            if old.get("how") in ("manual", "none", "unlinked") and fields.get("how") in (None, "auto", ""):
                 fields.pop("how", None)
                 fields.pop("id", None)
-                fields.pop("candidates", None)
+                if old["how"] != "unlinked":            # an unlinked manga still gets fresh candidates
+                    fields.pop("candidates", None)
             data = fields.get("data")
-            if data and (old.get("how") == "none" or (old.get("id") and data["id"] != old["id"])):
+            if data and (old.get("how") == "none" or (old.get("how") == "unlinked" and not old.get("id"))
+                         or (old.get("id") and data["id"] != old["id"])):
                 fields.pop("data")
                 fields.pop("fetched", None)
             old.update(fields)
@@ -214,7 +231,7 @@ class Metadata:
             for title in group["titles"][:2]:
                 hits = await self.client.search(title)
                 results += [h for h in hits if h["id"] not in {r["id"] for r in results}]
-                found = pick_match(results, group["titles"])
+                found = None if entry.get("how") == "unlinked" else pick_match(results, group["titles"])
                 if found:
                     break
             entry = await self._save(key, {"id": found, "how": "auto" if found else "",
@@ -240,7 +257,7 @@ class Metadata:
                     if key not in stored:
                         for title in g["titles"]:
                             old = stored.get(row_key(title)) or {}
-                            if old.get("how") in ("manual", "none"):
+                            if old.get("how") in ("manual", "none", "unlinked"):
                                 stored[key] = await self._save(key, dict(old))
                                 break
                     if key in series:
@@ -285,6 +302,18 @@ class Metadata:
         await self.kv.update(key, lambda old: {**(old or {}), "id": data["id"], "how": "manual", "candidates": [],
                                                "data": data, "fetched": now.isoformat()}, default={})
         await audit(self.sm, actor, "mu.pick", key, {"series": data["id"], "title": data["title"]})
+
+    async def unlink(self, key: str, actor: str) -> None:
+        """Take the link away. It is never made by itself again: the manga waits for a pick, with candidates."""
+        old = await self.kv.get(key) or {}
+        try:
+            found = await self.client.search(old.get("name") or key)
+        except MangaUpdatesError:
+            found = []                                     # the address can still be pasted
+        now = datetime.now(timezone.utc).isoformat()
+        await self.kv.update(key, lambda cur: {**(cur or {}), "id": None, "how": "unlinked", "data": None,
+                                               "fetched": None, "searched": now, "candidates": found[:6]}, default={})
+        await audit(self.sm, actor, "mu.unlink", key, {"series": old.get("id")})
 
     async def ignore(self, key: str, actor: str) -> None:
         """Leave this manga alone: no lookups, and no status written to Kavita."""

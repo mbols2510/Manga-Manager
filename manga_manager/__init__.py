@@ -1,2 +1,2 @@
 """Manga Manager: moves Suwayomi downloads into Kavita, notifies via ntfy and keeps covers right."""
-__version__ = "5.0.2"
+__version__ = "5.1.0"

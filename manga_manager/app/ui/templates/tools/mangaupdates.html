@@ -3,5 +3,10 @@
 {% block content %}
 {% include "tools/_tabs.html" %}
 <p class="lead">Every manga is looked up on <a href="https://www.mangaupdates.com/" target="_blank" rel="noopener">MangaUpdates</a>, which says whether it is finished, on hiatus or cancelled. That status goes to Kavita and explains the Stale list. Only exact titles are linked by themselves; pick the others here.</p>
+<details class="mu-help"><summary>What a link does, and what to type in the box</summary>
+  <p><strong>A link</strong> says which MangaUpdates series a manga is. Only two things are read from it: the publication status and the number of chapters. They set the status of the series in Kavita and give the reason on the Stale tab. Titles, covers, descriptions and files are not changed.</p>
+  <p><strong>The box</strong> is for when none of the suggestions is right. Search the manga on <a href="https://www.mangaupdates.com/series.html" target="_blank" rel="noopener">mangaupdates.com</a>, open its page, copy the address from your browser (it looks like <code>https://www.mangaupdates.com/series/6z1uqw7/solo-leveling</code>) and paste it. Then press <em>Link</em>.</p>
+  <p><strong>Unlink</strong> removes a wrong link; it is not made again by itself. <strong>Ignore</strong> leaves a manga alone altogether.</p>
+</details>
 {% include "tools/_mu_list.html" %}
 {% endblock %}
