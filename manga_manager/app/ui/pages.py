@@ -5,15 +5,15 @@ import json
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import select
 
-from ..models import User
+from ..login_limit import Blocked
 from ..models import Library
-from ..security import _DUMMY, verify_password
+from ..security import check_login
 from ..services.libraries import discover_unmapped, load_ignored
 from .render import ASSET_V, render
-from .session import (COOKIE, Session, clear_failures, csrf_protect, current_session, make_cookie,
-                      record_failure, require_login, safe_next, set_cookie, throttled)
+from .session import (COOKIE, Session, csrf_protect, current_session, make_cookie, require_login, safe_next,
+                      set_cookie)
 
 router = APIRouter(include_in_schema=False)
 
@@ -35,20 +35,14 @@ async def login_page(request: Request, next: str = ""):
 
 @router.post("/login")
 async def login_submit(request: Request, username: str = Form(""), password: str = Form(""), next: str = Form("")):
-    ip = request.client.host if request.client else "?"
-    key = f"{ip}|{username.lower()}"
-    if throttled(key):
+    try:
+        user = await check_login(request, username, password)
+    except Blocked:
         return await render(request, "login.html", status_code=429, next=next, username=username,
                             error="Too many failed attempts. Wait a few minutes and try again.")
-    async with request.app.state.sessionmaker() as s:
-        user = (await s.execute(select(User).where(func.lower(User.username) == username.strip().lower()))
-                ).scalar_one_or_none()
-    ok = verify_password(password, user.password_hash if user else _DUMMY)
-    if not user or not ok:
-        record_failure(key)
+    if user is None:
         return await render(request, "login.html", status_code=401, next=next, username=username,
                             error="Wrong username or password.")
-    clear_failures(key)
     resp = RedirectResponse(safe_next(next), status_code=303)
     set_cookie(request, resp, await make_cookie(request, user))
     return resp

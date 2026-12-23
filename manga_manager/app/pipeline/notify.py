@@ -77,6 +77,12 @@ def explain_http(channel: str, status: int, body: str, token_set: bool = True) -
     return text
 
 
+def unexpected(channel: str, exc: Exception) -> str:
+    """Type name only: the text can quote a header or URL with a token in it, and viewers can read last_error."""
+    log.warning("Unexpected %s sending a %s notification", type(exc).__name__, channel)
+    return f"{type(exc).__name__}: could not send; check the {channel} address and token"
+
+
 class OutboxService:
     def __init__(self, sessionmaker, settings: SettingsStore, *, transport: httpx.AsyncBaseTransport | None = None,
                  sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, clock: Callable[[], datetime] = _now):
@@ -165,7 +171,10 @@ class OutboxService:
             for row in rows:
                 if sent_one and row.channel == "ntfy" and cfg["notify.delay_seconds"]:
                     await self._sleep(cfg["notify.delay_seconds"])      # ntfy pacing, as in 3.x
-                error = await self._send(http, row, cfg)
+                try:
+                    error = await self._send(http, row, cfg)
+                except Exception as exc:  # noqa: BLE001 - one bad row must not stop the queue
+                    error = unexpected(row.channel, exc)
                 sent_one = True
                 async with self.sm() as s, s.begin():
                     db = await s.get(Outbox, row.id)
@@ -201,7 +210,10 @@ class OutboxService:
                 if len(group) < 2:
                     continue
                 title, message = build_digest([r.payload for r in group])
-                error = await self._send_digest(http, channel, target, title, message, cfg)
+                try:
+                    error = await self._send_digest(http, channel, target, title, message, cfg)
+                except Exception as exc:  # noqa: BLE001
+                    error = unexpected(channel, exc)
                 if error:
                     log.warning("Digest of %d %s update(s) failed: %s", len(group), channel, error)
                     merged -= {id(r) for r in group}

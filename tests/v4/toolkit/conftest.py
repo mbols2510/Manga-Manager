@@ -21,7 +21,6 @@ from manga_manager.app.database import _url
 from manga_manager.app.factory import create_app
 from manga_manager.app.models import Library, User
 from manga_manager.app.security import hash_password
-from manga_manager.app.ui.session import _FAILS
 
 
 # ------------------------------------------------------------------ archives
@@ -123,12 +122,6 @@ def fake_kavita():
 
 
 # ------------------------------------------------------------------ app
-@pytest.fixture(autouse=True)
-def _reset_throttle():
-    _FAILS.clear()
-    yield
-
-
 @pytest_asyncio.fixture
 async def tapp(database_url, schema, fake_kavita, tmp_path):
     engine = create_engine(_url(database_url), connect_args={"options": f"-c search_path={schema}"})

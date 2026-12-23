@@ -23,7 +23,8 @@ from .config import BootstrapSettings
 from .database import make_engine, make_sessionmaker, run_migrations
 from .models import User
 from .pipeline.jobs import register_pipeline
-from . import loop_watch
+from . import home_ip, loop_watch
+from .login_limit import LoginLimiter
 from .runner import ALREADY_RUNNING, JobRunner
 from .security import hash_password
 from .tools.cbz_setup import register_cbz_tools
@@ -140,10 +141,13 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
             log.warning("cover frames could not be prepared", exc_info=True)
         runner.start()
         watchdog = asyncio.create_task(loop_watch.watch(), name="loop-watch")
+        home = []
+        if os.environ.get("MM_HOME_IP", "").strip().lower() == "auto":
+            home.append(asyncio.create_task(home_ip.watch(app.state.login_limiter), name="home-ip"))
         try:
             yield
         finally:
-            pending = [watchdog, *background_tasks()]
+            pending = [watchdog, *home, *background_tasks()]
             for t in pending:
                 t.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
@@ -154,6 +158,7 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
             await engine.dispose()
 
     app = FastAPI(title="Manga Manager", version=__version__, lifespan=lifespan)
+    app.state.login_limiter = LoginLimiter()
     app.state.settings = cfg
 
     @app.middleware("http")

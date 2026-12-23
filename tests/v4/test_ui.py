@@ -6,13 +6,6 @@ import pytest
 import pytest_asyncio
 
 from manga_manager.app.services import libraries as svc
-from manga_manager.app.ui.session import _FAILS
-
-
-@pytest.fixture(autouse=True)
-def _reset_throttle():
-    _FAILS.clear()
-    yield
 
 
 async def _login(app, username, password):
@@ -128,7 +121,7 @@ async def test_proxy_headers_are_trusted_from_the_proxy():
     import inspect
     from manga_manager.app import __main__ as entry
     src = inspect.getsource(entry.serve)
-    assert "proxy_headers=True" in src and "FORWARDED_ALLOW_IPS" in src and '"*"' in src
+    assert "proxy_headers=True" in src and "FORWARDED_ALLOW_IPS" in src and '"*"' not in src
 
 
 async def test_placeholders_and_nav(ui):
