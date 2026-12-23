@@ -7,6 +7,7 @@ nobody can lock the owner out from elsewhere."""
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -26,6 +27,7 @@ class Blocked(Exception):
 class LoginLimiter:
     def __init__(self, clock: Callable[[], float] = time.monotonic, max_keys: int = 10_000):
         self.home_ip: str | None = None
+        self.home_networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
         self._clock, self._max = clock, max_keys
         self._fails: dict[tuple[str, ...], list[float]] = {}
         self._known: dict[tuple[str, str], None] = {}
@@ -42,7 +44,7 @@ class LoginLimiter:
         name = username.strip().lower()[:NAME_LENGTH]
         pair = (ip, name)
         async with self._one_at_a_time(pair):       # parallel guesses cannot all pass the count before any fails
-            capped = ip != self.home_ip and pair not in self._known
+            capped = not self._is_home(ip) and pair not in self._known
             wide = [(("name", name), NAME_LIMIT), (("address", ip), ADDRESS_LIMIT)] if capped else []
             if any(len(self._hits(key)) >= limit for key, limit in [(pair, PAIR_LIMIT), *wide]):
                 raise Blocked
@@ -69,6 +71,15 @@ class LoginLimiter:
                 self._fails[key].remove(stamp)
                 if not self._fails[key]:
                     del self._fails[key]
+
+    def _is_home(self, ip: str) -> bool:
+        if ip == self.home_ip:
+            return True
+        try:
+            address = ipaddress.ip_address(ip)
+        except ValueError:
+            return False
+        return any(address in network for network in self.home_networks)
 
     @asynccontextmanager
     async def _one_at_a_time(self, pair: tuple[str, str]):

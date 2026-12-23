@@ -183,3 +183,18 @@ async def test_an_error_while_checking_is_not_a_wrong_password():
         with pytest.raises(OSError):
             await lim.check("1.1.1.1", "admin", broken)
     assert await guess(lim, "1.1.1.1", verify=ok()) == "ok"
+
+
+async def test_home_networks_are_home():
+    from manga_manager.app.home_ip import parse_setting
+    auto, networks = parse_setting(" auto, 2001:db8:1200::/56 ,198.51.100.7, nonsense ")
+    assert auto and [str(n) for n in networks] == ["2001:db8:1200::/56", "198.51.100.7/32"]
+    assert parse_setting("") == (False, []) and parse_setting("2001:db8::1/56")[1][0].prefixlen == 56
+    lim = LoginLimiter()
+    lim.home_networks = networks
+    for i in range(30):
+        await guess(lim, f"10.0.{i}.1")
+    assert await guess(lim, "2001:db8:1200:ff::5", verify=ok()) == "ok"
+    assert await guess(lim, "198.51.100.7", verify=ok()) == "ok"
+    assert await guess(lim, "2001:db8:1200:100::5", verify=ok()) == "blocked"
+    assert await guess(lim, "?", verify=ok()) == "blocked"

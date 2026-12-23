@@ -1,4 +1,5 @@
-"""MM_HOME_IP=auto: learn the public address this server connects from, which the login limit treats as home."""
+"""MM_HOME_IP: the addresses the login limit treats as home. A comma separated list of addresses and networks, and/or
+`auto` to learn the public address this server connects from."""
 from __future__ import annotations
 
 import asyncio
@@ -12,6 +13,20 @@ from .login_limit import LoginLimiter
 log = logging.getLogger(__name__)
 URL = "https://www.cloudflare.com/cdn-cgi/trace"
 INTERVAL = 600
+
+
+def parse_setting(value: str) -> tuple[bool, list[ipaddress.IPv4Network | ipaddress.IPv6Network]]:
+    """(whether to look the address up, the listed networks). An entry that is neither is logged and skipped."""
+    auto, networks = False, []
+    for entry in filter(None, (part.strip() for part in value.split(","))):
+        if entry.lower() == "auto":
+            auto = True
+            continue
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            log.warning("MM_HOME_IP: %r is not an address or network", entry)
+    return auto, networks
 
 
 def parse_trace(text: str) -> str | None:

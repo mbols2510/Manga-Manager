@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.1.2 - 2026-12-23
+
+### Added
+- `MM_HOME_IP` also takes addresses and networks, comma separated (`auto,2001:db8:1200::/56`), so home devices that
+  connect over IPv6 count as home for the login limit.
+
 ## 5.1.1 - 2026-12-23
 
 ### Security
