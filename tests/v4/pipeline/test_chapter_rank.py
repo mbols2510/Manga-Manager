@@ -118,3 +118,10 @@ def test_page_share_still_protects_the_old_file(tmp_path):
     labels = {make_cbz(inbox / "official_Ch. 5.cbz", "Series", "5"): "5"}
     p = make_plan(enabled=True, extensions=(".cbz",), min_page_pct=60, ranks={}, labels=labels, destination=dest, rank=0)
     assert p.flagged and not p.replace
+
+
+def test_bracket_tag_in_the_name_is_official():
+    from manga_manager.app.pipeline.preferred import chapter_rank
+    assert chapter_rank("AkumaKira_Ch.95 _ [Official Translation].cbz") == 2
+    assert chapter_rank("unofficial_Ch.95 [Official].cbz") == 0
+    assert chapter_rank("Asura_Ch. 50 - An Official Debut.cbz") == 1
