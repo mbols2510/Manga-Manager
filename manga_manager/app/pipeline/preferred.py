@@ -24,6 +24,7 @@ from .comicinfo import chapter_key, chapter_label_fast, chapter_sort_key, read_c
 RANK_LABELS = {0: "Normal", 1: "Official", 2: "Uncensored", 3: "Official uncensored"}
 _OFFICIAL = re.compile(r"\bofficial\b", re.I)
 _UNCENSORED = re.compile(r"\buncensored\b", re.I)
+_OFFICIAL_TAG = re.compile(r"\[\s*official\b", re.I)     # "Ch.95 _ [Official Translation]"
 _IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp")
 # between files of one title rank at least this share of the pages is asked, whatever `src.min_page_pct` says
 SAME_RANK_MIN_PCT = 50
@@ -64,7 +65,7 @@ def chapter_rank(name: str) -> int:
     scanlator = (head or rest.split(" ")[0]).casefold()      # also "Official Chapter 5.cbz"
     if "unofficial" in scanlator:
         return 0
-    return 2 if "official" in scanlator else 1
+    return 2 if "official" in scanlator or _OFFICIAL_TAG.search(name) else 1
 
 
 def identity(name: str) -> tuple | None:

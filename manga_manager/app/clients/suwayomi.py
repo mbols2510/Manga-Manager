@@ -38,7 +38,7 @@ query Sources { mangas(condition: {inLibrary: true}) { nodes { id title source {
 
 CHAPTERS_QUERY = """
 query Chapters($ids: [Int!]!) { mangas(filter: {id: {in: $ids}}) { nodes { id title source { displayName }
-  chapters { nodes { id chapterNumber scanlator isDownloaded } } } } }
+  chapters { nodes { id name chapterNumber scanlator isDownloaded } } } } }
 """
 
 LIBRARY_STATUS_QUERY = """
@@ -162,6 +162,7 @@ class AsyncSuwayomiClient:
                 out.append({"id": int(n["id"]), "title": n.get("title") or "",
                             "source": (n.get("source") or {}).get("displayName") or "",
                             "chapters": [{"id": int(c["id"]), "number": float(c.get("chapterNumber") or 0),
+                                          "name": c.get("name") or "",
                                           "scanlator": c.get("scanlator") or "", "downloaded": bool(c.get("isDownloaded"))}
                                          for c in (n.get("chapters") or {}).get("nodes", [])]})
         return out

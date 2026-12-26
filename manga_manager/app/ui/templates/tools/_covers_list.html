@@ -1,0 +1,26 @@
+<div id="cv-list" hx-include="#cv-filter" {% if running or tries %}hx-get="/tools/covers/list?tries={{ tries - 1 if tries else 0 }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <div class="tl-status"><div class="status{% if running %} running{% elif error or res.error or res.failed %} error{% endif %}"><span class="dot"></span>
+    {% if running %}Updating covers…{% elif res.checked %}Last run set {{ res.set }} cover{{ "s" if res.set != 1 }}{% else %}Not run yet{% endif %}</div>
+    <span class="meta">{% if res.checked %}{{ res.checked[:16]|replace("T", " ") }} UTC · {% endif %}{{ rows|length }} of {{ total }} series shown</span>
+    {% if error or res.error %}<span class="meta" style="color:var(--warn)">{{ error or res.error }}</span>{% endif %}
+    {% for f in res.failed %}<span class="meta" style="color:var(--warn)">{{ f.name }}: {{ f.why }}</span>{% endfor %}</div>
+  <datalist id="cv-mangas">{% for m in mangas %}<option value="{{ m.title }} - {{ m.source }} #{{ m.id }}"></option>{% endfor %}</datalist>
+  <div class="tl-list">
+    {% for r in rows %}
+    <div class="tl-row"><div class="cv-row">
+      <span class="tl-cover" title="Now in Kavita"><img src="/tools/cover/{{ r.id }}" alt="" width="44" height="62" loading="lazy" decoding="async" onerror="this.remove()"></span>
+      <span class="tl-cover" title="From Suwayomi">{% if r.manga %}<img src="/thumb/{{ r.manga.id }}.png" alt="" width="44" height="62" loading="lazy" decoding="async" onerror="this.remove()">{% endif %}</span>
+      <div class="cv-name"><h3>{{ r.name }}</h3>
+        <span class="tl-miss">{% if r.how == "unhooked" %}Unhooked: cover left alone{% elif r.manga %}{{ r.manga.title }} · {{ r.manga.source }} · {{ "chosen by you" if r.how == "chosen" else "automatic" }}{% elif r.how == "missing" %}The chosen manga is no longer in Suwayomi{% else %}No match{% endif %}</span></div>
+      {% if is_admin %}
+      <div class="cv-actions"><form hx-post="/tools/covers/{{ r.id }}/link" hx-target="#cv-list" hx-swap="outerHTML" hx-include="#cv-filter">
+        <input type="text" name="manga" list="cv-mangas" placeholder="Choose another manga" aria-label="Manga for {{ r.name }}"> <button class="btn sm" type="submit">Link</button></form>
+      <label><input type="checkbox" name="on" {% if r.monthly and r.how != "unhooked" %}checked{% endif %} {% if r.how == "unhooked" %}disabled{% endif %} hx-post="/tools/covers/{{ r.id }}/monthly" hx-target="#cv-list" hx-swap="outerHTML" hx-include="this, #cv-filter"> Monthly</label>
+      {% if r.manga %}<button class="btn sm" type="button" hx-post="/tools/covers/{{ r.id }}/set" hx-target="#cv-list" hx-swap="outerHTML">Set now</button>{% endif %}
+      {% if r.how != "unhooked" %}<button class="btn sm ghost" type="button" hx-post="/tools/covers/{{ r.id }}/unhook" hx-target="#cv-list" hx-swap="outerHTML">Unhook</button>{% endif %}
+      {% if r.how != "auto" %}<button class="btn sm ghost" type="button" hx-post="/tools/covers/{{ r.id }}/auto" hx-target="#cv-list" hx-swap="outerHTML">Automatic</button>{% endif %}</div>
+      {% endif %}
+    </div></div>
+    {% else %}<div class="empty"><p>No series to show.</p></div>{% endfor %}
+  </div>
+</div>

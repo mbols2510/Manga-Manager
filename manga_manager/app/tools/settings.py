@@ -47,7 +47,7 @@ TOOL_DEFAULTS = {
     # Official upgrades
     "upgrade.enabled": (True, bool),
     "upgrade.interval_hours": (6, int),
-    "upgrade.sources": (["MangaFire*"], list),    # Suwayomi source names (globs); other sources are never touched
+    "upgrade.sources": (["MangaFire*", "Mangago*", "Comix*"], list),    # Suwayomi source names (globs); other sources are never touched
     "upgrade.grace_days": (7, int),
     "upgrade.max_per_run": (10, int),
     # Thumbnail cleanup
@@ -118,7 +118,7 @@ GROUPS = [
     ("Official upgrades", [
         ("upgrade.enabled", "Queue official versions on a schedule", "Turn 'Ignore re-uploaded chapters' ON in Suwayomi; this downloads only chapters that became official afterwards. Preview always works."),
         ("upgrade.interval_hours", "Check every (hours)", ""),
-        ("upgrade.sources", "Suwayomi sources to watch", "Comma separated source names, not case sensitive; * matches anything, e.g. MangaFire*. Other sources are never touched."),
+        ("upgrade.sources", "Suwayomi sources to watch", "Comma separated source names, not case sensitive; * matches anything, e.g. MangaFire*. Official means the scanlator says so or the chapter name has an [Official ...] tag. Other sources are never touched."),
         ("upgrade.grace_days", "Newly added series wait (days)", "A series added to the Suwayomi library less than this long ago is only recorded, so it never downloads twice while its first download is running."),
         ("upgrade.max_per_run", "Most chapters queued per run", "The rest wait for the next run."),
     ]),

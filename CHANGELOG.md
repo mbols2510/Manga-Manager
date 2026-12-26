@@ -1,5 +1,16 @@
 # Changelog
 
+## 5.2.0 - 2026-12-27
+
+### Added
+- Tools > Covers: see, change and unhook which Suwayomi manga gives each Kavita series its cover. Series whose cover
+  Manga Manager set before are refreshed every 30 days; others can be switched on. Setting "Refresh covers monthly".
+- Official upgrades also watch Mangago and Comix, and read an `[Official ...]` tag in the chapter name. A chapter is
+  queued when any non-official chapter with the same number exists. Already missed chapters are only recorded.
+
+### Changed
+- When a series matches both a normal and an official Suwayomi entry, the automatic cover is the normal one.
+
 ## 5.1.3 - 2026-12-23
 
 ### Security

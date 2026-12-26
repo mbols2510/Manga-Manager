@@ -18,6 +18,7 @@ from .aliases import load_alias_book, sync_aliases
 from .covers import CoverStore
 from .engine import Pipeline
 from .matching import KavitaIndex, KSeries, SuwaManga, SuwayomiIndex
+from ..tools.covers import load_links, pick
 
 log = logging.getLogger(__name__)
 MAX_CARRY_ATTEMPTS = 30
@@ -119,6 +120,7 @@ class FollowUp:
         store = CoverStore(cfg.thumbnails, self.d.suwayomi)
         configured = {l.kavita_library_id for l in cfg.libraries if l.type == "manga"}
         count = unmatched = 0
+        links = await load_links(self.d.sessionmaker)
         for series in index.series:
             if series.library_id not in configured:
                 continue
@@ -127,8 +129,10 @@ class FollowUp:
             needs_file = cfg.covers_write_file and library is not None and bool(series.folder_name)
             if not needs_upload and not needs_file:
                 continue
-            m = suwa.find(book.suwayomi_title_for(series.name), series.name, series.localized_name,
-                          series.original_name, series.folder_name)
+            link = links.get(series.id)
+            if link and link.get("unhooked"):
+                continue
+            m = pick(series, link, book, suwa.mangas, cfg.official_library)
             if m is None:
                 unmatched += 1
                 continue

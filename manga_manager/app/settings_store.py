@@ -60,6 +60,7 @@ DEFAULTS: dict[str, tuple[Any, type]] = {
     "src.auto_detect": (True, bool),
     "src.min_page_pct": (60, int),
     "covers.enabled": (True, bool),
+    "covers.monthly": (True, bool),
     "covers.lock": (True, bool),
     "covers.write_file": (False, bool),
     "covers.file_name": ("cover.png", str),

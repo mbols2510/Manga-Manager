@@ -36,7 +36,14 @@ matches a Suwayomi manga. After the upload the cover is locked, so it is done on
 locked too and are never touched. The work is done by the `pipeline-followup` job after a run that moved something and then every
 `pipeline.housekeeping_minutes` (360). Novels and fanfiction use the EPUB's own cover, shown through Kavita.
 
-To refresh a cover later, unlock it in Kavita (*Edit series > Cover > reset*) and the next pass sets it again from Suwayomi.
+## Tools > Covers
+
+Each Kavita series in a manga library has a link: **automatic** (title and alias matching, a normal entry before an
+official one), a manga **you chose**, or **unhooked** (no job touches its cover). Links affect covers only, not aliases or
+where chapters are filed. **Monthly** refreshes the cover every 30 days when the link or the Suwayomi image changed; it is
+on for series whose cover Manga Manager set before. The first scheduled run is 30 days after the update. **Set now**
+uploads at once, also for a series that is not on monthly. A cover you set by hand on a monthly series is replaced once
+the Suwayomi image or the link changes: unhook it or untick Monthly to keep it.
 
 ## Settings
 
@@ -45,6 +52,7 @@ Settings > **Covers** (stored in the database, applied on the next pass):
 | Setting | Default | Meaning |
 |---|---|---|
 | `covers.enabled` | on | turn the whole cover step off |
+| `covers.monthly` | on | refresh the switched-on series every 30 days |
 | `covers.lock` | on | off = leave covers unlocked; uploads are then tracked in the `cover_uploads` table and repeated only when the Suwayomi image changes |
 | `covers.write_file` | off | also write a cover file into each series folder (for other readers; Kavita does not use it). It never overwrites an existing `cover.*` file |
 | `covers.file_name` | `cover.png` | name of that file |
