@@ -16,8 +16,11 @@ Seen on Mangago: an official chapter with the tag only in its name was skipped a
   `Unknown` included). One rule for all watched sources.
 - `upgrade.sources` default becomes `MangaFire*, Mangago*, Comix*`. No value is stored on this install.
 - Unchanged: first sight of a manga only records it; grace days; max per run; busy manga skipped; preview.
-- State key `un` now holds the numbers of all non-official chapters. Old state stays valid: official chapters already
-  listed in `off` are never queued.
+- State key `un` now holds the numbers of all non-official chapters.
+- My call: "same number" looks at the current list and the snapshot, so an official and a non-official chapter that
+  appear between two checks are not missed. Queueing an already downloaded chapter does nothing.
+- My call: on the first run after the update, every manga's chapters that are official under the new rule are recorded
+  in `off` without queueing (state marked with a rule version). Covers chapters official only by name tag.
 - `library_chapters` also returns the chapter name.
 - `pipeline/preferred.chapter_rank`: a file name with the bracket tag ranks as official (2), unless unofficial.
   Suwayomi turns `:` into `_` in file names, so match the tag anywhere in the stem.
@@ -30,6 +33,7 @@ Seen on Mangago: an official chapter with the tag only in its name was skipped a
 ## Risk
 Mangago's unnumbered-source set runs ahead of the official one (by many chapters). We assume equal numbers are the same
 story chapter; pages have not been compared. A replaced file goes to the trash and is restorable.
+My call: the existing page-count guard stays (a newer file with under 50% of the pages keeps both, flagged).
 
 ## Done when
 Tests cover: tag vs plain "official" in a name; Mangago-shaped entry queued; first sight queues nothing; old state

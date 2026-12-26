@@ -10,7 +10,10 @@ matching can pick the wrong Suwayomi entry (official vs normal, combined series)
 ## Rules
 - Series listed: those in enabled `manga` libraries.
 - Link per series, one of: automatic (default), a chosen library manga, unhooked.
-- Automatic = today's matching, preferring the normal entry (no Official/Uncensored rank) over the official one.
+- Automatic = all candidates (every alias pointing at the series, plus title matches), preferring a normal one, even
+  over an alias to the official entry. My call: an entry is official when its title or alias has an
+  Official/Uncensored rank, or it is in the `pipeline.official_library` category. Only if none is normal is an
+  official one used.
 - Monthly on/off per series. Default on only for series recorded in `cover_uploads` (30 today); others off.
 - Unhooked: no cover is set by any job, including the existing first-time step and the cover file. A chosen manga
   is used by those too.
