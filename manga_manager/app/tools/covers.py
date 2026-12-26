@@ -54,6 +54,13 @@ def pick(series: KSeries, link: dict | None, book: AliasBook, mangas: list[SuwaM
     return automatic(series, book, mangas, official_category)
 
 
+def file_source(link: dict | None, manga_id: int) -> int | None:
+    link = link or {}
+    if link.get("unhooked"):
+        return None
+    return link["manga_id"] if link.get("manga_id") is not None else manga_id
+
+
 async def load_links(sessionmaker) -> dict[int, dict]:
     return {int(k): v for k, v in (await KV(sessionmaker, NAMESPACE).get("links", {}) or {}).items()}
 
@@ -106,6 +113,21 @@ class Covers:
             return links
         await self.kv.update("links", apply, {})
 
+    async def _pin(self, series_id: int, row: dict, only: int | None) -> bool:
+        """Just before an upload: False when the user changed the link during the run. Writes the monthly flag if
+        unset, because the upload record must not switch a series on."""
+        link = (await load_links(self.sm)).get(series_id) or {}
+        chosen = row["manga"].id if row["how"] == "chosen" else None
+        if link.get("unhooked") or link.get("manga_id") != chosen or (only is None and link.get("monthly") is False):
+            return False
+        if link.get("monthly") is None:
+            await self.save(series_id, monthly=row["monthly"])
+        return True
+
+    async def file_source(self, series_id: int | None, manga_id: int) -> int | None:
+        """The manga whose image goes into the series folder when chapters are moved; None writes nothing."""
+        return file_source((await load_links(self.sm)).get(series_id), manga_id)
+
     async def result(self) -> dict:
         return await self.kv.get("result") or {"checked": None, "set": 0, "failed": [], "error": None}
 
@@ -123,6 +145,8 @@ class Covers:
             result["checked"] = datetime.now(timezone.utc).isoformat()
             if only is None:
                 await self.kv.set("result", result)
+                if not result["error"]:           # a failed run is tried again, not in a month
+                    await self.kv.set("succeeded", result["checked"])
         return result
 
     async def _run(self, only: int | None, force: bool) -> dict:
@@ -144,7 +168,8 @@ class Covers:
                     raise LookupError("Suwayomi has no cover for it")
                 if not force and await self.store.cover_uploaded(sid, manga.id, cover.mtime):
                     continue
-                await self.save(sid, monthly=row["monthly"])   # the upload record must not switch the series on
+                if not await self._pin(sid, row, only):
+                    continue
                 await self.kavita.upload_series_cover(sid, cover.read(), lock=cfg.covers_lock, mime=cover.mime)
                 await self.store.record_cover_upload(sid, manga.id, cover.mtime)
                 self.kavita.cache.invalidate(f"tools:cover:{sid}")
@@ -159,7 +184,7 @@ class Covers:
         if not (cfg["covers.enabled"] and cfg["covers.monthly"]):
             return False
         now = now or datetime.now(timezone.utc)
-        last = (await self.result()).get("checked") or await self.kv.get("since")
+        last = await self.kv.get("succeeded") or await self.kv.get("since")
         if not last:
             await self.kv.set("since", now.isoformat())
             return False

@@ -20,6 +20,7 @@ from ..runner import CURRENT_RUN, TRIGGER
 from ..settings_store import SettingsStore
 from . import preferred, progress
 from .aliases import AliasBook, load_alias_book, sync_aliases
+from ..tools.covers import file_source, load_links
 from .comicinfo import (chapter_key, chapter_label, chapter_label_fast, chapter_sort_key, read_comicinfo,
                         set_series_name)
 from .config import LibraryRule, PipelineConfig, load_config
@@ -374,7 +375,9 @@ class Pipeline:
             align_to=existing.name if existing and cfg.align_series_name else None, stats=stats)
         await asyncio.to_thread(self._cleanup_empty, d.folder.path)
         if cfg.covers_write_file:
-            await CoverStore(cfg.thumbnails, self.d.suwayomi).write_cover_file(suwa.id, dest, cfg.covers_file_name)
+            link = (await load_links(self.d.sessionmaker)).get(existing.id) if existing else None
+            if (source := file_source(link, suwa.id)) is not None:
+                await CoverStore(cfg.thumbnails, self.d.suwayomi).write_cover_file(source, dest, cfg.covers_file_name)
 
         chapters = sorted({d.labels[f] for f in landed}, key=chapter_sort_key)
         item = Processed(d.title, suwa, library, chapters, dest, d.is_new, existing, d.replaced, d.duplicates,

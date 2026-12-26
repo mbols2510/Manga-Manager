@@ -61,3 +61,9 @@ def test_a_re_listed_official_chapter_is_not_downloaded_again():
     _, st = find_upgrades([manga([ch(1, 5), tagged(2, 5, True)])], {}, NOW, 7, 10)
     found, _ = find_upgrades([manga([ch(1, 5), tagged(9, 5)])], st, NOW + timedelta(days=1), 7, 10)
     assert found == []
+
+
+def test_first_run_after_the_update_records_tagged_rows_it_has_never_seen():
+    old = {"1": {"seen": NOW.isoformat(), "known": [1], "off": [], "un": []}}
+    found, _ = find_upgrades([manga([ch(1, 95), tagged(2, 95)])], old, NOW, 7, 10)
+    assert found == []

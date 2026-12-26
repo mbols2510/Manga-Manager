@@ -369,9 +369,12 @@ No bulk downloads, by design: the first time a manga is seen it is only recorded
 added to the Suwayomi library less than `upgrade.grace_days` (7) ago is only recorded too, so it never downloads twice
 while its first download is running (older series have no such wait); official chapters that were never unofficial are left to Suwayomi's own rules; at most
 `upgrade.max_per_run` (10) chapters are queued per run; a manga that still has chapters in Suwayomi's download queue is
-skipped for that run. Only sources matching `upgrade.sources` (default `MangaFire*`, globs, not case sensitive) are
+skipped for that run. Only sources matching `upgrade.sources` (default `MangaFire*, Mangago*, Comix*`, globs, not case sensitive) are
 touched. **Preview** shows what a run would queue without queueing anything; **Run now** queues it. Scheduled every
 `upgrade.interval_hours` (6).
+
+A chapter counts as official when its scanlator says so or its name has an `[Official ...]` tag, and it is queued when a
+non-official chapter with the same number exists, whatever its scanlator. Chapters missed before 5.2.0 are not fetched.
 
 ### Tools > Thumbnails
 

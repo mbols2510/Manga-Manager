@@ -273,6 +273,10 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
             return "Suwayomi is not configured"
         if not await covers.due():
             return "not due yet"
+        offline = await pipeline_service.guard.status(("suwayomi",))
+        bad = {k: v for k, v in offline.items() if v}
+        if bad:
+            return "offline: " + ", ".join(f"{k} ({v})" for k, v in bad.items())
         return await kavita_gate()
 
     async def covers_job() -> dict:

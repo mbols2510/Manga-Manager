@@ -25,6 +25,9 @@ Seen on Mangago: an official chapter with the tag only in its name was skipped a
 - `pipeline/preferred.chapter_rank`: a file name with the bracket tag ranks as official (2), unless unofficial.
   Suwayomi turns `:` into `_` in file names, so match the tag anywhere in the stem.
 
+- My call: a new official row is not queued when its number already had an official chapter (state key `offn`), so
+  an extension update cannot cause mass downloads. A corrected official re-upload is not fetched.
+
 ## Approaches
 - One shared rule (picked): simple, fits the three sources.
 - Per-source rules: more control, more settings to get wrong.

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from manga_manager.app.pipeline.matching import KSeries, SuwaManga
 from manga_manager.app.pipeline.aliases import AliasBook
-from manga_manager.app.tools.covers import Covers, automatic, pick
+from manga_manager.app.tools.covers import Covers, automatic, load_links, pick
 
 from .conftest import jpeg_bytes, ks, sm_
 
@@ -101,3 +101,46 @@ async def test_first_time_step_skips_unhooked_and_uses_the_chosen_manga(env):
     await covers.save(3, unhooked=True)
     await env.follow.run()
     assert covers_of(env) == [4]
+
+
+async def test_a_failed_run_does_not_wait_another_month(env):
+    covers = service(env)
+    now = datetime.now(timezone.utc)
+    await covers.due(now - timedelta(days=31))                     # the clock started a month ago
+
+    async def down():
+        raise RuntimeError("Suwayomi down")
+    covers.suwayomi = type("S", (), {"library": staticmethod(down)})()
+    assert (await covers.run())["error"]
+    assert await covers.due(now + timedelta(minutes=1))
+
+
+async def test_changes_made_during_a_run_are_respected(env):
+    two_series(env)
+    covers = service(env)
+    await covers.save(3, monthly=True)
+    await covers.save(4, monthly=True)
+    upload = covers.kavita.upload_series_cover
+
+    async def upload_then_edit(sid, *a, **kw):
+        out = await upload(sid, *a, **kw)
+        if sid == 3:
+            await covers.save(4, unhooked=True, monthly=False)      # "Monster" comes after "Berserk"
+        return out
+    covers.kavita.upload_series_cover = upload_then_edit
+    try:
+        await covers.run()
+    finally:
+        covers.kavita.upload_series_cover = upload
+    assert covers_of(env) == [3] and (await load_links(env.sm))[4]["monthly"] is False
+
+
+async def test_cover_file_written_on_a_move_honours_the_link(env):
+    await env.settings.set_many({"covers.write_file": True})
+    covers = service(env)
+    assert await covers.file_source(3, 8) == 8
+    await covers.save(3, unhooked=True)
+    assert await covers.file_source(3, 8) is None
+    await covers.save(3, unhooked=False, manga_id=5)
+    assert await covers.file_source(3, 8) == 5
+    assert await covers.file_source(None, 8) == 8          # a new series has no link yet

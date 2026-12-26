@@ -81,7 +81,7 @@ def find_upgrades(entries: list[dict], state: dict, now: datetime, grace_days: f
             continue
         known, off, un = set(prev["known"]), set(prev["off"]), set(prev["un"])
         if prev.get("rules") != RULES:   # state from before name tags counted: record those, never queue them
-            off |= {c["id"] for c in ch if c["id"] in known and c["id"] in cur_off and not is_official(c["scanlator"])}
+            off |= {c["id"] for c in ch if c["id"] in cur_off and not is_official(c["scanlator"])}
         offn = set(prev.get("offn") or []) | {_num(c["number"]) for c in ch if c["id"] in off}
         mine = []
         for c in ch:
