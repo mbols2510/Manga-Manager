@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 
 from ..categories import glob_matches
@@ -30,9 +31,15 @@ from .kv import KV, audit
 log = logging.getLogger(__name__)
 
 
-def is_official(scanlator: str | None) -> bool:
+_TAG = re.compile(r"\[\s*official\b", re.I)     # "[Official Translation]"; the plain word in a chapter title is nothing
+RULES = 2
+
+
+def is_official(scanlator: str | None, name: str | None = "") -> bool:
     s = (scanlator or "").strip().casefold()
-    return "official" in s and "unofficial" not in s
+    if "unofficial" in s:
+        return False
+    return "official" in s or bool(_TAG.search(name or ""))
 
 
 def is_unofficial(scanlator: str | None) -> bool:
@@ -61,22 +68,29 @@ def find_upgrades(entries: list[dict], state: dict, now: datetime, grace_days: f
         key = str(e["id"])
         ch = e["chapters"]
         cur_ids = {c["id"] for c in ch}
-        cur_off = {c["id"] for c in ch if is_official(c["scanlator"])}
-        cur_un = {_num(c["number"]) for c in ch if is_unofficial(c["scanlator"])}
+        cur_off = {c["id"] for c in ch if is_official(c["scanlator"], c.get("name"))}
+        cur_un = {_num(c["number"]) for c in ch if c["id"] not in cur_off}     # numbers with a non-official chapter
+        cur_offn = {_num(c["number"]) for c in ch if c["id"] in cur_off}
         prev = state.get(key)
         added = e.get("added") or 0
         in_grace = added > 0 and now.timestamp() - added < timedelta(days=grace_days).total_seconds()
         if prev is None or in_grace:
             new_state[key] = {"seen": prev["seen"] if prev else now.isoformat(), "known": sorted(cur_ids),
-                              "off": sorted(cur_off), "un": sorted(cur_un | set(prev["un"] if prev else []))}
+                              "off": sorted(cur_off), "un": sorted(cur_un | set(prev["un"] if prev else [])),
+                              "offn": sorted(cur_offn), "rules": RULES}
             continue
         known, off, un = set(prev["known"]), set(prev["off"]), set(prev["un"])
+        if prev.get("rules") != RULES:   # state from before name tags counted: record those, never queue them
+            off |= {c["id"] for c in ch if c["id"] in known and c["id"] in cur_off and not is_official(c["scanlator"])}
+        offn = set(prev.get("offn") or []) | {_num(c["number"]) for c in ch if c["id"] in off}
         mine = []
         for c in ch:
             if c["id"] not in cur_off or c["id"] in off or c["number"] <= 0:
                 continue
             flipped = c["id"] in known                      # the same chapter row, tag changed to official
-            if flipped or _num(c["number"]) in un:          # or a new official row next to an unofficial one
+            # or a new official row next to a non-official one, unless that number already had an official chapter
+            n = _num(c["number"])
+            if flipped or (n not in offn and n in un | cur_un):
                 mine.append({"manga_id": e["id"], "title": e["title"], "chapter_id": c["id"], "number": c["number"],
                              "redownload": bool(c["downloaded"]) and flipped})
         if e["id"] in busy and mine:
@@ -89,7 +103,9 @@ def find_upgrades(entries: list[dict], state: dict, now: datetime, grace_days: f
             deferred.setdefault(key, set()).update(m["chapter_id"] for m in later)
         skip = deferred.get(key, set())
         new_state[key] = {"seen": prev["seen"], "known": sorted((known | cur_ids) - skip),
-                          "off": sorted((off | cur_off) - skip), "un": sorted(un | cur_un)}
+                          "off": sorted((off | cur_off) - skip), "un": sorted(un | cur_un),
+                          "offn": sorted(offn | {_num(c["number"]) for c in ch if c["id"] in cur_off - skip}),
+                          "rules": RULES}
     return found, new_state
 
 
