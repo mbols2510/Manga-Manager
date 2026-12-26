@@ -104,3 +104,12 @@ table.tl td { padding: 10px; border-bottom: 1px solid var(--rule); vertical-alig
 .mu-body form { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px; }
 .mu-body form input[type=text] { flex: 1 1 16rem; max-width: 30rem; }
 .mu-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Covers tab: two thumbnails (Kavita, Suwayomi), the name, then the controls on their own line */
+.cv-row { display: grid; grid-template-columns: 44px 44px minmax(0, 1fr); gap: 10px 14px; align-items: center; padding: 12px 16px; }
+.cv-row .tl-miss { display: block; margin: 2px 0; }
+.cv-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.cv-actions form { display: flex; gap: 8px; flex: 1 1 280px; }
+.cv-actions input[type="text"], .cv-filter input, .cv-filter select { min-width: 0; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--raise); color: inherit; font: inherit; font-size: .875rem; }
+.cv-actions input[type="text"] { flex: 1; }
+.cv-filter { flex-direction: row; flex-wrap: wrap; gap: 8px; }

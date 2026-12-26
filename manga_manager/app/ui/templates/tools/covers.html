@@ -3,7 +3,7 @@
 {% block content %}
 {% include "tools/_tabs.html" %}
 <p class="lead">Which Suwayomi manga gives each Kavita series its cover. Series with <em>Monthly</em> ticked are refreshed every 30 days. A link here changes covers only; where chapters are filed stays as it is.</p>
-<form id="cv-filter" class="tl-status" hx-get="/tools/covers/list" hx-target="#cv-list" hx-swap="outerHTML" hx-trigger="input changed delay:400ms from:find input, change from:find select, submit">
+<form id="cv-filter" class="tl-status cv-filter" hx-get="/tools/covers/list" hx-target="#cv-list" hx-swap="outerHTML" hx-trigger="input changed delay:400ms from:find input, change from:find select, submit">
   <input type="search" name="q" value="{{ q }}" placeholder="Filter series" aria-label="Filter series">
   <select name="show" aria-label="Show">
     {% for key, label in [("all", "All series"), ("monthly", "Monthly only"), ("unmatched", "Unmatched only")] %}<option value="{{ key }}"{% if show == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
