@@ -147,6 +147,7 @@ class Covers:
                 await self.save(sid, monthly=row["monthly"])   # the upload record must not switch the series on
                 await self.kavita.upload_series_cover(sid, cover.read(), lock=cfg.covers_lock, mime=cover.mime)
                 await self.store.record_cover_upload(sid, manga.id, cover.mtime)
+                self.kavita.cache.invalidate(f"tools:cover:{sid}")
                 done += 1
             except Exception as exc:  # noqa: BLE001 - one series must not stop the run
                 log.warning("Could not set cover for %s: %s", row["name"], exc)

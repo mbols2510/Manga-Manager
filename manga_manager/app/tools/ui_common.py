@@ -16,7 +16,7 @@ from ..ui.session import Session, require_login
 TABS = [("doubles", "Doubles", "/tools/doubles"), ("missing", "Missing", "/tools/missing"),
         ("stale", "Stale", "/tools/stale"),
         ("deprecated", "Deprecated", "/tools/deprecated"), ("mangaupdates", "MangaUpdates", "/tools/mangaupdates"), ("upgrades", "Official", "/tools/upgrades"),
-        ("thumbs", "Thumbnails", "/tools/thumbs"), ("media", "Media issues", "/tools/media"),
+        ("covers", "Covers", "/tools/covers"), ("thumbs", "Thumbnails", "/tools/thumbs"), ("media", "Media issues", "/tools/media"),
         ("cbz", "CBZ tools", "/tools/cbz"), ("collections", "Collections", "/tools/collections"),
         ("workflow", "Workflow", "/tools/workflow")]
 

@@ -24,6 +24,7 @@ from .missing import Checker
 from .stale import StaleChecker
 from .thumbs import ThumbnailCleaner
 from .upgrades import Upgrader
+from .covers import Covers
 from .workflow import Workflow
 
 log = logging.getLogger(__name__)
@@ -61,6 +62,7 @@ class ToolsService:
     media: MediaFixer | None = None
     metadata: Metadata | None = None
     health: SourceHealth | None = None
+    covers: Covers | None = None
     _tasks: set = field(default_factory=set)
 
     def trigger(self, job: str) -> None:
@@ -107,7 +109,8 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
                         client=AsyncMangaUpdatesClient(), settings=settings, data_dir=data_dir)
     health = SourceHealth(sessionmaker=sessionmaker, suwayomi=suwayomi, settings=settings,
                           outbox=pipeline_service.outbox, on_outbox=on_outbox)
-    service = ToolsService(doubles, missing, stale, upgrades, thumbs, workflow, runner, media, metadata, health)
+    covers = Covers(sessionmaker=sessionmaker, suwayomi=suwayomi, kavita=kavita, settings=settings, data_dir=data_dir)
+    service = ToolsService(doubles, missing, stale, upgrades, thumbs, workflow, runner, media, metadata, health, covers)
 
     # the engine hooks that exist for the Workflow tab
     pipeline.hooks.skip_category = workflow.skip_category
@@ -265,6 +268,22 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
             raise RuntimeError(result.get("error") or result["refused"])
         return {"message": f"{result['moved']} orphan thumbnail(s) moved to the trash", "moved": result["moved"]}
 
+    async def covers_gate() -> str | None:
+        if suwayomi is None or not suwayomi.configured:
+            return "Suwayomi is not configured"
+        if not await covers.due():
+            return "not due yet"
+        return await kavita_gate()
+
+    async def covers_job() -> dict:
+        result = await covers.run()
+        if result.get("error"):
+            raise RuntimeError(result["error"])
+        return {"idle": not (result["set"] or result["failed"]),
+                "message": f"{result['set']} cover(s) set, {len(result['failed'])} failed"}
+
+    runner.register("covers", covers_job, interval=MISSING_TICK_SECONDS, gate=covers_gate)
+    runner.register("covers-now", covers_job)
     runner.register("upgrades-preview", upgrade_preview)
     runner.register("thumbs-preview", thumbs_preview)
     runner.register("thumbs-manual", thumbs_manual)
@@ -278,7 +297,7 @@ def register_tools(runner, *, sessionmaker, kavita, settings, pipeline_service, 
 
 
 def install_routes(app: FastAPI) -> None:
-    from . import deprecated_ui, doubles_ui, media_ui, metadata_ui, missing_ui, stale_ui, thumbs_ui, ui_common, upgrades_ui, workflow_ui
+    from . import covers_ui, deprecated_ui, doubles_ui, media_ui, metadata_ui, missing_ui, stale_ui, thumbs_ui, ui_common, upgrades_ui, workflow_ui
     tool_settings.register()
-    for module in (ui_common, metadata_ui, doubles_ui, missing_ui, stale_ui, upgrades_ui, thumbs_ui, media_ui, workflow_ui, deprecated_ui):
+    for module in (ui_common, metadata_ui, doubles_ui, missing_ui, stale_ui, upgrades_ui, covers_ui, thumbs_ui, media_ui, workflow_ui, deprecated_ui):
         app.include_router(module.router)
