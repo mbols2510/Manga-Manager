@@ -58,6 +58,7 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
     ]),
     ("Covers", [
         ("covers.enabled", "Update covers", "Series in your manga libraries get the cover Suwayomi has for them."),
+        ("covers.monthly", "Refresh covers monthly", "For the series switched on under Tools > Covers, where you can also change or unhook their Suwayomi manga."),
         ("covers.lock", "Lock covers in Kavita", "A locked cover is set once and never touched again (covers you set in Kavita are left alone). Unlock it in Kavita to refresh it. Off: covers stay unlocked and are replaced when the Suwayomi image changes."),
         ("covers.write_file", "Also write a cover file into the series folder", "For other readers; Kavita does not use it. Never overwrites an existing cover.* file."),
         ("covers.file_name", "Cover file name", ""),

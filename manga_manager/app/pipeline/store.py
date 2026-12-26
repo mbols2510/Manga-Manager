@@ -64,6 +64,11 @@ class PipelineStore:
             row = await s.get(CoverUpload, series_id)
         return bool(row) and row.suwayomi_id == suwayomi_id and row.image_mtime >= image_mtime
 
+    async def cover_series_ids(self) -> set[int]:
+        """Kavita series whose cover manga-manager has set."""
+        async with self.sm() as s:
+            return set((await s.execute(select(CoverUpload.series_id))).scalars())
+
     async def record_cover_upload(self, series_id: int, suwayomi_id: int, image_mtime: float) -> None:
         async with self.sm() as s, s.begin():
             stmt = insert(CoverUpload).values(series_id=series_id, suwayomi_id=suwayomi_id, image_mtime=image_mtime)

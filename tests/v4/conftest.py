@@ -16,7 +16,7 @@ from manga_manager.app.models import User
 from manga_manager.app.security import hash_password
 
 TABLES = ("libraries, settings, users, aliases, runs, updates, outbox, carries, alias_hidden, chapter_sources, "
-          "cover_uploads, trash, ignored_items")
+          "cover_uploads, trash, ignored_items, tool_state")
 
 
 @pytest.fixture(autouse=True)
