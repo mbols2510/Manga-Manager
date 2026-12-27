@@ -106,6 +106,8 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
             task = asyncio.create_task(_sync_after_save(), name="alias-sync-after-save")   # fill the list now
             bg.add(task)
             task.add_done_callback(bg.discard)
+        if values.get("pipeline.approve_new") is False:
+            pipeline_service.pipeline.scanner.reset_skips()      # held folders are looked at on the next run
         if "ui.mature_categories" in values:
             from .ui.frames import install_defaults
             install_defaults(app, values["ui.mature_categories"])

@@ -17,18 +17,23 @@ from .preferred import detect_rank
 log = logging.getLogger(__name__)
 
 
+def title_key(title: str) -> str:
+    """Lookup key of a Suwayomi title. Saved aliases have their spaces collapsed, Suwayomi's titles may not."""
+    return " ".join(title.split()).casefold()
+
+
 @dataclass
 class AliasBook:
     """Snapshot of the alias table for one run."""
-    forward: dict[str, tuple[str, str]] = field(default_factory=dict)   # casefolded title -> (title, kavita name)
-    ranks: dict[str, int] = field(default_factory=dict)                 # casefolded title -> source type
+    forward: dict[str, tuple[str, str]] = field(default_factory=dict)   # title_key -> (title, kavita name)
+    ranks: dict[str, int] = field(default_factory=dict)                 # title_key -> source type
     watch: set[str] = field(default_factory=set)
     hidden: set[str] = field(default_factory=set)
     src_enabled: bool = True
     src_auto_detect: bool = True
 
     def kavita_name_for(self, title: str) -> str | None:
-        hit = self.forward.get(title.casefold())
+        hit = self.forward.get(title_key(title))
         return hit[1] if hit else None
 
     def suwayomi_title_for(self, kavita_name: str) -> str | None:
@@ -36,17 +41,17 @@ class AliasBook:
         return next((t for t, v in self.forward.values() if v and v.casefold() == wanted), None)
 
     def has_alias(self, title: str) -> bool:
-        return title.casefold() in self.forward
+        return title_key(title) in self.forward
 
     def alias_pending(self, title: str) -> bool:
         """Auto-added official alias whose Kavita source is still empty: nothing is moved for it."""
-        hit = self.forward.get(title.casefold())
-        return hit is not None and not hit[1].strip() and title.casefold() not in self.watch
+        hit = self.forward.get(title_key(title))
+        return hit is not None and not hit[1].strip() and title_key(title) not in self.watch
 
     def source_rank(self, title: str) -> int:
         if not self.src_enabled:
             return 0
-        explicit = self.ranks.get(title.casefold(), 0)
+        explicit = self.ranks.get(title_key(title), 0)
         if explicit:
             return explicit
         return detect_rank(title) if self.src_auto_detect else 0
@@ -60,13 +65,15 @@ async def load_alias_book(sm: async_sessionmaker, cfg) -> AliasBook:
         rows = list((await s.execute(select(Alias))).scalars())
         hidden = {r.title_key for r in (await s.execute(select(AliasHidden))).scalars()}
     book = AliasBook(src_enabled=cfg.src_enabled, src_auto_detect=cfg.src_auto_detect, hidden=hidden)
-    for r in rows:
-        key = r.suwayomi_title.casefold()
+    for r in sorted(rows, key=lambda r: bool(r.kavita_name.strip())):     # of two spellings the filled one wins
+        key = title_key(r.suwayomi_title)
         book.forward[key] = (r.suwayomi_title, r.kavita_name)
         if r.rank:
             book.ranks[key] = r.rank
         if r.watch and not r.kavita_name:
             book.watch.add(key)
+        elif r.kavita_name.strip():
+            book.watch.discard(key)
     return book
 
 
@@ -109,7 +116,7 @@ def _names(values) -> set[str]:
 def covered_keys(book: AliasBook, mangas) -> set[str]:
     out = {base_key(v) for _, v in book.forward.values() if v.strip()}
     for title, _ in book.forward.values():
-        if detect_rank(title) or book.ranks.get(title.casefold(), 0):
+        if detect_rank(title) or book.ranks.get(title_key(title), 0):
             out.add(base_key(title))
     out.update(base_key(m.title) for m in mangas if detect_rank(m.title))
     return out - {""}
@@ -128,7 +135,7 @@ async def sync_aliases(sm, cfg, mangas, dry_run: bool = False) -> list[str]:
     mangas = list(mangas)
     covered = covered_keys(book, mangas)
     for manga in mangas:
-        title, key = manga.title.strip(), manga.title.strip().casefold()
+        title, key = manga.title.strip(), title_key(manga.title)
         if not title or key in seen:
             continue
         seen.add(key)
@@ -155,7 +162,7 @@ async def sync_aliases(sm, cfg, mangas, dry_run: bool = False) -> list[str]:
             added.append(manga.title)
             log.info("Auto-added %r to the aliases (%s)", manga.title, kind)
     if not dry_run and seen:   # an empty Suwayomi answer must never wipe the list
-        stale = sorted(book.watch - wanted)
+        stale = sorted(book.forward[k][0].casefold() for k in book.watch - wanted)   # as stored
         if stale and await delete_watch(sm, stale):
             log.info("Removed %d manga from the no-official list", len(stale))
     return added

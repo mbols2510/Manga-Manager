@@ -7,8 +7,10 @@ import httpx
 import pytest
 import pytest_asyncio
 
+from manga_manager.app.models import Alias
 from manga_manager.app.pipeline import services
 from manga_manager.app.pipeline.approvals import Approvals
+from manga_manager.app.services import aliases
 
 from .conftest import ks, make_cbz, sm_
 
@@ -90,6 +92,34 @@ async def test_rerun_of_an_undone_new_series_is_not_held(env):
     assert (await env.run())["moved"] == 1
 
 
+async def test_alias_saved_while_a_run_is_going_is_not_held_again(env, monkeypatch):
+    add(env)
+    decide = env.pipe.decide
+
+    async def saved_meanwhile(folder, rc, **kw):
+        d = await decide(folder, rc, **kw)
+        await aliases.save_alias(env.sm, suwayomi_title=TITLE, kavita_name="Alpha Saga")
+        return d
+
+    monkeypatch.setattr(env.pipe, "decide", saved_meanwhile)
+    out = await env.run()
+    assert out["waiting"] == [TITLE] and await Approvals(env.sm).pending() == []
+    assert env.pipe.scanner.scan().skipped_remembered == 0
+    monkeypatch.undo()
+    assert (await env.run())["moved"] == 1
+
+
+async def test_alias_matches_a_title_with_extra_spaces(env):
+    title = "Alpha  Story "
+    add(env, title=title)
+    async with env.sm() as s, s.begin():          # an auto-added row keeps the raw title
+        s.add(Alias(suwayomi_title=title, kavita_name="", watch=True))
+    await aliases.save_alias(env.sm, suwayomi_title=title, kavita_name="Alpha Saga")
+    env.kavita.series = [ks(5, "Alpha Saga", 1, True, "/x/Alpha Saga Folder")]
+    assert (await env.run())["moved"] == 1
+    assert (env.libs["Regular"] / "Alpha Saga Folder" / "Ch 1.cbz").exists()
+
+
 # ------------------------------------------------------------------ UI
 @pytest.fixture
 def kavita(env):
@@ -139,7 +169,11 @@ async def test_panel_approve_and_badge(env, app, ui):
     assert r.status_code == 200 and "New series waiting for you" not in r.text
     assert app.state.triggered == ["pipeline"]
     assert await Approvals(env.sm).approved(42)
-    assert (await ui.post("/approvals/42/approve")).status_code == 404
+    gone = await ui.post("/approvals/42/approve")       # a stale card: the panel is redrawn
+    assert gone.headers["HX-Retarget"] == "#approvals" and gone.headers["HX-Reswap"] == "outerHTML"
+    assert "not waiting" in gone.headers["HX-Trigger"] and 'id="approvals"' in gone.text
+    assert "/approvals/42/" not in gone.text
+    assert (await ui.get("/approvals/42/alias")).headers["HX-Retarget"] == "#approvals"
 
 
 async def test_alias_choice_files_into_the_chosen_series(env, app, ui):
@@ -172,3 +206,20 @@ async def test_panel_hidden_when_setting_is_off(env, app, ui):
     await env.run()
     await env.settings.set_many({"pipeline.approve_new": False})
     assert "New series waiting for you" not in (await ui.get("/updates")).text
+
+
+async def test_toast_when_no_run_will_follow(env, app, ui, monkeypatch):
+    add(env)
+    await env.run()
+    monkeypatch.setattr(app.state.runner, "is_running", lambda job: True)
+    r = await ui.post("/approvals/42/approve")          # run.enabled is off here
+    assert "press Run now" in r.headers["HX-Trigger"] and "next run" not in r.headers["HX-Trigger"]
+
+
+async def test_turning_approval_off_forgets_skipped_folders(env, app):
+    add(env)
+    pipe = app.state.pipeline.pipeline
+    await pipe.run()
+    assert pipe.scanner.scan().skipped_remembered == 1
+    await app.state.settings_store.set_many({"pipeline.approve_new": False})
+    assert pipe.scanner.scan().skipped_remembered == 0

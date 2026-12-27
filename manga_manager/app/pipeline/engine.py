@@ -227,6 +227,8 @@ class Pipeline:
                             await self.hooks.after_move(item)
                 elif d.action == "wait":
                     out["waiting"].append(d.title or folder.name)
+                elif d.action == "hold" and (await load_alias_book(self.d.sessionmaker, rc.cfg)).kavita_name_for(d.title):
+                    out["waiting"].append(d.title)     # aliased while this run was going: the next one files it
                 elif d.action == "hold":
                     await self.approvals.hold({
                         "id": d.manga.id, "title": d.title, "source": d.manga.source or folder.source,

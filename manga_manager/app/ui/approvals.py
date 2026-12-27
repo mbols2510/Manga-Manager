@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
@@ -21,11 +22,20 @@ async def waiting(request: Request) -> list[dict]:
     return await Approvals(request.app.state.sessionmaker).pending()
 
 
-async def _entry(request: Request, manga_id: int) -> dict:
-    for entry in await waiting(request):
-        if entry["id"] == manga_id:
-            return entry
-    raise HTTPException(404, "That series is not waiting (any more). Reload the page.")
+async def _entry(request: Request, manga_id: int) -> dict | None:
+    return next((e for e in await waiting(request) if e["id"] == manga_id), None)
+
+
+async def _panel(request: Request, message: str, kind: str = "info"):
+    """The panel that is left, in place of whatever was targeted, with a toast and a fresh nav count."""
+    resp = await render(request, "_approvals.html", approvals=await waiting(request))
+    resp.headers["HX-Retarget"], resp.headers["HX-Reswap"] = "#approvals", "outerHTML"
+    resp.headers["HX-Trigger"] = json.dumps({"mm-toast": {"message": message, "kind": kind}, "approvals-changed": True})
+    return resp
+
+
+async def _gone(request: Request):
+    return await _panel(request, "That series is not waiting any more.", "error")
 
 
 async def _series(request: Request, entry: dict) -> list[dict]:
@@ -38,13 +48,15 @@ async def _series(request: Request, entry: dict) -> list[dict]:
 
 
 async def _decided(request: Request, message: str):
-    """Start a run for what was just let through and answer with the panel that is left."""
+    """Start a run for what was just let through. A run already going makes the trigger a no-op, and with scheduled
+    runs off nothing else would file it."""
     service = request.app.state.pipeline
+    stuck = (request.app.state.runner.is_running("pipeline")
+             and not await request.app.state.settings_store.get("run.enabled"))
     service.pipeline.scanner.reset_skips()
     service.trigger("pipeline")
-    resp = await render(request, "_approvals.html", approvals=await waiting(request))
-    resp.headers["HX-Trigger"] = f'{{"mm-toast": "{message}", "approvals-changed": true}}'
-    return resp
+    then = "A run is already going: press Run now when it is done." if stuck else "It is filed on the next run."
+    return await _panel(request, f"{message} {then}")
 
 
 @router.get("")
@@ -60,14 +72,17 @@ async def badge(request: Request, _: Session = Depends(require_admin_session)):
 
 @router.post("/{manga_id:int}/approve")
 async def approve(manga_id: int, request: Request, _: Session = Depends(admin_write)):
-    await _entry(request, manga_id)
+    if await _entry(request, manga_id) is None:
+        return await _gone(request)
     await Approvals(request.app.state.sessionmaker).approve(manga_id)
-    return await _decided(request, "Approved. It is filed on the next run.")
+    return await _decided(request, "Approved.")
 
 
 @router.get("/{manga_id:int}/alias")
 async def alias_form(manga_id: int, request: Request, _: Session = Depends(require_admin_session)):
     entry = await _entry(request, manga_id)
+    if entry is None:
+        return await _gone(request)
     series = await _series(request, entry)
     best = [c["name"] for c in await asyncio.to_thread(similar_series, entry["title"], series)]
     rest = sorted({s["name"] for s in series} - set(best), key=str.casefold)
@@ -78,6 +93,8 @@ async def alias_form(manga_id: int, request: Request, _: Session = Depends(requi
 async def alias_save(manga_id: int, request: Request, kavita_name: str = Form(""),
                      sess: Session = Depends(admin_write)):
     entry = await _entry(request, manga_id)
+    if entry is None:
+        return await _gone(request)
     wanted = " ".join(kavita_name.split()).casefold()
     name = next((s["name"] for s in await _series(request, entry)
                  if " ".join(s["name"].split()).casefold() == wanted), None)
@@ -89,4 +106,4 @@ async def alias_save(manga_id: int, request: Request, kavita_name: str = Form(""
     except aliases.AliasError as exc:
         raise HTTPException(422, str(exc)) from None
     await Approvals(request.app.state.sessionmaker).forget(manga_id)
-    return await _decided(request, "Alias saved. It is filed on the next run.")
+    return await _decided(request, "Alias saved.")
