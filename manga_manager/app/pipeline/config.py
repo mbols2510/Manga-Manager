@@ -55,6 +55,7 @@ class PipelineConfig:
     thumbnails: Path = Path("/suwayomi/downloads/thumbnails")
     data_dir: Path = Path("/data")
     settle_seconds: int = 120
+    approve_new: bool = True
     wait_for_whole_manga: bool = True
     check_download_queue: bool = True
     extensions: tuple[str, ...] = (".cbz",)
@@ -91,6 +92,7 @@ class PipelineConfig:
 
 
 _MAP = {  # setting key -> attribute
+    "pipeline.approve_new": "approve_new",
     "pipeline.settle_seconds": "settle_seconds", "pipeline.wait_for_whole_manga": "wait_for_whole_manga",
     "pipeline.check_download_queue": "check_download_queue", "pipeline.official_library": "official_library",
     "pipeline.skip_recheck_seconds": "skip_recheck_seconds", "pipeline.housekeeping_minutes": "housekeeping_minutes",

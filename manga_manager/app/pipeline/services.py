@@ -160,6 +160,9 @@ async def rerun_update(p: Pipeline, update_id: int, *, chapters: list[str] | Non
     """Re-run a chapter (or a whole update): undo it, then start a pipeline run that picks the restored downloads up
     again. `trigger` starts the run in the background (the job runner's pipeline job)."""
     out = await undo_update(p, update_id, chapters=chapters, scan=False, force=force)
+    row = await p.store.get_update(update_id)
+    if out["undone"] and row.suwayomi_id is not None:
+        await p.approvals.approve(row.suwayomi_id)     # asked for by hand: a new series must not wait again
     p.scanner.reset_skips()
     if trigger and out["undone"]:
         trigger()

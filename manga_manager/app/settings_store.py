@@ -34,6 +34,7 @@ DEFAULTS: dict[str, tuple[Any, type]] = {
     "paths.suwayomi_downloads": ("", str),
     # ---- pipeline (phase 3)
     "paths.suwayomi_thumbnails": ("", str),
+    "pipeline.approve_new": (True, bool),        # brand-new series wait on the Updates page
     "pipeline.settle_seconds": (120, int),
     "pipeline.wait_for_whole_manga": (True, bool),
     "pipeline.check_download_queue": (True, bool),

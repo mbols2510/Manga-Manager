@@ -27,6 +27,7 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("run.interval_minutes", "Minutes between runs", "How often new downloads are looked for."),
     ]),
     ("Moving chapters", [
+        ("pipeline.approve_new", "Approve new series", "A series Kavita does not have yet waits on the Updates page until you approve it or pick its Kavita series."),
         ("pipeline.settle_seconds", "Settle time (seconds)", "A manga is moved once its folder has been untouched this long."),
         ("pipeline.wait_for_whole_manga", "Wait for the whole manga", "Move a manga in one go once its download is complete."),
         ("pipeline.check_download_queue", "Respect the Suwayomi download queue", "Wait while chapters are still queued."),

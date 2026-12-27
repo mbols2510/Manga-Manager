@@ -18,6 +18,7 @@ from ..pipeline.config import PipelineConfig
 from ..pipeline.covers import CoverStore
 from ..pipeline.notify_text import chapter_ranges
 from ..categories import matches_any
+from .approvals import waiting
 from .frames import FrameChooser, slug as frame_slug
 from .render import render
 from .. import cover_links
@@ -186,7 +187,8 @@ async def updates_page(request: Request, library: str = "", media: str = "", kin
         spot = next((c for c in cards if c["is_new"] and c["thumb"] and not c["blur"] and not c["mature"]
                      and c["status"] == "active"), None)
     return await render(
-        request, "updates.html", active="updates", page_title="Updates", cards=cards, total=total, libs=libs,
+        request, "updates.html", active="updates", page_title="Updates", cards=cards,
+        approvals=await waiting(request) if sess.user.role == "admin" else [], total=total, libs=libs,
         has_novels=any(l.type != "manga" for l in libs), stats=await _stats(request.app.state.sessionmaker),
         runbar=await _runbar(request), spot=spot, f={"library": library, "media": media, "kind": kind, "q": q},
         more=_more(len(cards), total, library, media, kind, q, cards[-1]["day"] if cards else ""))
@@ -279,9 +281,9 @@ async def simulate_result(request: Request, _: Session = Depends(require_login))
         except Exception as exc:  # noqa: BLE001
             error = (error + "; " if error else "") + f"intake: {exc}"
     items = (out or {}).get("items", []) + [{**i, "intake": True} for i in (intake or {}).get("items", [])]
-    order = {"move": 0, "wait": 1, "skip": 2, "drop": 2}
+    order = {"move": 0, "hold": 1, "wait": 1, "skip": 2, "drop": 2}
     items.sort(key=lambda i: order.get(i["action"], 3))
-    counts = {"move": sum(i["action"] == "move" for i in items), "wait": sum(i["action"] == "wait" for i in items),
+    counts = {"move": sum(i["action"] == "move" for i in items), "wait": sum(i["action"] in ("wait", "hold") for i in items),
               "skip": sum(i["action"] in ("skip", "drop") for i in items)}
     return await render(request, "_simulate.html", items=items, counts=counts, error=error,
                         scans=(out or {}).get("scans", []))

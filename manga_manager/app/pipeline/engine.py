@@ -20,6 +20,7 @@ from ..runner import CURRENT_RUN, TRIGGER
 from ..settings_store import SettingsStore
 from . import preferred, progress
 from .aliases import AliasBook, load_alias_book, sync_aliases
+from .approvals import Approvals
 from ..tools.covers import file_source, load_links
 from .comicinfo import (chapter_key, chapter_label, chapter_label_fast, chapter_sort_key, read_comicinfo,
                         set_series_name)
@@ -61,7 +62,7 @@ class Deps:
 @dataclass
 class Decision:
     folder: FolderInfo
-    action: str                      # move | drop | skip | wait
+    action: str                      # move | drop | skip | wait | hold
     reason: str = ""
     title: str = ""
     manga: SuwaManga | None = None
@@ -85,7 +86,7 @@ class Decision:
         return {"folder": self.folder.name, "source": self.folder.source, "action": self.action, "reason": self.reason,
                 "title": self.display_title or self.title, "library": self.library.name if self.library else None,
                 "destination": str(self.destination) if self.destination else None,
-                "new_series": self.is_new if self.action in ("move", "drop") else None,
+                "new_series": self.is_new if self.action in ("move", "drop", "hold") else None,
                 "files": [f.name for f in self.files], "chapters": self.chapters, "replaced": self.replaced,
                 "duplicates": self.duplicates, "plan": self.plan.summary() if self.plan else None}
 
@@ -118,6 +119,11 @@ class RunCtx:
     downloading: ActiveDownloads | None
 
 
+def _has_chapter(extensions, folder: Path) -> bool:
+    """Blocking."""
+    return folder.is_dir() and any(f.suffix.lower() in extensions and f.is_file() for f in folder.iterdir())
+
+
 def _existing_chapters(extensions, labels: dict[Path, str], destination: Path) -> tuple[list[str], list[str]]:
     """Chapters of this batch that Kavita already has, as (replaced, duplicates). Blocking.
 
@@ -142,6 +148,7 @@ class Pipeline:
         self.d = deps
         self.hooks = hooks or Hooks()
         self.store = PipelineStore(deps.sessionmaker)
+        self.approvals = Approvals(deps.sessionmaker)
         self.scanner = DownloadScanner(Path("/nonexistent"), (".cbz",), 120, True)
         self.last_housekeeping: float | None = None
         self.covers_due = False
@@ -207,6 +214,8 @@ class Pipeline:
             self.progress = {"stage": "Sorting", "done": done, "total": len(scan.ready), "current": folder.name}
             try:
                 d = await self.decide(folder, rc)
+                if d.action in ("move", "drop"):
+                    await self.approvals.forget(d.manga.id)
                 if d.action == "drop":
                     await self.drop_all(d)
                     out["skipped"].append(d.reason)
@@ -218,6 +227,15 @@ class Pipeline:
                             await self.hooks.after_move(item)
                 elif d.action == "wait":
                     out["waiting"].append(d.title or folder.name)
+                elif d.action == "hold":
+                    await self.approvals.hold({
+                        "id": d.manga.id, "title": d.title, "source": d.manga.source or folder.source,
+                        "library": d.library.name, "kavita_library_id": d.library.kavita_library_id,
+                        "chapters": len(d.chapters), "folder": str(folder.path)})
+                    out["skipped"].append(d.reason)
+                    # approved while this run was looking at it: leave it for the run the approval asked for
+                    if not await self.approvals.approved(d.manga.id):
+                        self.scanner.mark_skipped(folder)
                 else:
                     out["skipped"].append(d.reason)
                     self.scanner.mark_skipped(folder)
@@ -278,7 +296,7 @@ class Pipeline:
         moves = [i for i in items if i["action"] == "move"]
         return {"dry_run": True, "items": items, "would_move": len(moves),
                 "would_skip": len([i for i in items if i["action"] in ("skip", "drop")]),
-                "waiting": len([i for i in items if i["action"] == "wait"]),
+                "waiting": len([i for i in items if i["action"] in ("wait", "hold")]),
                 "idle": not moves, "scans": self._preview_scans(items, rc),
                 "message": f"{len(moves)} would be moved"}
 
@@ -365,6 +383,10 @@ class Pipeline:
             if not keep:
                 d.action = "drop"
                 d.reason = f"{suwa.title}: every chapter already exists from a higher-ranked source, nothing moved"
+        if (d.action == "move" and cfg.approve_new and existing is None and not alias
+                and not await asyncio.to_thread(_has_chapter, cfg.extensions, d.destination)
+                and not await self.approvals.approved(suwa.id)):
+            d.action, d.reason = "hold", f"{suwa.title}: new series, waiting for your approval on Updates"
         return d
 
     # ------------------------------------------------------------------ apply
