@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.3.3 - 2026-12-27
 
 ### Fixed
 - Times on the Suwayomi, Tools and settings pages were shown in UTC. They now use the container `TZ`.
