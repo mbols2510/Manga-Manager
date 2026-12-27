@@ -5,7 +5,7 @@
     {% elif st.lastError %}Last check failed
     {% else %}{{ st.seriesWithDuplicates }} series with doubles{% endif %}</div>
   {% if st.scanning and st.scanTotal %}<div class="tl-bar" aria-hidden="true"><i style="width:{{ (100 * st.scanDone / st.scanTotal)|round|int }}%"></i></div>{% endif %}
-  <span class="meta">{% if st.lastScan %}Last check {{ st.lastScan[:16]|replace("T", " ") }} UTC{% else %}Not checked yet{% endif %} · every {{ st.scanIntervalMinutes }} min</span>
+  <span class="meta">{% if st.lastScan %}Last check {{ st.lastScan|local }}{% else %}Not checked yet{% endif %} · every {{ st.scanIntervalMinutes }} min</span>
   {% if st.lastError %}<span class="meta" style="color:var(--warn)">{{ st.lastError }}</span>{% endif %}
   <span class="grow row">
     <span class="pill {{ 'ok' if st.autoResolve else '' }}">{{ "Settles doubles when moving" if st.autoResolve else "Manual only" }}</span>

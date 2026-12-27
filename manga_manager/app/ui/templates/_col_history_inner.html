@@ -3,7 +3,7 @@
 {% for h in history %}
   <div class="run">
     <div class="row"><span class="pill {{ 'ok' if h.status == 'ok' else 'bad' }}">{{ h.status }}</span>
-      <strong>{{ h.started_at.strftime("%Y-%m-%d %H:%M") }}</strong>
+      <strong>{{ h.started_at|local }}</strong>
       <span class="t-meta">{{ h.trigger }}{% if h.dry_run %}, dry run{% endif %}, {{ h.series_scanned }} series, {{ h.duration_s }}s</span></div>
     {% if h.error %}<p class="t-meta warn">{{ h.error }}</p>{% endif %}
     <ul>{% for r in h.results %}

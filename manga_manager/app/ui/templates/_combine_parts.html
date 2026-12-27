@@ -21,7 +21,7 @@
 <section class="sect" aria-labelledby="hist-h">
   <header><h2 id="hist-h">Recent combines</h2></header>
   <div class="runs">{% for r in history %}
-    <div class="run"><div class="row"><span class="pill {{ 'ok' if r.status == 'ok' else 'bad' }}">{{ r.status }}</span><strong>{{ r.message }}</strong><span class="t-meta">{{ r.started_at.strftime("%Y-%m-%d %H:%M") }}</span></div>
+    <div class="run"><div class="row"><span class="pill {{ 'ok' if r.status == 'ok' else 'bad' }}">{{ r.status }}</span><strong>{{ r.message }}</strong><span class="t-meta">{{ r.started_at|local }}</span></div>
       <ul>{% for x in (r.details or {}).get("results", []) %}<li>{{ x.message }}</li>{% endfor %}</ul></div>
   {% endfor %}</div>
 </section>

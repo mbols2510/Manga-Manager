@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import Request
@@ -13,6 +14,15 @@ from .session import current_session
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(HERE / "templates"))
 templates.env.globals["version"] = __version__
+
+
+def local_time(value: datetime | str) -> str:
+    """A stored (UTC) time on the clock of the container's TZ."""
+    when = datetime.fromisoformat(value) if isinstance(value, str) else value
+    return when.astimezone().strftime("%Y-%m-%d %H:%M")
+
+
+templates.env.filters["local"] = local_time
 
 
 def _asset_version() -> str:
