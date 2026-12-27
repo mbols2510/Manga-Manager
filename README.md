@@ -46,7 +46,7 @@ Suwayomi downloads (.cbz) --> Manga Manager --> Kavita libraries
 - **Notifies** through a queue (outbox) with retry, an optional digest and quiet hours; covers in messages use signed links.
 - **Approval**: a brand-new series waits on Updates until you approve it or point it at an existing Kavita series.
 - **Suwayomi control**: scheduled scans on fixed clock times with per-source switches, the download queue, extension updates and category rules.
-- **Tabs**: Updates, Suwayomi, Libraries, Aliases, Settings, and under Tools: Doubles, Missing, Stale, Deprecated, MangaUpdates, Official, Thumbnails, Media issues, CBZ tools, Collections, Workflow.
+- **Tabs**: Updates, Suwayomi, Libraries, Aliases, Settings, and under Tools: Doubles, Missing, Stale, Deprecated, MangaUpdates, Official, Covers, Thumbnails, Media issues, CBZ tools, Collections, Workflow.
 - **Novels and fanfiction**: an intake folder per library; AO3 HTML saved by the AO3-track-reader userscript becomes an EPUB.
 - **Roles** `admin` and `viewer`, backup/restore of aliases, libraries and settings, an audit log for workflow steps and trash actions.
 
@@ -69,14 +69,14 @@ Open `http://<host>:8080` and log in with the admin from `.env`.
 The `compose.yaml` of this repository (shown in full so you can see what the container gets; `.env.example` lists every variable):
 
 ```yaml
-# Manga Manager 5.1.3: download this file and .env.example, then
+# Manga Manager: download this file and .env.example, then
 #   cp .env.example .env     # fill it in
 #   docker compose up -d     # needs your own PostgreSQL (DATABASE_URL), a Kavita and a Suwayomi
 # Dashboard: http://<host>:8080 . Log in with ADMIN_USERNAME / ADMIN_PASSWORD (used only while no user exists), then add
 # libraries under Libraries. Everything except the connections below is configured in the browser (README).
 services:
   manga-manager:
-    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:5.1.3) if you do not want automatic upgrades
+    image: ghcr.io/mbols2510/manga-manager:latest    # pin a version (…:5.3.3) if you do not want automatic upgrades
     container_name: manga-manager
     restart: unless-stopped
     security_opt:
@@ -201,9 +201,10 @@ from `.env`. The groups below it, with the keys they store (also visible through
 | Group | What it controls |
 |---|---|
 | Schedule | `run.enabled`, `run.interval_minutes` (default 15): how often downloads are looked for |
-| Moving chapters | `pipeline.settle_seconds` (120), `wait_for_whole_manga`, `check_download_queue`, `extensions`, `skip_recheck_seconds`, `housekeeping_minutes`, `keep_days` (14), `move_workers` (4) |
+| Moving chapters | `pipeline.approve_new` (*Approve new series*, on), `settle_seconds` (120), `wait_for_whole_manga`, `check_download_queue`, `extensions`, `skip_recheck_seconds`, `housekeeping_minutes`, `keep_days` (14), `move_workers` (4) |
 | Official versions | `pipeline.official_library` (default `ADULT_OFFICIAL`), `pipeline.no_official_categories` (default `ADULT, ADULT_COMPLETE`); names are case-insensitive and accept `*` |
 | Kavita scans | `kavita.align_series_name`, `new_series_timeout` (300), `scan_delay` (10), `scan_bulk_enabled` (off), `scan_bulk_threshold` (5), `scan_poll_interval` (15), `scan_wait_timeout` (1800) |
+| Suwayomi scans | `suwayomi.scan_enabled` (off), `suwayomi.scan_interval_hours` (6): set on **Suwayomi > Scans**, not here |
 | Preferred sources | `src.enabled`, `src.auto_detect`, `src.min_page_pct` (60; 0 turns the page-share refusals off) |
 | Covers | `covers.enabled`, `covers.lock`, `covers.write_file`, `covers.file_name` |
 | Notifications | ntfy URL/topic/token, Discord webhook and emoji, novels destination, `notify.dashboard_url`, `notify.digest`, `notify.quiet_hours`, `notify.delay_seconds` (10); status of the queue; test buttons; **Retry failed** |
@@ -246,7 +247,7 @@ enabled library is skipped and reported as such.
 ## The tabs
 
 The nav has **Updates**, **Suwayomi**, **Libraries**, **Aliases**, **Tools** and **Settings**; Tools holds the tabs Doubles, Missing,
-Stale, Deprecated, MangaUpdates, Official, Thumbnails, Media issues, CBZ tools, Collections and Workflow.
+Stale, Deprecated, MangaUpdates, Official, Covers, Thumbnails, Media issues, CBZ tools, Collections and Workflow.
 
 ### Updates
 
@@ -259,19 +260,47 @@ libraries are veiled until tapped. Each card has, for admins:
   that changed since the move is left alone. The card is marked *Undone*.
 - **Re-run**: undo, then run the pipeline again so the chapters are picked up afresh.
 
-Updates older than *Keep updates for (days)* (14) are removed, and with them the undo data.
+Updates older than *Keep updates for (days)* (14) are removed, and with them the undo data. New results, the counters and
+the newest-series card appear without a reload; if you have scrolled down, they show once you are back at the top.
+
+#### New series wait for you
+
+A series Kavita does not have yet is not moved. It shows at the top of Updates with its cover and a count on the nav:
+**Approve** files it into Kavita on the next run; **No, already in Kavita** lets you pick the existing series and saves an
+alias. Its downloads keep running and the files stay in Suwayomi's folder meanwhile. Only manga wait (not novels or
+fanfiction). Switch it off with Settings > *Approve new series*.
 
 ### Suwayomi
 
-Tabs: **Library**, **Scans**, **Sources**, **Downloads** and **Categories**. Scans are off until an admin switches them
-on under Scans; that turns off Suwayomi's own update timer and auto-download, and switching them off again restores both.
-A source that is switched off is not scanned and nothing is queued from it.
+Tabs: **Library**, **Scans**, **Sources**, **Downloads** and **Categories**. Admins change things, viewers read. Adding
+and migrating manga stay in Suwayomi.
 
 #### Library
 
 Every manga in your Suwayomi library with its cover, its Suwayomi categories and its source, as a cover grid or a compact
 list. Filter by library (category), source, or *deprecated sources only*, to see what to migrate first. A title opens the
 manga in Suwayomi.
+
+#### Scans
+
+Manga Manager runs the library update itself, so that it can leave single sources out. It is **off** until an admin ticks
+*Scan on a schedule*; that turns off Suwayomi's own update timer and auto-download, and unticking restores both.
+
+- **Schedule:** every *Hours between scans* (6) on clock times in the container's `TZ`: 00:00, 06:00, 12:00 and 18:00.
+  A scan that was missed (server off) runs about a minute after the start. Restarting the container alone starts none.
+- **Scan now:** the whole library, one source or one manga. A scan you start by hand does not move the clock times.
+- **What is skipped:** Suwayomi's own rules (category include/exclude, not started, completed, unread).
+- **What is downloaded:** new chapters that Kavita does not have; official and uncensored sources also when the number
+  exists. Categories excluded from download queue nothing.
+- The page shows progress, the last result, errors per source and **Stop scan**.
+
+#### Sources, Downloads and Categories
+
+- **Sources:** every source with its logo. A source that is switched off is not scanned, nothing is queued from it and
+  its queued chapters are removed; they come back when you switch it on. A source that fails 3 scans in a row is paused
+  and you get a notification. Scan one source, or update its extension.
+- **Downloads:** Suwayomi's queue: start, stop, clear, retry, move to the top, remove.
+- **Categories:** include a category in or exclude it from scans and downloads.
 
 ### Simulate next run
 
@@ -384,6 +413,12 @@ touched. **Preview** shows what a run would queue without queueing anything; **R
 A chapter counts as official when its scanlator says so or its name has an `[Official ...]` tag, and it is queued when a
 non-official chapter with the same number exists, whatever its scanlator. Chapters missed before 5.2.0 are not fetched.
 
+### Tools > Covers
+
+Which Suwayomi manga gives each Kavita series its cover. **Choose manga** opens a search whose results show the cover,
+title and source; a link made here changes covers only, never where chapters are filed. *Monthly* refreshes a cover every
+30 days, **Unhook** leaves it alone and **Automatic** goes back to matching by name.
+
 ### Tools > Thumbnails
 
 Suwayomi stores a cover as `<manga id>.<ext>` in its thumbnails folder (Settings > Suwayomi thumbnails folder; the folder
@@ -494,7 +529,8 @@ card** and explains HTTP errors (a 403 from ntfy names the missing token).
   `<dashboard link>/thumb/<id>.png?s=<signature>` (Suwayomi cover) and `/kcover/<id>.png?s=<signature>` (Kavita cover, for
   novels). The signature is an HMAC over the kind and id with a secret stored in the database, so links survive restarts, do not expire
   and cannot be used for another id; a wrong or missing signature without a session gets a plain 404. Without *Dashboard link
-  in messages* there is no cover in the message.
+  in messages* there is no cover in the message. Discord and ntfy fetch these from their own servers, so a firewall or CDN
+  rule that blocks countries or bots must let `GET /thumb/…?s=` and `GET /kcover/…?s=` through.
 - Tool digests and Workflow notifications use the same queue.
 
 ## Performance notes
@@ -544,7 +580,7 @@ card** and explains HTTP errors (a 403 from ntfy names the missing token).
   which includes job results and `/tools` request timings; `WARNING` quiets them). Every response has a `Server-Timing:
   app;dur=<ms>` header, and requests slower than `MM_SLOW_REQUEST_MS` (800) are logged at WARNING by `manga_manager.requests`.
 - **Jobs**: `pipeline` (gate ticks every minute, runs every `run.interval_minutes`), `pipeline-followup` (2 min), `outbox` (1 min),
-  `intake` (1 min), `alias-sync` (10 min), `dc-scan`, `dc-trash` (hourly), `dc-digest` (10 min check), `missing`,
+  `intake` (1 min), `suwayomi-scan` (checks every minute, scans on the clock times), `alias-sync` (10 min), `dc-scan`, `dc-trash` (hourly), `dc-digest` (10 min check), `missing`,
   `collections`,
   `missing-digest`, `stale`, `deprecated-digest`, `mangaupdates`, `source-health`, `upgrades`, `thumbs`, `thumbs-trash`,
   `media`, `backup`, plus `refresh-series-cache` (manual). Runs are recorded in the `runs` table.
@@ -578,6 +614,8 @@ in the `public` schema are never touched; drop them yourself once you no longer 
 | Symptom | Cause and fix |
 |---|---|
 | Notifications: ntfy answers **403** | The ntfy server needs a login. Set `NTFY_TOKEN` in `.env` (compose passes it) or paste a token in Settings > Notifications, then press *Send a test message*; the card says whether a token is set and where it comes from. Then *Retry failed*. |
+| Discord shows the message but **no cover** although the dashboard link is set | A firewall or CDN in front of the dashboard blocks Discord's image fetcher (for example a country rule: it fetches from the US). Allow `GET` and `HEAD` on `/thumb/` and `/kcover/` when the query starts with `s=`; the app still checks the signature. |
+| A new series is downloaded but **not moved** | It waits for your approval on Updates. |
 | Discord: HTTP 401/403/404 | The webhook address is wrong or was deleted. |
 | Notifications arrive **without covers** | Set *Settings > Notifications > Dashboard link in messages* to the public https address of this dashboard. ntfy and Discord fetch signed cover links from it, so it must be reachable from the internet. |
 | "category ... don't match any library" in the run result or *Simulate* | An **unmapped** Suwayomi category: add it under Libraries (Approve), or Ignore it deliberately. Rules are case-insensitive globs; `Regular` matches only `Regular`, use `Regular*` for prefixes. |

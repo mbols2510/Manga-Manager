@@ -1,6 +1,6 @@
 # Manga Manager: functions and workflows (reference for optimisation and new features)
 
-A map of the code in `manga_manager/app/`, checked against version 5.0.0. "Line counts" are not kept; read the module
+A map of the code in `manga_manager/app/`, checked against version 5.0.0, with the 5.3 additions (approval, Suwayomi control). "Line counts" are not kept; read the module
 docstrings for detail.
 
 ---
@@ -26,7 +26,7 @@ Suwayomi downloads (.cbz) ──► Manga Manager ──► Kavita libraries (fo
 | Entry / wiring | `__main__.py` (uvicorn), `factory.py` (`create_app`, lifespan, middleware), `config.py` (`BootstrapSettings`), `database.py` (engine, Alembic), `models.py`, `migrations/` | process start, environment, schema |
 | Settings | `settings_store.py` (typed `DEFAULTS`, env fallbacks, secrets), `categories.py`, `validation.py` | DB-backed settings, glob matching |
 | Jobs | `runner.py` (`JobRunner`), `pipeline/jobs.py`, `tools/setup.py`, `tools/cbz_setup.py` | named async jobs, gates, intervals |
-| Pipeline | `pipeline/engine.py` (run, decide, apply, preview), `scanner.py`, `matching.py`, `aliases.py`, `preferred.py`, `moves.py`, `mounts.py`, `scans.py`, `progress.py`, `followup.py`, `covers.py`, `comicinfo.py`, `store.py`, `services.py` (undo, re-run, reprocess), `similar.py`, `config.py` | the move-scan-notify-cover run |
+| Pipeline | `pipeline/engine.py` (run, decide, apply, preview), `approvals.py` (held new series), `suwa_scan.py` (Suwayomi scans), `scanner.py`, `matching.py`, `aliases.py`, `preferred.py`, `moves.py`, `mounts.py`, `scans.py`, `progress.py`, `followup.py`, `covers.py`, `comicinfo.py`, `store.py`, `services.py` (undo, re-run, reprocess), `similar.py`, `config.py` | the move-scan-notify-cover run |
 | Intake | `pipeline/intake.py`, `pipeline/ao3.py`, `pipeline/assets/` | novels and fanfiction, AO3 HTML to EPUB |
 | Notifications | `pipeline/notify.py` (outbox), `notify_text.py`, `digest.py`, `cover_links.py` | queue, delivery, signed cover links |
 | Guard | `pipeline/guard.py`, `ui/health.py` | per-job connection requirements, status cards |
@@ -237,8 +237,8 @@ and queues the notification (library topic, novels destination). `preview` feeds
 ### Pages (`ui/`, `tools/`)
 
 `/` redirects to `/libraries` (logged in) or `/login`. Nav: `/updates`, `/libraries`, `/aliases`, `/tools`, `/settings`. Updates:
-`/updates`, `/updates/list`, `/updates/status`, `/updates/run`, `/updates/{id}/undo|rerun`, `/updates/simulate`. Tools: `/tools/doubles`,
-`/tools/missing`, `/tools/stale`, `/tools/deprecated`, `/tools/mangaupdates`, `/tools/upgrades`, `/tools/thumbs`, `/tools/media`,
+`/updates`, `/updates/list`, `/updates/status`, `/updates/run`, `/updates/{id}/undo|rerun`, `/updates/simulate`; approval `/approvals/*`; Suwayomi `/suwayomi/*` (library, scans, sources, downloads, categories). Tools: `/tools/doubles`,
+`/tools/missing`, `/tools/stale`, `/tools/deprecated`, `/tools/mangaupdates`, `/tools/upgrades`, `/tools/covers`, `/tools/thumbs`, `/tools/media`,
 `/tools/cbz` (with `/tools/combine/*` behind its Combine modes), `/tools/collections`, `/tools/workflow`. Settings: `/settings`,
 `/settings/status/{target}`, `/settings/test/{target}`, `/settings/outbox/retry`, `/settings/export`, `/settings/import`. Images: `/thumb/<id>.png`, `/kcover/<id>.png` (session or signed), `/frame/<category>/<n>`, `/tools/cover/<id>`. PWA:
 `/manifest.webmanifest`, `/service-worker.js`, `/offline`, `/static/...`.
@@ -356,6 +356,7 @@ libraries), validated all-or-nothing, preview mode, folders missing here -> libr
 | `pipeline-followup` | 120 s | idle (no row, no API call) when nothing pending |
 | `outbox` | 60 s | idle when nothing due or in quiet hours |
 | `intake` | 60 s | idle when no intake folder has a settled file |
+| `suwayomi-scan` | gate tick 60 s; due on clock times every `suwayomi.scan_interval_hours` (6) | off by default; needs Suwayomi and Kavita |
 | `alias-sync` | 600 s, after saving category settings | needs Suwayomi |
 | `dc-scan` | gate tick 60 s; every `dc.scan_interval_minutes` (15) | needs Kavita |
 | `dc-trash` | 3600 s | purge expired trash |
@@ -381,7 +382,7 @@ state through `GET /api/jobs` and `/api/jobs/runs`.
 
 **PostgreSQL, schema `mm4`** (Alembic 0001 initial, 0002 pipeline, 0003 intake, 0004 tools, 0005 collections, 0006 ignored items): `libraries`, `settings` (also holds the
 signing secret under `_ui.session_secret`), `users`, `aliases`, `alias_hidden`, `runs`, `updates`, `ignored_items`, `chapter_sources`, `cover_uploads`, `trash`, `outbox`, `carries`,
-`tool_state(namespace,key,value)` (`dc`, `miss`, `workflow`, `mu`, `mu_meta`, `upgrade` and more), `audit_log`, `collection_rules`, `collection_members`, `collection_runs`.
+`tool_state(namespace,key,value)` (`approvals`, `suwayomi`, `dc`, `miss`, `workflow`, `mu`, `mu_meta`, `upgrade` and more), `audit_log`, `collection_rules`, `collection_members`, `collection_runs`.
 **Files**: `/data` — `trash/<timestamp>/`, `cbz-scratch/`; `/config` — `frames/`. Logs go to stdout.
 
 ---

@@ -46,6 +46,18 @@ The other jobs are independent of this run: `mangaupdates` links manga to MangaU
 to Kavita (README, "Tools > MangaUpdates"), and `source-health` reads Suwayomi's last library update and warns about a
 source that keeps failing.
 
+A series that Kavita does not have yet (no alias, no name match, no chapters in the destination folder) is **held**: the
+run leaves its files where they are until it is approved on Updates or given an alias (`pipeline.approve_new`).
+
+## Suwayomi scans
+
+The job `suwayomi-scan` is separate from the run above. When switched on it asks Suwayomi for new chapters, manga by
+manga (`fetchMangaAndChapters`), because `updateLibrary` cannot leave a source out. It follows Suwayomi's category and skip
+rules, and queues for download the new chapters that Kavita lacks. Scans are due on clock times in the container `TZ`
+(every `suwayomi.scan_interval_hours`, counted from midnight). Sources run in parallel (`maxSourcesInParallel`), the manga
+of one source one after another. A source that fails 3 scans in a row is paused. What is downloaded is then filed by the
+normal run.
+
 Novels and fanfiction are not part of this run: the separate `intake` job files them (see README, "Novels and fanfiction").
 **Simulate next run** (Updates page, `GET /api/pipeline/preview`) executes the same decisions without any write.
 
@@ -149,6 +161,8 @@ state the same season, volume, number and part, and a file with less than half t
 When in doubt both are kept and the Doubles tab lists them. See `pipeline/preferred.py`.
 
 ## Covers
+
+Tools > Covers can tie a series to another Suwayomi manga, refresh it monthly or leave it alone.
 
 Kavita does not use a `cover.png` in a series folder as the series cover (see [covers.md](covers.md)), so the follow-up job
 uploads Suwayomi's thumbnail with the two-step upload above to every **unlocked** series of the mapped manga libraries that matches a

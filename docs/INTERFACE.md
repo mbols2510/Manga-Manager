@@ -16,3 +16,7 @@ The redesign was checked with synthetic records and mocked external services. Co
 
 The Suwayomi page has tabs (Library, Scans, Sources, Downloads, Categories) styled like the tool tabs, with page styles
 in `static/suwayomi.css` on top of the tokens in `royal.css`. Updates shows a panel for new series that wait for approval.
+
+## 5.3.1 to 5.3.3
+
+**Choose manga** on Tools > Covers opens in a dialog. Updates refreshes its counters and newest-series card by itself. Pages show times in the container `TZ`.
