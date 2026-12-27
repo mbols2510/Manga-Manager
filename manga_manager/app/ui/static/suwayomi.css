@@ -11,7 +11,10 @@
 .sw-acts { display:flex;flex-wrap:wrap;align-items:center;gap:8px; }
 .tl-status .sw-acts { margin-left:auto; }
 .tl-status progress { flex-basis:100%; }
-progress { width:100%;height:8px;accent-color:var(--signal); }
+progress { appearance:none;-webkit-appearance:none;width:100%;height:6px;border:0;border-radius:999px;overflow:hidden;background:var(--ground);accent-color:var(--signal); }
+progress::-webkit-progress-bar { background:var(--ground); }
+progress::-webkit-progress-value { background:var(--signal); }
+progress::-moz-progress-bar { background:var(--signal); }
 .sw-last { font-size:12px;margin:0;overflow-wrap:anywhere; }
 .sw-errors { list-style:none;margin:0;padding:0;font-size:12px;overflow-wrap:anywhere; }
 .sw-errors li { padding:8px 0;border-top:1px solid var(--rule); }
