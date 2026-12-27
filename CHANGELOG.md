@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.3.1 - 2026-12-27
+
+### Fixed
+- Covers: **Choose manga** opened its search box at the top of the page, out of sight. It now opens in a dialog.
+- Suwayomi thumbnails saved as AVIF are shown and used again.
+
 ## 5.3.0 - 2026-12-27
 
 ### Added

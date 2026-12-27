@@ -1,6 +1,7 @@
 <section class="cv-picker" aria-labelledby="cv-picker-h">
   <h3 id="cv-picker-h">Choose a Suwayomi manga for this series</h3>
   <label for="cv-q">Search by title or source</label>
-  <input id="cv-q" type="search" name="manga" autocomplete="off" placeholder="For example: title or source" hx-get="/tools/covers/{{ sid }}/search" hx-trigger="input changed delay:250ms" hx-target="#cv-results" hx-swap="innerHTML">
+  <input id="cv-q" type="search" name="manga" autofocus autocomplete="off" placeholder="For example: title or source" hx-get="/tools/covers/{{ sid }}/search" hx-trigger="input changed delay:250ms" hx-target="#cv-results" hx-swap="innerHTML">
   <div id="cv-results" aria-live="polite"></div>
+  <button class="btn sm ghost" type="button" data-close>Cancel</button>
 </section>

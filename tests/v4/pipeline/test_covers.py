@@ -54,3 +54,11 @@ async def test_suwayomi_client_thumbnail_fallback(env):
     store = CoverStore(env.thumbs, env.pipe.d.suwayomi)
     cover = await store.get(99)
     assert cover.mime == "image/jpeg" and cover.path is None
+
+
+def test_sniff_mime_knows_the_avif_thumbnails_suwayomi_writes(tmp_path):
+    avif = b"\x00\x00\x00\x1cftypavif\x00\x00\x00\x00"
+    assert sniff_mime(avif) == "image/avif"
+    (tmp_path / "7.avif").write_bytes(avif)
+    cover = CoverStore(tmp_path).find(7)
+    assert cover is not None and cover.suffix == ".avif"
