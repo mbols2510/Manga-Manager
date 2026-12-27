@@ -61,6 +61,15 @@ def file_source(link: dict | None, manga_id: int) -> int | None:
     return link["manga_id"] if link.get("manga_id") is not None else manga_id
 
 
+def find_mangas(mangas: list[SuwaManga], text: str, limit: int = 15) -> list[SuwaManga]:
+    """Manga whose title or source holds every word of `text` (casefold); empty text finds nothing."""
+    words = text.casefold().split()
+    if not words:
+        return []
+    hits = [m for m in mangas if all(w in f"{m.title} {m.source}".casefold() for w in words)]
+    return hits[:limit]
+
+
 async def load_links(sessionmaker) -> dict[int, dict]:
     return {int(k): v for k, v in (await KV(sessionmaker, NAMESPACE).get("links", {}) or {}).items()}
 

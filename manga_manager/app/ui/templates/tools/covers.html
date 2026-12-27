@@ -9,5 +9,6 @@
     {% for key, label in [("all", "All series"), ("monthly", "Monthly only"), ("unmatched", "Unmatched only")] %}<option value="{{ key }}"{% if show == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
   </select>
 </form>
+<div id="cv-picker" class="cv-picker-slot"></div>
 {% include "tools/_covers_list.html" %}
 {% endblock %}

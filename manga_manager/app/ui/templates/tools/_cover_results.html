@@ -1,0 +1,8 @@
+{% if error %}<p class="cv-note" role="status">{{ error }}</p>
+{% elif results %}<ul class="cv-results">
+  {% for m in results %}<li><button class="cv-pick" type="button" hx-post="/tools/covers/{{ sid }}/link" hx-vals='{{ {"manga": m.title ~ " - " ~ m.source ~ " #" ~ m.id}|tojson }}' hx-include="#cv-filter" hx-target="#cv-list" hx-swap="outerHTML">
+    <img src="/thumb/{{ m.id }}.png" alt="" width="44" height="62" loading="lazy" decoding="async">
+    <span class="cv-pick-text"><b>{{ m.title }}</b><small>{{ m.source }}</small></span>
+  </button></li>{% endfor %}
+</ul>
+{% elif text %}<p class="cv-note">No manga match</p>{% endif %}

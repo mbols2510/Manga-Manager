@@ -1,14 +1,17 @@
 """Covers tab: which Suwayomi manga gives each Kavita series its cover."""
 from __future__ import annotations
 
+import logging
 import re
 
 from fastapi import APIRouter, Depends, Form, Request
 
 from ..ui.render import render
-from ..ui.session import Session, admin_write, require_login
+from ..ui.session import Session, admin_write, require_admin_session, require_login
+from .covers import find_mangas
 from .ui_common import page, toast
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/tools/covers", include_in_schema=False)
 
 _ID = re.compile(r"#(\d+)\s*$")
@@ -20,9 +23,9 @@ def service(request: Request):
 
 async def _ctx(request: Request, q: str = "", show: str = "all", tries: int = 0) -> dict:
     covers = service(request)
-    rows, mangas, error = [], [], None
+    rows, error = [], None
     try:
-        rows, mangas = await covers.rows(), await covers.mangas()
+        rows = await covers.rows()
     except Exception as exc:  # noqa: BLE001 - Kavita or Suwayomi down: say so instead of a 500
         error = str(exc)
     total = len(rows)
@@ -32,16 +35,17 @@ async def _ctx(request: Request, q: str = "", show: str = "all", tries: int = 0)
         rows = [r for r in rows if r["monthly"] and r["how"] != "unhooked"]
     elif show == "unmatched":
         rows = [r for r in rows if r["manga"] is None and r["how"] != "unhooked"]
-    return {"rows": rows, "total": total, "mangas": mangas, "error": error, "q": q, "show": show,
+    return {"rows": rows, "total": total, "error": error, "q": q, "show": show,
             "res": await covers.result(), "running": covers.running, "tries": max(tries, 0)}
 
 
-async def _list(request: Request, message: str | None = None, kind: str = "info", tries: int = 0):
+async def _list(request: Request, message: str | None = None, kind: str = "info", tries: int = 0,
+                close_picker: bool = False):
     params = dict(request.query_params)
     if request.method == "POST":
         form = await request.form()
         params = {**params, **{k: v for k, v in form.items() if k in ("q", "show")}}
-    resp = await render(request, "tools/_covers_list.html",
+    resp = await render(request, "tools/_covers_list.html", close_picker=close_picker,
                         **await _ctx(request, params.get("q", ""), params.get("show", "all"), tries))
     if message:
         resp.headers.update(toast(message, kind))
@@ -64,13 +68,30 @@ async def run_now(request: Request, _: Session = Depends(admin_write)):
     return await _list(request, "Updating covers…", tries=5)
 
 
+@router.get("/{series_id}/picker")
+async def picker(series_id: int, request: Request, _: Session = Depends(require_admin_session)):
+    return await render(request, "tools/_cover_picker.html", sid=series_id)
+
+
+@router.get("/{series_id}/search")
+async def search(series_id: int, request: Request, manga: str = "", _: Session = Depends(require_admin_session)):
+    text, results, error = manga.strip(), [], None
+    if text:
+        try:
+            results = find_mangas(await service(request).mangas(), text)
+        except Exception:  # noqa: BLE001 - Suwayomi down or slow: say so, do not 500
+            log.warning("cover search failed", exc_info=True)
+            error = "Could not reach Suwayomi to search. Try again in a moment."
+    return await render(request, "tools/_cover_results.html", sid=series_id, text=text, results=results, error=error)
+
+
 @router.post("/{series_id}/link")
 async def link(series_id: int, request: Request, manga: str = Form(""), _: Session = Depends(admin_write)):
     found = _ID.search(manga)
     if not found:
         return await _list(request, "Pick a manga from the list", "error")
     await service(request).save(series_id, manga_id=int(found[1]), unhooked=False)
-    return await _list(request, "Linked")
+    return await _list(request, "Linked", close_picker=True)
 
 
 @router.post("/{series_id}/unhook")
