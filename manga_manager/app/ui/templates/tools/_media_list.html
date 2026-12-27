@@ -11,6 +11,6 @@
   {% if history %}<h3 style="margin-top:24px">Recent repairs</h3>
   <div class="tl-list">
     {% for h in history %}<div class="tl-row"><div class="tl-stale-row"><div><h3>{{ h.title or h.file.rsplit("/", 1)[-1] }} <span class="meta">· {{ h.status }}</span></h3>
-      <span class="tl-miss">{{ h.at[:16]|replace("T", " ") }} UTC · {{ h.file.rsplit("/", 1)[-1] }}{% if h.detail %} · {{ h.detail }}{% endif %}</span></div></div></div>{% endfor %}
+      <span class="tl-miss">{{ h.at|local }} · {{ h.file.rsplit("/", 1)[-1] }}{% if h.detail %} · {{ h.detail }}{% endif %}</span></div></div></div>{% endfor %}
   </div>{% endif %}
 </div>

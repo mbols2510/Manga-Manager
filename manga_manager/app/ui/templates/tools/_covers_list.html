@@ -1,7 +1,7 @@
 <div id="cv-list" hx-include="#cv-filter" {% if running or tries %}hx-get="/tools/covers/list?tries={{ tries - 1 if tries else 0 }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   <div class="tl-status"><div class="status{% if running %} running{% elif error or res.error or res.failed %} error{% endif %}"><span class="dot"></span>
     {% if running %}Updating covers…{% elif res.checked %}Last run set {{ res.set }} cover{{ "s" if res.set != 1 }}{% else %}Not run yet{% endif %}</div>
-    <span class="meta">{% if res.checked %}{{ res.checked[:16]|replace("T", " ") }} UTC · {% endif %}{{ rows|length }} of {{ total }} series shown</span>
+    <span class="meta">{% if res.checked %}{{ res.checked|local }} · {% endif %}{{ rows|length }} of {{ total }} series shown</span>
     {% if error or res.error %}<span class="meta" style="color:var(--warn)">{{ error or res.error }}</span>{% endif %}
     {% for f in res.failed %}<span class="meta" style="color:var(--warn)">{{ f.name }}: {{ f.why }}</span>{% endfor %}</div>
   <div class="tl-list">

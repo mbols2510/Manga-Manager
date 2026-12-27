@@ -1,7 +1,7 @@
 <div id="mu-list" {% if running or tries %}hx-get="/tools/mangaupdates/list?show={{ show }}&tries={{ tries - 1 if tries else 0 }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
   <div class="tl-status"><div class="status{% if running %} running{% elif res.error %} error{% endif %}"><span class="dot"></span>
     {% if running %}Asking MangaUpdates…{% elif res.error %}Last run had a problem{% else %}{{ n_pick }} waiting for your pick{% endif %}</div>
-    <span class="meta">{% if res.checked %}Last run {{ res.checked[:16]|replace("T", " ") }} UTC · {{ res.message }}{% else %}Not run yet{% endif %}{% if n_queued %} · {{ n_queued }} still to look up{% endif %}{% if not enabled %} · lookups are off (Settings){% endif %}</span>
+    <span class="meta">{% if res.checked %}Last run {{ res.checked|local }} · {{ res.message }}{% else %}Not run yet{% endif %}{% if n_queued %} · {{ n_queued }} still to look up{% endif %}{% if not enabled %} · lookups are off (Settings){% endif %}</span>
     {% if res.error %}<span class="meta" style="color:var(--warn)">{{ res.error }}</span>{% endif %}
     <span class="grow">{% for k, label, n in [("pick", "To pick", n_pick), ("linked", "Linked", n_linked), ("ignored", "Ignored", n_ignored)] %}<a class="btn sm {{ '' if show == k else 'ghost' }}" href="/tools/mangaupdates?show={{ k }}">{{ label }} ({{ n }})</a> {% endfor %}</span></div>
   <div class="tl-list">

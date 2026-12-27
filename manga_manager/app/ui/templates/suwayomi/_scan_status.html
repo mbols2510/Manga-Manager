@@ -15,7 +15,7 @@
   {% set last = state.last %}
   {% if not last %}<p class="sw-last">No scan yet. Use Scan now to check the whole library.</p>
   {% else %}
-  <p class="sw-last">{{ last.at[:16]|replace("T", " ") }} UTC ·
+  <p class="sw-last">{{ last.at|local }} ·
     {% if last.error %}<span class="sw-bad">Failed: {{ last.error }}</span>
     {% else %}<span class="sw-num">{{ last.scanned }} checked, {{ last.new }} new, {{ last.queued }} queued, {{ last.failed }} failed</span>{% if last.stopped %}, stopped early{% endif %}{% if last.manga_id %} (one manga){% elif last.source_id %} ({{ names.get(last.source_id, last.source_id) }} only){% endif %}{% endif %}</p>
   {% endif %}

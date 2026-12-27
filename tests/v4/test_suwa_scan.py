@@ -15,6 +15,7 @@ from manga_manager.app.pipeline.engine import Deps
 from manga_manager.app.runner import TRIGGER
 from manga_manager.app.pipeline.suwa_scan import ScanEngine, due
 from manga_manager.app.settings_store import SettingsStore
+from manga_manager.app.ui.render import local_time
 
 
 # ------------------------------------------------------------------ fakes
@@ -506,6 +507,11 @@ def brussels(monkeypatch):
 def test_scans_are_due_on_clock_times(brussels, last, now, expected):
     utc = lambda text: datetime.fromisoformat(text).astimezone(timezone.utc)
     assert due(utc(last), utc(now), 6) is expected
+
+
+def test_pages_show_stored_times_on_the_local_clock(brussels):
+    assert local_time("2026-12-27T17:02:05+00:00") == "2026-12-27 18:02"
+    assert local_time(datetime(2027, 6, 1, 12, 0, tzinfo=timezone.utc)) == "2027-06-01 14:00"
 
 
 @pytest.mark.parametrize("suwayomi_gone", [False, True])
