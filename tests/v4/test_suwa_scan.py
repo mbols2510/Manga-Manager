@@ -11,6 +11,7 @@ from manga_manager.app.clients.suwayomi import AsyncSuwayomiClient, SuwayomiErro
 from manga_manager.app.database import make_engine, make_sessionmaker
 from manga_manager.app.models import Alias, Library
 from manga_manager.app.pipeline.engine import Deps
+from manga_manager.app.runner import TRIGGER
 from manga_manager.app.pipeline.suwa_scan import ScanEngine
 from manga_manager.app.settings_store import SettingsStore
 
@@ -19,7 +20,7 @@ from manga_manager.app.settings_store import SettingsStore
 def manga(mid, title="", source_id="10", chapters=(1,), **kw):
     return {"id": mid, "title": title or f"Story {mid}", "source_id": source_id, "source": f"Source {source_id}",
             "status": "ONGOING", "categories": [{"id": 1, "name": "Regular", "include": "UNSET"}], "unread": 0,
-            "started": True, "chapter_count": len(chapters), "chapter_ids": set(chapters),
+            "started": True, "chapter_count": len(chapters), "chapter_ids": set(chapters), "downloaded_ids": set(),
             "update_strategy": "ALWAYS_UPDATE", **kw}
 
 
@@ -267,6 +268,72 @@ async def test_download_excluded_category_queues_nothing(env):
     one_new(env)
     out = await env.run()
     assert env.suwa.queued == [] and out["new"] == 1
+
+
+@pytest.mark.parametrize("flags,cats,queued", [
+    ({2: "INCLUDE"}, [1], False),
+    ({2: "INCLUDE"}, [1, 2], True),
+    ({1: "INCLUDE"}, [], False),
+    ({0: "INCLUDE"}, [], True),
+    ({1: "INCLUDE", 2: "EXCLUDE"}, [1, 2], False),
+])
+async def test_download_include_rules(env, flags, cats, queued):
+    for f in env.suwa.flags:
+        f["in_download"] = flags.get(f["id"], "UNSET")
+    one_new(env, categories=[{"id": c, "name": "Regular", "include": "UNSET"} for c in cats])
+    await env.run()
+    assert env.suwa.queued == ([100] if queued else [])
+
+
+async def test_downloaded_chapters_are_not_queued(env):
+    # Suwayomi's enqueue waits for every id to show up in the queue; a downloaded one never does
+    one_new(env)
+    env.suwa.found[1] = [ch(1000, 1), {**ch(100, 2), "downloaded": True}, ch(101, 3)]
+    await env.run()
+    assert env.suwa.queued == [101]
+
+
+async def test_kept_chapters_that_got_downloaded_are_not_retried(env):
+    env.suwa.mangas = [manga(1, chapters=(11, 12), downloaded_ids={11})]
+    await env.keep([11, 12], "10")
+    await env.run()
+    assert env.suwa.queued == [12] and (await env.state())["unqueued"] == {}
+
+
+async def test_source_switch_keeps_the_chapters_before_dequeueing(env):
+    env.suwa.mangas = [manga(1, chapters=(11,))]
+    env.suwa.queue_items = [{"chapter_id": 11, "manga_id": 1, "state": "QUEUED"}]
+
+    async def lost_answer(ids):
+        raise SuwayomiError("timed out")
+    env.suwa.dequeue = lost_answer
+    with pytest.raises(SuwayomiError):
+        await env.set_source("10", False)
+    assert (await env.state())["unqueued"] == {"11": "10"}
+
+
+async def test_a_failed_scheduled_run_waits_15_minutes(env):
+    await env.d.settings.set_many({"suwayomi.scan_enabled": True})
+    env.suwa.mangas = [manga(1)]
+
+    async def broken():
+        raise SuwayomiError("GraphQL error")
+    env.suwa.server_settings, real = broken, env.suwa.server_settings
+    with pytest.raises(SuwayomiError):
+        await env.job()                      # by hand: the schedule is not held back
+    assert await env.gate() is None
+    token = TRIGGER.set("schedule")
+    try:
+        with pytest.raises(SuwayomiError):
+            await env.job()
+    finally:
+        TRIGGER.reset(token)
+    assert "failed" in await env.gate()
+    env._failed_at -= 14 * 60
+    assert "failed" in await env.gate()
+    env._failed_at -= 61
+    assert await env.gate() is None
+    env.suwa.server_settings = real
 
 
 async def test_source_switched_off_mid_scan_is_not_queued(env):
@@ -532,7 +599,8 @@ def client(handler):
 async def test_scan_library_is_paged_and_shaped():
     nodes = [{"id": 1, "title": "A", "sourceId": "9223372036854775001", "status": "ONGOING",
               "updateStrategy": "ALWAYS_UPDATE", "unreadCount": 2, "lastReadChapter": {"id": 5},
-              "source": {"displayName": "S (EN)"}, "chapters": {"nodes": [{"id": 5}, {"id": 6}]},
+              "source": {"displayName": "S (EN)"},
+              "chapters": {"nodes": [{"id": 5, "isDownloaded": True}, {"id": 6, "isDownloaded": False}]},
               "categories": {"nodes": [{"id": 3, "name": "C", "includeInUpdate": "INCLUDE"}]}},
              {"id": 2, "title": "B", "sourceId": "4", "status": "COMPLETED", "updateStrategy": "ONLY_FETCH_ONCE",
               "unreadCount": 0, "lastReadChapter": None, "source": None, "chapters": {"nodes": []},
@@ -548,7 +616,7 @@ async def test_scan_library_is_paged_and_shaped():
     assert offsets == [0, 1]
     assert a == {"id": 1, "title": "A", "source_id": "9223372036854775001", "source": "S (EN)", "status": "ONGOING",
                  "categories": [{"id": 3, "name": "C", "include": "INCLUDE"}], "unread": 2, "started": True,
-                 "chapter_count": 2, "chapter_ids": {5, 6}, "update_strategy": "ALWAYS_UPDATE"}
+                 "chapter_count": 2, "chapter_ids": {5, 6}, "downloaded_ids": {5}, "update_strategy": "ALWAYS_UPDATE"}
     assert (b["source"], b["started"], b["chapter_ids"]) == ("", False, set())
 
 
@@ -560,7 +628,15 @@ async def test_fetch_chapters_shape_and_timeout():
         return httpx.Response(200, json={"data": {"fetchMangaAndChapters": {"chapters": [
             {"id": 3, "name": "Ch. 2", "chapterNumber": 2.0, "isDownloaded": False}]}}})
 
-    assert await client(handler).fetch_chapters(7) == [{"id": 3, "number": 2.0, "name": "Ch. 2"}]
+    assert await client(handler).fetch_chapters(7) == [{"id": 3, "number": 2.0, "name": "Ch. 2", "downloaded": False}]
+
+
+async def test_enqueue_gets_the_slow_timeout():
+    def handler(request):
+        assert request.extensions["timeout"]["read"] == 120
+        return httpx.Response(200, json={"data": {}})
+
+    await client(handler).enqueue_downloads([1])
 
 
 async def test_queue_shape():

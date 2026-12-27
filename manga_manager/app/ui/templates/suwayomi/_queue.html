@@ -9,7 +9,7 @@
       {% if started %}<button class="btn sm" type="button" id="dl-stop" hx-post="/suwayomi/downloads/stop" hx-target="#sw-queue" hx-swap="outerHTML">Stop downloads</button>
       {% elif total %}<button class="btn sm sig" type="button" id="dl-start" hx-post="/suwayomi/downloads/start" hx-target="#sw-queue" hx-swap="outerHTML" hx-disabled-elt="this">Start downloads</button>{% endif %}
       {% if failed %}<button class="btn sm" type="button" id="dl-retry" hx-post="/suwayomi/downloads/retry" hx-target="#sw-queue" hx-swap="outerHTML" hx-disabled-elt="this">Retry failed</button>{% endif %}
-      {% if total %}<button class="btn sm ghost" type="button" id="dl-clear" hx-post="/suwayomi/downloads/clear" hx-target="#sw-queue" hx-swap="outerHTML" hx-confirm="Remove every chapter from the download queue?">Clear queue</button>{% endif %}
+      {% if total %}<button class="btn sm ghost" type="button" id="dl-clear" hx-post="/suwayomi/downloads/clear" hx-target="#sw-queue" hx-swap="outerHTML" hx-confirm="Remove every chapter from the download queue? Later scans will not queue these chapters again.">Clear queue</button>{% endif %}
     </span>{% endif %}
   </div>
   <ul class="sw-rows">
@@ -22,7 +22,7 @@
       </div>
       {% if is_admin %}<div class="sw-acts">
         {% if not loop.first %}<button class="btn sm ghost" type="button" id="top-{{ i.chapter_id }}" hx-post="/suwayomi/downloads/item/{{ i.chapter_id }}/top" hx-target="#sw-queue" hx-swap="outerHTML">Move to top<span class="sr">: {{ i.title }}, {{ i.chapter }}</span></button>{% endif %}
-        <button class="btn sm ghost" type="button" id="rm-{{ i.chapter_id }}" hx-post="/suwayomi/downloads/item/{{ i.chapter_id }}/remove" hx-target="#sw-queue" hx-swap="outerHTML">Remove<span class="sr">: {{ i.title }}, {{ i.chapter }}</span></button>
+        <button class="btn sm ghost" type="button" id="rm-{{ i.chapter_id }}" hx-post="/suwayomi/downloads/item/{{ i.chapter_id }}/remove" hx-target="#sw-queue" hx-swap="outerHTML" hx-confirm="Remove this chapter from the queue? Later scans will not queue it again.">Remove<span class="sr">: {{ i.title }}, {{ i.chapter }}</span></button>
       </div>{% endif %}
     </li>
     {% endfor %}

@@ -257,14 +257,13 @@ async def _retry_failed(request: Request) -> str:
     failed = [i for i in (await client.queue())["items"] if i["state"] == "ERROR"]
     if not failed:
         return "Nothing failed."
+    engine = request.app.state.suwa_scan
+    sources = {m["id"]: m["source_id"] for m in await client.library()}
+    for i in failed:      # kept until they are back in the queue
+        await engine.keep([i["chapter_id"]], sources.get(i["manga_id"], ""))
     await client.dequeue([i["chapter_id"] for i in failed])
-    try:
-        await client.enqueue_downloads([i["chapter_id"] for i in failed])
-    except SuwayomiError:
-        sources = {m["id"]: m["source_id"] for m in await client.library()}
-        for i in failed:
-            await request.app.state.suwa_scan.keep([i["chapter_id"]], sources.get(i["manga_id"], ""))
-        raise
+    await client.enqueue_downloads([i["chapter_id"] for i in failed])
+    await engine.forget([i["chapter_id"] for i in failed])
     return f"Queued {len(failed)} failed chapter{'' if len(failed) == 1 else 's'} again."
 
 
@@ -284,7 +283,9 @@ async def downloader(action: str, request: Request, _: Session = Depends(admin_w
             await client.stop_downloader()
             message = "Downloads stopped."
         elif action == "clear":
+            queued = [i["chapter_id"] for i in (await client.queue())["items"]]
             await client.clear_downloader()
+            await request.app.state.suwa_scan.forget(queued)
             message = "Queue cleared."
         else:
             message = await _retry_failed(request)
@@ -304,6 +305,7 @@ async def queue_item(chapter_id: int, action: str, request: Request, _: Session 
             await client.move_to_top(chapter_id)
         else:
             await client.dequeue([chapter_id])
+            await request.app.state.suwa_scan.forget([chapter_id])
     except SuwayomiError as exc:
         message, kind = f"Suwayomi did not confirm that. {exc}", "error"
     return await _fragment(request, "suwayomi/_queue.html", await _queue_ctx(request), message, kind)

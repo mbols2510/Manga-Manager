@@ -63,12 +63,12 @@ mutation Drop($ids: [Int!]!) { deleteDownloadedChapters(input: {ids: $ids}) { ch
 SCAN_LIBRARY_QUERY = """
 query ScanLibrary($first: Int!, $offset: Int!) { mangas(condition: {inLibrary: true}, first: $first, offset: $offset) {
   totalCount nodes { id title sourceId status updateStrategy unreadCount lastReadChapter { id } source { displayName }
-  categories { nodes { id name includeInUpdate } } chapters { nodes { id } } } } }
+  categories { nodes { id name includeInUpdate } } chapters { nodes { id isDownloaded } } } } }
 """
 
 FETCH_CHAPTERS_MUTATION = """
 mutation Fetch($id: Int!) { fetchMangaAndChapters(input: {id: $id, fetchChapters: true, fetchManga: false}) {
-  chapters { id name chapterNumber } } }
+  chapters { id name chapterNumber isDownloaded } } }
 """
 
 _SETTINGS_FIELDS = """globalUpdateInterval autoDownloadNewChapters excludeNotStarted excludeCompleted
@@ -241,7 +241,8 @@ class AsyncSuwayomiClient:
 
     async def enqueue_downloads(self, chapter_ids: list[int]) -> None:
         if chapter_ids:
-            await self.graphql(ENQUEUE_MUTATION, {"ids": chapter_ids})
+            # Suwayomi answers once every id shows up in its queue, which can take 30 s
+            await self.graphql(ENQUEUE_MUTATION, {"ids": chapter_ids}, timeout=SLOW_TIMEOUT)
 
     async def delete_downloads(self, chapter_ids: list[int]) -> None:
         if chapter_ids:
@@ -273,7 +274,8 @@ class AsyncSuwayomiClient:
             nodes = page.get("nodes") or []
             total = int(page.get("totalCount") or 0)
             for n in nodes:
-                ids = {int(c["id"]) for c in (n.get("chapters") or {}).get("nodes") or []}
+                chapters = (n.get("chapters") or {}).get("nodes") or []
+                ids = {int(c["id"]) for c in chapters}
                 out.append({"id": int(n["id"]), "title": n.get("title") or "",
                             "source_id": str(n.get("sourceId") or ""),
                             "source": (n.get("source") or {}).get("displayName") or "",
@@ -283,6 +285,7 @@ class AsyncSuwayomiClient:
                                            for c in (n.get("categories") or {}).get("nodes") or []],
                             "unread": int(n.get("unreadCount") or 0), "started": bool(n.get("lastReadChapter")),
                             "chapter_count": len(ids), "chapter_ids": ids,
+                            "downloaded_ids": {int(c["id"]) for c in chapters if c.get("isDownloaded")},
                             "update_strategy": n.get("updateStrategy") or ""})
             if not nodes:
                 break
@@ -290,9 +293,10 @@ class AsyncSuwayomiClient:
         return out
 
     async def fetch_chapters(self, manga_id: int) -> list[dict]:
-        """Ask the source for the manga's chapters (Suwayomi stores them): [{id, number, name}]."""
+        """Ask the source for the manga's chapters (Suwayomi stores them): [{id, number, name, downloaded}]."""
         data = await self.graphql(FETCH_CHAPTERS_MUTATION, {"id": manga_id}, timeout=SLOW_TIMEOUT)
-        return [{"id": int(c["id"]), "number": float(c.get("chapterNumber") or 0), "name": c.get("name") or ""}
+        return [{"id": int(c["id"]), "number": float(c.get("chapterNumber") or 0), "name": c.get("name") or "",
+                 "downloaded": bool(c.get("isDownloaded"))}
                 for c in (data.get("fetchMangaAndChapters") or {}).get("chapters") or []]
 
     async def server_settings(self) -> dict:

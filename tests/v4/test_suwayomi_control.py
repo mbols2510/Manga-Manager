@@ -262,6 +262,28 @@ async def test_retry_failed_queues_them_again(app, ui, fake):
     assert (await app.state.suwa_scan.state())["unqueued"] == {"32": SID}      # not lost
 
 
+@pytest.mark.parametrize("failing", ["dequeueChapterDownloads", "enqueueChapterDownloads"])
+async def test_retry_keeps_the_chapters_before_taking_them_out(app, ui, fake, failing):
+    fake.fail = {failing}
+    r = await ui.post("/suwayomi/downloads/retry", headers=H(ui))
+    assert toast(r)["kind"] == "error"
+    assert (await app.state.suwa_scan.state())["unqueued"] == {"32": SID}
+    fake.fail = set()
+    await ui.post("/suwayomi/downloads/retry", headers=H(ui))
+    assert (await app.state.suwa_scan.state())["unqueued"] == {}
+
+
+async def test_remove_and_clear_say_it_is_final_and_forget_the_chapters(app, ui, fake):
+    page = (await ui.get("/suwayomi/downloads")).text
+    assert page.count("Later scans will not queue") == 3      # two rows and Clear
+    engine = app.state.suwa_scan
+    await engine.keep([31, 32, 99], SID)
+    await ui.post("/suwayomi/downloads/item/31/remove", headers=H(ui))
+    assert set((await engine.state())["unqueued"]) == {"32", "99"}
+    await ui.post("/suwayomi/downloads/clear", headers=H(ui))
+    assert set((await engine.state())["unqueued"]) == {"99"}
+
+
 async def test_empty_queue_offers_no_start(ui, fake):
     fake.queue = []
     page = (await ui.get("/suwayomi/downloads")).text
