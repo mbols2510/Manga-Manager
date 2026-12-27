@@ -25,7 +25,7 @@
 ### Added
 - A brand-new series now waits for you. Updates shows it with its cover: **Approve** files it into Kavita, **No, already
   in Kavita** lets you pick the existing series and saves an alias. Downloads keep running meanwhile. Setting
-  "Ask before adding a new series" (on by default, manga only).
+  "Approve new series" (on by default, manga only).
 - Suwayomi page with tabs. **Scans**: Manga Manager runs the library update every N hours or on demand (whole library,
   one source, one manga), follows Suwayomi's category and skip rules, and queues the new chapters Kavita lacks.
   **Sources**: switch a source off, scan it, update its extension; a source that fails 3 scans in a row is paused.
