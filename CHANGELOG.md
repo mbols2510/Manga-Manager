@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.3.2 - 2026-12-27
+
+### Changed
+- Suwayomi scans start on clock times (container `TZ`): every 6 hours is 00:00, 06:00, 12:00 and 18:00. Before, the
+  hours counted from the end of the last scan, so the start crept later each day. A scan you start by hand shortly
+  before such a time no longer postpones the scheduled one.
+
 ## 5.3.1 - 2026-12-27
 
 ### Fixed

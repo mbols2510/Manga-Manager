@@ -45,7 +45,7 @@ Suwayomi downloads (.cbz) --> Manga Manager --> Kavita libraries
 - **Covers**: every unlocked Kavita series gets the cover Suwayomi has for it.
 - **Notifies** through a queue (outbox) with retry, an optional digest and quiet hours; covers in messages use signed links.
 - **Approval**: a brand-new series waits on Updates until you approve it or point it at an existing Kavita series.
-- **Suwayomi control**: scheduled scans with per-source switches, the download queue, extension updates and category rules.
+- **Suwayomi control**: scheduled scans on fixed clock times with per-source switches, the download queue, extension updates and category rules.
 - **Tabs**: Updates, Suwayomi, Libraries, Aliases, Settings, and under Tools: Doubles, Missing, Stale, Deprecated, MangaUpdates, Official, Thumbnails, Media issues, CBZ tools, Collections, Workflow.
 - **Novels and fanfiction**: an intake folder per library; AO3 HTML saved by the AO3-track-reader userscript becomes an EPUB.
 - **Roles** `admin` and `viewer`, backup/restore of aliases, libraries and settings, an audit log for workflow steps and trash actions.

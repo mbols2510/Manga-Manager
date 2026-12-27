@@ -10,7 +10,7 @@ import copy
 import logging
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from ..runner import TRIGGER
 from ..tools.kv import KV
@@ -60,6 +60,13 @@ def _skip(manga: dict, flags: dict[int, dict], server: dict) -> bool:
                 or (server.get("excludeCompleted") and manga["status"] == "COMPLETED")
                 or (server.get("excludeUnreadChapters") and manga["unread"] > 0)
                 or (manga["update_strategy"] == "ONLY_FETCH_ONCE" and has_chapters))
+
+
+def due(last: datetime, now: datetime, hours: int) -> bool:
+    """Scans are due on clock times (container TZ), not `hours` after the last one ended, so they never drift."""
+    def slot(t: datetime) -> int:
+        return int((t.astimezone().replace(tzinfo=None) - datetime(1970, 1, 1)).total_seconds() // (hours * 3600))
+    return slot(now) > slot(last)
 
 
 class ScanEngine:
@@ -153,7 +160,7 @@ class ScanEngine:
             return "Suwayomi is not configured"
         hours = min(max(await self.d.settings.get("suwayomi.scan_interval_hours"), 1), 168)
         last = (await self.state())["last_full"]
-        if last and datetime.now(timezone.utc) - datetime.fromisoformat(last) < timedelta(hours=hours):
+        if last and not due(datetime.fromisoformat(last), datetime.now(timezone.utc), hours):
             return "not due yet"
         if self._failed_at is not None and time.monotonic() - self._failed_at < RETRY_AFTER:
             return "waiting after a failed scan"
