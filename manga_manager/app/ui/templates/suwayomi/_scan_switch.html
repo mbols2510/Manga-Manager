@@ -1,0 +1,14 @@
+<section class="sw-switch" id="sw-scan-switch" aria-labelledby="sw-schedule">
+  <h2 id="sw-schedule">Schedule</h2>
+  {% if is_admin %}
+  <label class="check sw-tap"><input type="checkbox" role="switch" id="sw-on" name="on" value="1"{% if enabled %} checked{% endif %} hx-post="/suwayomi/scans/enable" hx-target="#sw-scan-switch" hx-swap="outerHTML" hx-disabled-elt="this"> Scan on a schedule</label>
+  {% else %}<p>Scheduled scanning is {{ "on" if enabled else "off" }}.</p>{% endif %}
+  <p class="hint">Manga Manager runs the scans. Turning this on switches off Suwayomi's own update timer and auto-download; turning it off puts them back.</p>
+  {% if is_admin %}
+  <form class="sw-interval" hx-post="/suwayomi/scans/interval" hx-swap="none">
+    <label for="sw-hours">Hours between scans</label>
+    <input id="sw-hours" name="hours" type="number" min="1" max="168" step="1" value="{{ hours }}" required>
+    <button class="btn sm" type="submit">Save</button>
+  </form>
+  {% else %}<p>A scan every {{ hours }} hour{{ "" if hours == 1 else "s" }}.</p>{% endif %}
+</section>

@@ -9,7 +9,7 @@
 {% for i in items %}
   <li class="sim {{ i.action }}">
     <div class="head"><h3>{{ i.title or i.folder }}</h3>
-      <span class="pill {{ 'ok' if i.action == 'move' else 'mid' if i.action == 'wait' else 'bad' }}">{{ {"move": "Would be filed", "wait": "Waiting", "skip": "Skipped", "drop": "Redundant"}[i.action] }}</span>
+      <span class="pill {{ 'ok' if i.action == 'move' else 'mid' if i.action in ('wait', 'hold') else 'bad' }}">{{ {"move": "Would be filed", "wait": "Waiting", "hold": "Needs approval", "skip": "Skipped", "drop": "Redundant"}[i.action] }}</span>
       {% if i.library %}<span class="pill">{{ i.library }}</span>{% endif %}
       {% if i.new_series %}<span class="pill ok">new series</span>{% endif %}
       {% if i.intake %}<span class="pill">intake</span>{% endif %}</div>

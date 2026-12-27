@@ -1,0 +1,21 @@
+<div id="approvals"{% if is_admin %} hx-get="/approvals" hx-trigger="refresh from:#uf" hx-swap="outerHTML"{% endif %}>
+{% if approvals %}
+<section class="approvals" aria-labelledby="approvals-title">
+  <h2 id="approvals-title">New series waiting for you</h2>
+  <p class="hint">Nothing is filed until you decide. Downloads keep running.</p>
+  <ul>
+  {% for a in approvals %}
+    <li class="ap">
+      <img src="/thumb/{{ a.id }}.png" alt="" width="56" height="84" loading="lazy">
+      <div class="ap-text"><h3>{{ a.title }}</h3><p>{{ a.source }} · {{ a.library }} · {{ a.chapters }} chapter{{ '' if a.chapters == 1 else 's' }}</p></div>
+      <div class="ap-acts">
+        <button class="btn sm sig" type="button" aria-label="Approve {{ a.title }}" hx-post="/approvals/{{ a.id }}/approve" hx-target="#approvals" hx-swap="outerHTML" hx-disabled-elt="this">Approve</button>
+        <button class="btn sm ghost" type="button" aria-label="No, {{ a.title }} is already in Kavita" hx-get="/approvals/{{ a.id }}/alias" hx-target="#ap-alias-{{ a.id }}" hx-swap="innerHTML">No, already in Kavita</button>
+      </div>
+      <div class="ap-alias" id="ap-alias-{{ a.id }}" hx-preserve="true"></div>
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+</div>

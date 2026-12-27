@@ -60,6 +60,53 @@ DELETE_DOWNLOADS_MUTATION = """
 mutation Drop($ids: [Int!]!) { deleteDownloadedChapters(input: {ids: $ids}) { chapters { id } } }
 """
 
+SCAN_LIBRARY_QUERY = """
+query ScanLibrary($first: Int!, $offset: Int!) { mangas(condition: {inLibrary: true}, first: $first, offset: $offset) {
+  totalCount nodes { id title sourceId status updateStrategy unreadCount lastReadChapter { id } source { displayName }
+  categories { nodes { id name includeInUpdate } } chapters { nodes { id isDownloaded } } } } }
+"""
+
+FETCH_CHAPTERS_MUTATION = """
+mutation Fetch($id: Int!) { fetchMangaAndChapters(input: {id: $id, fetchChapters: true, fetchManga: false}) {
+  chapters { id name chapterNumber isDownloaded } } }
+"""
+
+_SETTINGS_FIELDS = """globalUpdateInterval autoDownloadNewChapters excludeNotStarted excludeCompleted
+  excludeUnreadChapters excludeEntryWithUnreadChapters maxSourcesInParallel"""
+SERVER_SETTINGS_QUERY = "query Settings { settings { %s } }" % _SETTINGS_FIELDS
+SET_SETTINGS_MUTATION = """
+mutation SetSettings($settings: PartialSettingsTypeInput!) { setSettings(input: {settings: $settings}) {
+  clientMutationId } }
+"""
+
+QUEUE_QUERY = """
+query Queue { downloadStatus { state queue { state progress tries chapter { id name } manga { id title } } } }
+"""
+DEQUEUE_MUTATION = """
+mutation Dequeue($ids: [Int!]!) { dequeueChapterDownloads(input: {ids: $ids}) { clientMutationId } }
+"""
+REORDER_MUTATION = """
+mutation Top($id: Int!) { reorderChapterDownload(input: {chapterId: $id, to: 0}) { clientMutationId } }
+"""
+
+SOURCE_LIST_QUERY = "query SourceList { sources { nodes { id name lang iconUrl extension { pkgName } } } }"
+EXTENSIONS_QUERY = """
+query Extensions { extensions { nodes { pkgName name lang versionName hasUpdate isObsolete isInstalled } } }
+"""
+UPDATE_EXTENSIONS_MUTATION = """
+mutation Update($ids: [String!]!) { updateExtensions(input: {ids: $ids, patch: {update: true}}) { clientMutationId } }
+"""
+ICON_PATH = "/api/v1/extension/icon/"
+ICON_LIMIT = 512 * 1024
+SLOW_TIMEOUT = 120.0     # calls that make Suwayomi go out to a source or an extension store
+
+CATEGORY_FLAGS_QUERY = "query CategoryFlags { categories { nodes { id name includeInUpdate includeInDownload } } }"
+SET_CATEGORY_MUTATION = """
+mutation SetCategory($id: Int!, $inUpdate: IncludeOrExclude!, $inDownload: IncludeOrExclude!) {
+  updateCategory(input: {id: $id, patch: {includeInUpdate: $inUpdate, includeInDownload: $inDownload}}) {
+    clientMutationId } }
+"""
+
 
 def source_label(manga: dict) -> str:
     return manga["source"] or f"Missing source (id {manga['source_id']})"
@@ -87,19 +134,23 @@ class AsyncSuwayomiClient:
     async def aclose(self) -> None:
         await self._http.aclose()
 
-    async def graphql(self, query: str, variables: dict | None = None) -> dict:
+    async def graphql(self, query: str, variables: dict | None = None, timeout: float | None = None) -> dict:
         if not self.configured:
             raise SuwayomiError("Suwayomi is not configured (SUWAYOMI_URL).")
         try:
             resp = await self._http.post(f"{self.base_url}/api/graphql",
-                                         json={"query": query, "variables": variables or {}})
+                                         json={"query": query, "variables": variables or {}},
+                                         timeout=timeout or httpx.USE_CLIENT_DEFAULT)
         except httpx.HTTPError as exc:
             raise SuwayomiError(f"Suwayomi is unreachable: {exc}") from exc
         if resp.status_code == 401:
             raise SuwayomiError("Suwayomi rejected the credentials (HTTP 401).")
         if resp.status_code >= 400:
             raise SuwayomiError(f"Suwayomi GraphQL returned HTTP {resp.status_code}: {resp.text[:300]}")
-        payload = resp.json()
+        try:
+            payload = resp.json()
+        except ValueError as exc:      # a login page or proxy error instead of Suwayomi
+            raise SuwayomiError("Suwayomi did not answer with JSON. Check SUWAYOMI_URL.") from exc
         if payload.get("errors"):
             raise SuwayomiError(f"Suwayomi GraphQL error: {payload['errors']}")
         return payload.get("data") or {}
@@ -190,7 +241,8 @@ class AsyncSuwayomiClient:
 
     async def enqueue_downloads(self, chapter_ids: list[int]) -> None:
         if chapter_ids:
-            await self.graphql(ENQUEUE_MUTATION, {"ids": chapter_ids})
+            # Suwayomi answers once every id shows up in its queue, which can take 30 s
+            await self.graphql(ENQUEUE_MUTATION, {"ids": chapter_ids}, timeout=SLOW_TIMEOUT)
 
     async def delete_downloads(self, chapter_ids: list[int]) -> None:
         if chapter_ids:
@@ -211,3 +263,126 @@ class AsyncSuwayomiClient:
         except httpx.HTTPError:
             return None
         return resp.content if resp.status_code < 400 and resp.content else None
+
+    # ------------------------------------------------------------------ scanning
+    async def scan_library(self, batch: int = 40) -> list[dict]:
+        """In-library manga with what the scan's skip rules need. Paged, never cached."""
+        out: list[dict] = []
+        offset, total = 0, None
+        while total is None or offset < total:
+            page = (await self.graphql(SCAN_LIBRARY_QUERY, {"first": batch, "offset": offset})).get("mangas") or {}
+            nodes = page.get("nodes") or []
+            total = int(page.get("totalCount") or 0)
+            for n in nodes:
+                chapters = (n.get("chapters") or {}).get("nodes") or []
+                ids = {int(c["id"]) for c in chapters}
+                out.append({"id": int(n["id"]), "title": n.get("title") or "",
+                            "source_id": str(n.get("sourceId") or ""),
+                            "source": (n.get("source") or {}).get("displayName") or "",
+                            "status": n.get("status") or "",
+                            "categories": [{"id": int(c["id"]), "name": c.get("name") or "",
+                                            "include": c.get("includeInUpdate") or "UNSET"}
+                                           for c in (n.get("categories") or {}).get("nodes") or []],
+                            "unread": int(n.get("unreadCount") or 0), "started": bool(n.get("lastReadChapter")),
+                            "chapter_count": len(ids), "chapter_ids": ids,
+                            "downloaded_ids": {int(c["id"]) for c in chapters if c.get("isDownloaded")},
+                            "update_strategy": n.get("updateStrategy") or ""})
+            if not nodes:
+                break
+            offset += len(nodes)
+        return out
+
+    async def fetch_chapters(self, manga_id: int) -> list[dict]:
+        """Ask the source for the manga's chapters (Suwayomi stores them): [{id, number, name, downloaded}]."""
+        data = await self.graphql(FETCH_CHAPTERS_MUTATION, {"id": manga_id}, timeout=SLOW_TIMEOUT)
+        return [{"id": int(c["id"]), "number": float(c.get("chapterNumber") or 0), "name": c.get("name") or "",
+                 "downloaded": bool(c.get("isDownloaded"))}
+                for c in (data.get("fetchMangaAndChapters") or {}).get("chapters") or []]
+
+    async def server_settings(self) -> dict:
+        """Suwayomi's update and download settings, under its own names."""
+        return dict((await self.graphql(SERVER_SETTINGS_QUERY)).get("settings") or {})
+
+    async def set_server_settings(self, **values) -> None:
+        await self.graphql(SET_SETTINGS_MUTATION, {"settings": values})
+
+    # ------------------------------------------------------------------ downloader
+    async def queue(self) -> dict:
+        """{state: STARTED|STOPPED, items: [{chapter_id, manga_id, title, chapter, state, progress, tries}]}."""
+        status = (await self.graphql(QUEUE_QUERY)).get("downloadStatus") or {}
+        return {"state": status.get("state") or "",
+                "items": [{"chapter_id": int(q["chapter"]["id"]), "manga_id": int(q["manga"]["id"]),
+                           "title": q["manga"].get("title") or "", "chapter": q["chapter"].get("name") or "",
+                           "state": q.get("state") or "", "progress": float(q.get("progress") or 0),
+                           "tries": int(q.get("tries") or 0)} for q in status.get("queue") or []]}
+
+    async def start_downloader(self) -> None:
+        await self.graphql("mutation { startDownloader(input: {}) { clientMutationId } }")
+
+    async def stop_downloader(self) -> None:
+        await self.graphql("mutation { stopDownloader(input: {}) { clientMutationId } }")
+
+    async def clear_downloader(self) -> None:
+        await self.graphql("mutation { clearDownloader(input: {}) { clientMutationId } }")
+
+    async def dequeue(self, chapter_ids: list[int]) -> None:
+        if chapter_ids:
+            await self.graphql(DEQUEUE_MUTATION, {"ids": chapter_ids})
+
+    async def move_to_top(self, chapter_id: int) -> None:
+        await self.graphql(REORDER_MUTATION, {"id": chapter_id})
+
+    # ------------------------------------------------------------------ sources and extensions
+    async def sources(self) -> list[dict]:
+        """[{id, name, lang, icon_url, pkg}] (cached). Ids are too big for a number: kept as strings."""
+        async def load():
+            nodes = (await self.graphql(SOURCE_LIST_QUERY)).get("sources", {}).get("nodes", [])
+            return [{"id": str(n["id"]), "name": n.get("name") or "", "lang": n.get("lang") or "",
+                     "icon_url": n.get("iconUrl") or "", "pkg": (n.get("extension") or {}).get("pkgName") or ""}
+                    for n in nodes]
+        return await self.cache.get("suwayomi:sources", load)
+
+    async def source_icon(self, source_id: str) -> tuple[bytes, str] | None:
+        """(image, mime) of a source's icon. Only Suwayomi's own icon path is fetched."""
+        url = next((s["icon_url"] for s in await self.sources() if s["id"] == source_id), "")
+        if not url.startswith(ICON_PATH) or ".." in url or "%" in url:
+            return None
+        data = bytearray()
+        try:
+            async with self._http.stream("GET", f"{self.base_url}{url}") as resp:
+                mime = resp.headers.get("content-type", "").split(";")[0].strip()
+                if resp.status_code != 200 or not mime.startswith("image/"):
+                    return None
+                async for chunk in resp.aiter_bytes():
+                    data += chunk
+                    if len(data) > ICON_LIMIT:
+                        return None
+        except httpx.HTTPError:
+            return None
+        return bytes(data), mime
+
+    async def extensions(self) -> list[dict]:
+        """[{pkg, name, lang, version, has_update, obsolete, installed}]. Never cached."""
+        nodes = (await self.graphql(EXTENSIONS_QUERY)).get("extensions", {}).get("nodes", [])
+        return [{"pkg": n["pkgName"], "name": n.get("name") or "", "lang": n.get("lang") or "",
+                 "version": n.get("versionName") or "", "has_update": bool(n.get("hasUpdate")),
+                 "obsolete": bool(n.get("isObsolete")), "installed": bool(n.get("isInstalled"))} for n in nodes]
+
+    async def refresh_extensions(self) -> None:
+        await self.graphql("mutation { fetchExtensions(input: {}) { clientMutationId } }", timeout=SLOW_TIMEOUT)
+
+    async def update_extensions(self, pkgs: list[str]) -> None:
+        if pkgs:
+            await self.graphql(UPDATE_EXTENSIONS_MUTATION, {"ids": pkgs}, timeout=SLOW_TIMEOUT)
+            self.cache.invalidate()
+
+    # ------------------------------------------------------------------ categories
+    async def category_flags(self) -> list[dict]:
+        """[{id, name, in_update, in_download}] with EXCLUDE|INCLUDE|UNSET. Never cached."""
+        nodes = (await self.graphql(CATEGORY_FLAGS_QUERY)).get("categories", {}).get("nodes", [])
+        return [{"id": int(n["id"]), "name": n.get("name") or "", "in_update": n.get("includeInUpdate") or "UNSET",
+                 "in_download": n.get("includeInDownload") or "UNSET"} for n in nodes]
+
+    async def set_category(self, category_id: int, in_update: str, in_download: str) -> None:
+        await self.graphql(SET_CATEGORY_MUTATION,
+                           {"id": category_id, "inUpdate": in_update, "inDownload": in_download})

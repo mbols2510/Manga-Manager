@@ -1,0 +1,7 @@
+<form hx-post="/approvals/{{ a.id }}/alias" hx-target="#approvals" hx-swap="outerHTML" hx-disabled-elt="find button">
+  <label for="ap-name-{{ a.id }}">Kavita series for {{ a.title }}</label>
+  <input id="ap-name-{{ a.id }}" name="kavita_name" list="ap-list-{{ a.id }}" required autocomplete="off" placeholder="Type to search">
+  <datalist id="ap-list-{{ a.id }}">{% for n in names %}<option value="{{ n }}"></option>{% endfor %}</datalist>
+  <button class="btn sm sig" type="submit">Save alias</button>
+  {% if not names %}<p class="hint">Kavita has no series in {{ a.library }} yet.</p>{% endif %}
+</form>

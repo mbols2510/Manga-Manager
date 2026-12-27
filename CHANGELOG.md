@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.3.0 - 2026-12-27
+
+### Added
+- A brand-new series now waits for you. Updates shows it with its cover: **Approve** files it into Kavita, **No, already
+  in Kavita** lets you pick the existing series and saves an alias. Downloads keep running meanwhile. Setting
+  "Ask before adding a new series" (on by default, manga only).
+- Suwayomi page with tabs. **Scans**: Manga Manager runs the library update every N hours or on demand (whole library,
+  one source, one manga), follows Suwayomi's category and skip rules, and queues the new chapters Kavita lacks.
+  **Sources**: switch a source off, scan it, update its extension; a source that fails 3 scans in a row is paused.
+  **Downloads**: start, stop, clear, retry, reorder. **Categories**: include or exclude from scans and downloads.
+- Covers: choose a manga from search results with their covers.
+
+### Changed
+- Scheduled scans are off until you switch them on. Switching them on turns off Suwayomi's own update timer and
+  auto-download; switching them off puts them back.
+
 ## 5.2.1 - 2026-12-27
 
 ### Fixed

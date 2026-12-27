@@ -4,7 +4,6 @@
     <span class="meta">{% if res.checked %}{{ res.checked[:16]|replace("T", " ") }} UTC · {% endif %}{{ rows|length }} of {{ total }} series shown</span>
     {% if error or res.error %}<span class="meta" style="color:var(--warn)">{{ error or res.error }}</span>{% endif %}
     {% for f in res.failed %}<span class="meta" style="color:var(--warn)">{{ f.name }}: {{ f.why }}</span>{% endfor %}</div>
-  <datalist id="cv-mangas">{% for m in mangas %}<option value="{{ m.title }} - {{ m.source }} #{{ m.id }}"></option>{% endfor %}</datalist>
   <div class="tl-list">
     {% for r in rows %}
     <div class="tl-row"><div class="cv-row">
@@ -13,8 +12,7 @@
       <div class="cv-name"><h3>{{ r.name }}</h3>
         <span class="tl-miss">{% if r.how == "unhooked" %}Unhooked: cover left alone{% elif r.manga %}{{ r.manga.title }} · {{ r.manga.source }} · {{ "chosen by you" if r.how == "chosen" else "automatic" }}{% elif r.how == "missing" %}The chosen manga is no longer in Suwayomi{% else %}No match{% endif %}</span></div>
       {% if is_admin %}
-      <div class="cv-actions"><form hx-post="/tools/covers/{{ r.id }}/link" hx-target="#cv-list" hx-swap="outerHTML" hx-include="#cv-filter">
-        <input type="text" name="manga" list="cv-mangas" placeholder="Choose another manga" aria-label="Manga for {{ r.name }}"> <button class="btn sm" type="submit">Link</button></form>
+      <div class="cv-actions"><button class="btn sm" type="button" hx-get="/tools/covers/{{ r.id }}/picker" hx-target="#cv-picker" hx-swap="innerHTML">Choose manga<span class="sr">: {{ r.name }}</span></button>
       <label><input type="checkbox" name="on" {% if r.monthly and r.how != "unhooked" %}checked{% endif %} {% if r.how == "unhooked" %}disabled{% endif %} hx-post="/tools/covers/{{ r.id }}/monthly" hx-target="#cv-list" hx-swap="outerHTML" hx-include="this, #cv-filter"> Monthly</label>
       {% if r.manga %}<button class="btn sm" type="button" hx-post="/tools/covers/{{ r.id }}/set" hx-target="#cv-list" hx-swap="outerHTML">Set now</button>{% endif %}
       {% if r.how != "unhooked" %}<button class="btn sm ghost" type="button" hx-post="/tools/covers/{{ r.id }}/unhook" hx-target="#cv-list" hx-swap="outerHTML">Unhook</button>{% endif %}
@@ -24,3 +22,4 @@
     {% else %}<div class="empty"><p>No series to show.</p></div>{% endfor %}
   </div>
 </div>
+{% if close_picker %}<div hx-swap-oob="innerHTML:#cv-picker"></div>{% endif %}

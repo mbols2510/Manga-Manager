@@ -31,7 +31,7 @@ templates.env.globals["asset_v"] = ASSET_V
 
 NAV = [  # key, label, href, icon path(s)
     ("updates", "Updates", "/updates", '<path d="M4 11 12 4l8 7v9H4z"/>'),
-    ("suwayomi", "Suwayomi Library", "/suwayomi", '<path d="M4 5h16v14H4z"/>'),
+    ("suwayomi", "Suwayomi", "/suwayomi", '<path d="M4 5h16v14H4z"/>'),
     ("libraries", "Libraries", "/libraries", '<path d="M5 4v16M10 4v16M15 5l4 14"/>'),
     ("aliases", "Aliases", "/aliases", '<path d="M4 7h16M4 12h10M4 17h6"/>'),
     ("tools", "Tools", "/tools", '<path d="M14.7 6.3a4 4 0 0 0-5 5L4 17l3 3 5.7-5.7a4 4 0 0 0 5-5l-2.4 2.4-2.3-.7-.7-2.3z"/>'),
@@ -81,7 +81,7 @@ UI_ICONS = {
 }
 PAGE_DESCRIPTIONS = {
     "Updates": "Your collection, one chapter at a time.",
-    "Suwayomi Library": "Every manga, where it lives and where it comes from.",
+    "Suwayomi": "Your library, scans, sources and downloads.",
     "Libraries": "A home for everything you love to read.",
     "Aliases": "Different names. The same great story.",
     "Settings": "Make Manga Manager work your way.",

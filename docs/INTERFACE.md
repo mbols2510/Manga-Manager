@@ -11,3 +11,8 @@ The dashboard uses a shared dark design system across Updates, Libraries, Aliase
 The shared styles are in `manga_manager/app/ui/static/royal.css`; `interface.js` handles presentation preferences and navigation dialogs. The logo in `brand-logo.png` is a transparent adaptation of the owner-provided emblem. The login page keeps its own inline styles so it remains usable when a proxy serves stale shell styles. PWA shell caching includes the new public assets and never caches account pages or API responses.
 
 The redesign was checked with synthetic records and mocked external services. Connecting a real Kavita or Suwayomi still uses the repository's usual setup.
+
+## 5.3.0
+
+The Suwayomi page has tabs (Library, Scans, Sources, Downloads, Categories) styled like the tool tabs, with page styles
+in `static/suwayomi.css` on top of the tokens in `royal.css`. Updates shows a panel for new series that wait for approval.

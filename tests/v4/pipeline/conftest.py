@@ -238,7 +238,7 @@ async def env(sm, tmp_path):
             s.add(Library(name=name, category_rule=f"{name}*", kavita_library_id=i, path=str(path)))
     settings = SettingsStore(sm)
     await settings.set_many({"paths.suwayomi_downloads": str(downloads), "paths.suwayomi_thumbnails": str(thumbs),
-                             "kavita.scan_delay": 0, "notify.delay_seconds": 0.0})
+                             "kavita.scan_delay": 0, "notify.delay_seconds": 0.0, "pipeline.approve_new": False})
     kavita, suwa, ntfy, sleeps = FakeKavita(), FakeSuwayomi(), FakeNtfy(), []
 
     async def sleep(seconds):

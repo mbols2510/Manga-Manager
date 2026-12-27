@@ -1,0 +1,23 @@
+{% set rules = [("UNSET", "Default"), ("INCLUDE", "Include"), ("EXCLUDE", "Exclude")] %}
+<div id="sw-categories">
+  {% if error %}<p class="formerr" role="alert">Could not read your categories: {{ error }}</p>
+  {% else %}
+  <ul class="sw-rows">
+    {% for c in categories %}
+    <li class="tl-row sw-category">
+      <h3>{{ c.name }}</h3>
+      {% if is_admin %}
+      <form class="sw-selects" data-autosubmit hx-post="/suwayomi/categories/{{ c.id }}" hx-target="#sw-categories" hx-swap="outerHTML">
+        {% for field, label, value in [("in_update", "Scans", c.in_update), ("in_download", "Downloads", c.in_download)] %}
+        <label for="{{ field }}-{{ c.id }}">{{ label }}<span class="sr"> for {{ c.name }}</span></label>
+        <select class="filter-select" id="{{ field }}-{{ c.id }}" name="{{ field }}">{% for v, word in rules %}<option value="{{ v }}"{% if value == v %} selected{% endif %}>{{ word }}</option>{% endfor %}</select>
+        {% endfor %}
+        <noscript><button class="btn sm" type="submit">Save</button></noscript>
+      </form>
+      {% else %}<p class="sub">Scans: {{ dict(rules)[c.in_update] }} · Downloads: {{ dict(rules)[c.in_download] }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if not categories %}<div class="empty"><p>No categories yet. Make them in Suwayomi.</p></div>{% endif %}
+  {% endif %}
+</div>

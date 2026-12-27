@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from sqlalchemy import text
 
-from ..settings_store import DEFAULTS, SECRET_KEYS, SettingsError
+from ..settings_store import DEFAULTS, MANAGED_KEYS, SECRET_KEYS, SettingsError
 from . import health
 from .render import render
 from .session import Session, admin_write, require_admin_session, require_login
@@ -19,6 +19,7 @@ from .session import Session, admin_write, require_admin_session, require_login
 router = APIRouter(prefix="/settings", include_in_schema=False)
 
 SECRETS = SECRET_KEYS  # never rendered back; empty keeps the stored value
+ELSEWHERE = MANAGED_KEYS | {"suwayomi.scan_interval_hours"}  # on Suwayomi > Scans, not on this page
 
 # group -> [(key, label, hint)]; keys not listed here still show up under "Other"
 GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
@@ -27,6 +28,7 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("run.interval_minutes", "Minutes between runs", "How often new downloads are looked for."),
     ]),
     ("Moving chapters", [
+        ("pipeline.approve_new", "Approve new series", "A series Kavita does not have yet waits on the Updates page until you approve it or pick its Kavita series."),
         ("pipeline.settle_seconds", "Settle time (seconds)", "A manga is moved once its folder has been untouched this long."),
         ("pipeline.wait_for_whole_manga", "Wait for the whole manga", "Move a manga in one go once its download is complete."),
         ("pipeline.check_download_queue", "Respect the Suwayomi download queue", "Wait while chapters are still queued."),
@@ -116,7 +118,7 @@ def _groups(values: dict, sources: dict | None = None) -> list[dict]:
                 items.append(_item(key, label, hint, values, sources))
         if items:
             out.append({"title": title, "items": items})
-    rest = [_item(k, k, "", values, sources) for k in DEFAULTS if k not in seen]
+    rest = [_item(k, k, "", values, sources) for k in DEFAULTS if k not in seen | ELSEWHERE]
     if rest:
         out.append({"title": "Advanced settings", "items": rest, "advanced": True})
     return out
@@ -178,7 +180,7 @@ async def save_settings(request: Request, _: Session = Depends(admin_write)):
     changes, field_errors, invalid_values = {}, {}, {}
     errors = []
     for key in DEFAULTS:
-        if f"present:{key}" not in form:
+        if f"present:{key}" not in form or key in ELSEWHERE:
             continue
         kind = _kind(key)
         if kind == "secret":

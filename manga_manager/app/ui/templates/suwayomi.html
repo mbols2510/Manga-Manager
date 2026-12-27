@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% include "suwayomi/_tabs.html" %}
 {% if error %}
 <p class="formerr" role="alert">Could not read your Suwayomi library: {{ error }}</p>
 {% else %}
@@ -21,7 +22,8 @@
     <a class="sw-cover" href="{{ suwayomi_url }}/manga/{{ m.id }}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="/thumb/{{ m.id }}.png" alt="" loading="lazy" decoding="async" onerror="this.remove()"></a>
     <div class="sw-text">
       <h3><a href="{{ suwayomi_url }}/manga/{{ m.id }}" target="_blank" rel="noopener">{{ m.title }}</a></h3>
-      <p class="sw-tags">{% for c in m.categories %}<span class="pill">{{ c }}</span>{% else %}<span class="pill">No library</span>{% endfor %}<span class="pill{{ ' bad' if m.deprecated }}">{{ source_label(m) }}{% if m.deprecated %} · deprecated{% endif %}</span></p>
+      <p class="sw-tags">{% for c in m.categories %}<span class="pill">{{ c }}</span>{% else %}<span class="pill">No library</span>{% endfor %}<span class="pill{{ ' bad' if m.deprecated }}">{% if m.deprecated != "missing" %}<img class="sw-mini{{ ' off' if m.source_id in disabled }}" src="/suwayomi/icon/{{ m.source_id }}" alt="" width="14" height="14" loading="lazy">{% endif %}{{ source_label(m) }}{% if m.deprecated %} · deprecated{% endif %}{% if m.source_id in disabled %} · off{% endif %}</span></p>
+      {% if is_admin and m.source_id not in disabled and m.deprecated != "missing" %}<button class="btn sm ghost sw-scan" type="button" hx-post="/suwayomi/scan" hx-vals='{{ {"manga_id": m.id}|tojson }}' hx-swap="none">Scan now<span class="sr">: {{ m.title }}</span></button>{% endif %}
     </div>
   </li>
   {% endfor %}

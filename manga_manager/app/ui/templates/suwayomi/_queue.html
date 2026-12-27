@@ -1,0 +1,33 @@
+{% set words = {"QUEUED": "Waiting", "DOWNLOADING": "Downloading", "FINISHED": "Done", "ERROR": "Failed"} %}
+<div id="sw-queue" hx-get="/suwayomi/downloads/queue" hx-trigger="every 3s" hx-swap="outerHTML">
+  {% if error %}<p class="formerr" role="alert">Could not read the download queue: {{ error }}</p>
+  {% else %}
+  <div class="tl-status">
+    <div class="status{% if started and total %} running{% endif %}"><span class="dot"></span>{{ "Downloader running" if started else "Downloader stopped" }}</div>
+    <span class="meta sw-num">{{ total }} in the queue{% if failed %}, {{ failed }} failed{% endif %}</span>
+    {% if is_admin %}<span class="sw-acts">
+      {% if started %}<button class="btn sm" type="button" id="dl-stop" hx-post="/suwayomi/downloads/stop" hx-target="#sw-queue" hx-swap="outerHTML">Stop downloads</button>
+      {% elif total %}<button class="btn sm sig" type="button" id="dl-start" hx-post="/suwayomi/downloads/start" hx-target="#sw-queue" hx-swap="outerHTML" hx-disabled-elt="this">Start downloads</button>{% endif %}
+      {% if failed %}<button class="btn sm" type="button" id="dl-retry" hx-post="/suwayomi/downloads/retry" hx-target="#sw-queue" hx-swap="outerHTML" hx-disabled-elt="this">Retry failed</button>{% endif %}
+      {% if total %}<button class="btn sm ghost" type="button" id="dl-clear" hx-post="/suwayomi/downloads/clear" hx-target="#sw-queue" hx-swap="outerHTML" hx-confirm="Remove every chapter from the download queue? Later scans will not queue these chapters again.">Clear queue</button>{% endif %}
+    </span>{% endif %}
+  </div>
+  <ul class="sw-rows">
+    {% for i in items %}
+    <li class="tl-row sw-download">
+      <div class="sw-main">
+        <h3>{{ i.title }}</h3>
+        <p class="sub">{{ i.chapter }} <span class="pill{{ ' bad' if i.state == 'ERROR' }}">{{ words.get(i.state, i.state|capitalize) }}</span></p>
+        {% if i.state == "DOWNLOADING" %}<progress max="1" value="{{ i.progress }}" aria-label="Progress of {{ i.title }}, {{ i.chapter }}"></progress>{% endif %}
+      </div>
+      {% if is_admin %}<div class="sw-acts">
+        {% if not loop.first %}<button class="btn sm ghost" type="button" id="top-{{ i.chapter_id }}" hx-post="/suwayomi/downloads/item/{{ i.chapter_id }}/top" hx-target="#sw-queue" hx-swap="outerHTML">Move to top<span class="sr">: {{ i.title }}, {{ i.chapter }}</span></button>{% endif %}
+        <button class="btn sm ghost" type="button" id="rm-{{ i.chapter_id }}" hx-post="/suwayomi/downloads/item/{{ i.chapter_id }}/remove" hx-target="#sw-queue" hx-swap="outerHTML" hx-confirm="Remove this chapter from the queue? Later scans will not queue it again.">Remove<span class="sr">: {{ i.title }}, {{ i.chapter }}</span></button>
+      </div>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if total > items|length %}<p class="sw-count">And {{ total - items|length }} more.</p>{% endif %}
+  {% if not total %}<div class="empty"><p>Nothing is queued. Run a scan on the <a href="/suwayomi/scans">Scans tab</a> to look for new chapters.</p></div>{% endif %}
+  {% endif %}
+</div>

@@ -34,6 +34,7 @@ DEFAULTS: dict[str, tuple[Any, type]] = {
     "paths.suwayomi_downloads": ("", str),
     # ---- pipeline (phase 3)
     "paths.suwayomi_thumbnails": ("", str),
+    "pipeline.approve_new": (True, bool),        # brand-new series wait on the Updates page
     "pipeline.settle_seconds": (120, int),
     "pipeline.wait_for_whole_manga": (True, bool),
     "pipeline.check_download_queue": (True, bool),
@@ -49,6 +50,9 @@ DEFAULTS: dict[str, tuple[Any, type]] = {
     "kavita.public_url": ("", str),
     # the same for links to a manga in Suwayomi. Empty = SUWAYOMI_PUBLIC_URL, then the internal SUWAYOMI_URL.
     "suwayomi.public_url": ("", str),
+    # Manga Manager's own library scan; while on, Suwayomi's update timer and auto-download are off
+    "suwayomi.scan_enabled": (False, bool),
+    "suwayomi.scan_interval_hours": (6, int),     # used as 1..168
     "kavita.align_series_name": (True, bool),
     "kavita.new_series_timeout": (300, int),
     "kavita.scan_delay": (10, int),
@@ -109,6 +113,9 @@ def _env_value(key: str) -> Any:
 
 
 _ENV_KEYS = frozenset(ENV_FALLBACKS.values())
+
+# switched by ScanEngine.enable() only, which also stores and restores Suwayomi's own timer and auto-download
+MANAGED_KEYS = frozenset({"suwayomi.scan_enabled"})
 
 
 class SettingsError(ValueError):

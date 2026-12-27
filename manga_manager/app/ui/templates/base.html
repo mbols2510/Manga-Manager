@@ -29,6 +29,7 @@
   <a class="rb" href="{{ href }}"{% if active == key %} aria-current="page"{% endif %}>
     {{ icon(key) }}<span>{{ label }}</span>
     {% if key == 'libraries' and is_admin %}{% set badge_initial = true %}{% include '_badge.html' %}{% endif %}
+    {% if key == 'updates' and is_admin %}{% set badge_initial = true %}{% set badge_url = '/approvals/badge' %}{% set badge_event = 'approvals-changed' %}{% set badge_what = 'waiting for you' %}{% include '_badge.html' %}{% endif %}
     {% if active == key %}<span class="nav-current" aria-hidden="true"></span>{% endif %}
   </a>
   {% if key == 'tools' and active == 'tools' %}
