@@ -118,6 +118,7 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
                                          settings=settings_store, data_dir=cfg.data_dir)
 
     suwa_scan = ScanEngine(pipeline_service.pipeline.d)
+    suwa_scan.busy = lambda: runner.is_running("suwayomi-scan")
     runner.register("suwayomi-scan", suwa_scan.job, interval=60, gate=suwa_scan.gate)
 
     tools_service = register_tools(runner, sessionmaker=sessionmaker, kavita=kavita, settings=settings_store,

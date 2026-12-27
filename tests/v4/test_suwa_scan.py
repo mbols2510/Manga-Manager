@@ -9,7 +9,7 @@ import pytest_asyncio
 
 from manga_manager.app.clients.suwayomi import AsyncSuwayomiClient, SuwayomiError
 from manga_manager.app.database import make_engine, make_sessionmaker
-from manga_manager.app.models import Alias, Library, Run
+from manga_manager.app.models import Alias, Library
 from manga_manager.app.pipeline.engine import Deps
 from manga_manager.app.pipeline.suwa_scan import ScanEngine
 from manga_manager.app.settings_store import SettingsStore
@@ -101,6 +101,9 @@ class FakeSuwayomi:
 class FakeKavita:
     def __init__(self):
         self.series: list[dict] = []
+
+    async def ping(self):
+        pass
 
     async def all_series(self):
         return self.series
@@ -361,7 +364,8 @@ async def test_stop_ends_the_run_and_gives_no_strike(env):
 # ------------------------------------------------------------------ switching
 async def test_switching_off_a_source_dequeues_its_chapters(env):
     env.suwa.mangas = [manga(1, source_id="10"), manga(2, source_id="20")]
-    env.suwa.queue_items = [{"chapter_id": 11, "manga_id": 1}, {"chapter_id": 22, "manga_id": 2}]
+    env.suwa.queue_items = [{"chapter_id": 11, "manga_id": 1, "state": "QUEUED"},
+                            {"chapter_id": 22, "manga_id": 2, "state": "QUEUED"}]
     await env.set_source("10", False)
     assert env.suwa.dequeued == [11] and (await env.state())["disabled"] == {"10": "you"}
 
@@ -381,19 +385,127 @@ async def test_disable_without_stored_values_leaves_suwayomi_alone(env):
     assert env.suwa.settings["globalUpdateInterval"] == 12.0
 
 
-async def test_gate(env, sm):
+async def test_gate(env):
     store = env.d.settings
     assert await store.get("suwayomi.scan_enabled") is False and await store.get("suwayomi.scan_interval_hours") == 6
     assert "off" in await env.gate()
     await store.set_many({"suwayomi.scan_enabled": True})
     assert await env.gate() is None
-    async with sm() as s, s.begin():
-        s.add(Run(job="suwayomi-scan", started_at=datetime.now(timezone.utc) - timedelta(hours=2)))
+    env.suwa.configured = False
+    assert "not configured" in await env.gate()
+
+
+async def test_only_a_completed_full_scan_uses_up_the_interval(env):
+    store = env.d.settings
+    await store.set_many({"suwayomi.scan_enabled": True})
+    env.suwa.mangas = [manga(1)]
+    await env.run(manga_id=1)
+    await env.run(source_id="10")
+    assert await env.gate() is None
+    env.suwa.down = True
+    with pytest.raises(SuwayomiError):
+        await env.run()
+    assert "offline" in await env.gate()          # no run row every minute while Suwayomi is away
+    env.suwa.down = False
+    assert await env.gate() is None
+    await env.run()
+    assert "not due" in await env.gate()
+    two_hours_ago = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    await env.kv.update("state", lambda state: {**state, "last_full": two_hours_ago})
     assert "not due" in await env.gate()
     await store.set_many({"suwayomi.scan_interval_hours": 0})          # clamped to 1
     assert await env.gate() is None
-    env.suwa.configured = False
-    assert "not configured" in await env.gate()
+
+
+@pytest.mark.parametrize("suwayomi_gone", [False, True])
+async def test_chapters_stored_by_a_failed_fetch_are_queued_later(env, suwayomi_gone):
+    env.suwa.mangas = [manga(1, chapters=(1000,))]
+    env.suwa.found[1] = [ch(1000, 1), ch(100, 2)]
+
+    async def stored_then_failed(mid):
+        env.suwa.mangas[0]["chapter_ids"] = {1000, 100}
+        env.suwa.fail, env.suwa.down = {1}, suwayomi_gone
+    env.suwa.on_fetch = stored_then_failed
+    if suwayomi_gone:
+        with pytest.raises(SuwayomiError):
+            await env.run()
+    else:
+        await env.run()
+    env.suwa.on_fetch, env.suwa.fail, env.suwa.down = None, set(), False
+    await env.run()
+    assert env.suwa.queued == [100] and (await env.state())["baseline"] == {}
+    await env.run()
+    assert env.suwa.queued == [100]
+
+
+async def test_an_error_after_the_fetch_does_not_orphan_the_other_sources(env, monkeypatch):
+    env.suwa.mangas = [manga(1, source_id="10", chapters=(1000,)), manga(2, source_id="20"),
+                       manga(3, source_id="20"), manga(4, source_id="10")]
+    env.suwa.found[1] = [ch(100, 2)]
+    real = env._queue
+
+    async def broken(sid, m, *args):
+        if m["id"] == 1:
+            raise RuntimeError("database hiccup")
+        return await real(sid, m, *args)
+    monkeypatch.setattr(env, "_queue", broken)
+    out = await env.run()
+    assert sorted(env.suwa.fetched) == [1, 2, 3, 4] and out["failed"] == 1
+    state = await env.state()
+    assert state["unqueued"] == {"100": "10"} and state["strikes"] == {}
+
+
+async def test_dequeued_chapters_come_back_when_the_source_is_switched_on(env):
+    env.suwa.mangas = [manga(1, chapters=(11, 12))]
+    env.suwa.queue_items = [{"chapter_id": 11, "manga_id": 1, "state": "QUEUED"},
+                            {"chapter_id": 12, "manga_id": 1, "state": "FINISHED"}]
+    await env.set_source("10", False)
+    await env.run()
+    assert env.suwa.queued == [] and (await env.state())["unqueued"] == {"11": "10"}
+    await env.set_source("10", True)
+    await env.run()
+    assert env.suwa.queued == [11] and (await env.state())["unqueued"] == {}
+
+
+async def test_a_retry_that_fails_keeps_the_ids_until_the_chapter_is_gone(env):
+    one_new(env)
+    env.suwa.enqueue_fails = True
+    await env.run()
+    env.suwa.mangas[0]["chapter_ids"] = {1000, 100}
+    await env.run()
+    assert (await env.state())["unqueued"] == {"100": "10"}
+    env.suwa.mangas[0]["chapter_ids"] = {1000}
+    env.suwa.found[1] = [ch(1000, 1)]
+    await env.run()
+    assert (await env.state())["unqueued"] == {} and env.suwa.queued == []
+
+
+async def test_enable_calls_do_not_interleave(env):
+    real = env.suwa.server_settings
+
+    async def slow():
+        await asyncio.sleep(0.1)
+        return await real()
+    env.suwa.server_settings = slow
+    on = asyncio.create_task(env.enable(True))
+    await asyncio.sleep(0.02)
+    await asyncio.gather(on, env.enable(False))
+    assert env.suwa.settings["globalUpdateInterval"] == 12.0 and env.suwa.settings["autoDownloadNewChapters"] is True
+
+
+async def test_request_during_a_run_is_refused(env):
+    env.suwa.mangas = [manga(1), manga(2)]
+    answers = []
+
+    async def ask(mid):
+        answers.append(env.request(manga_id=2))
+    env.suwa.on_fetch = ask
+    await env.job()
+    env.suwa.on_fetch, env.suwa.fetched = None, []
+    await env.job()
+    assert answers == [False, False] and env.suwa.fetched == [1, 2]
+    env.busy = lambda: True          # the runner holds the job but the scan has not started yet
+    assert env.request(manga_id=2) is False
 
 
 async def test_job_takes_the_requested_scope_once(env):
@@ -408,6 +520,8 @@ async def test_job_takes_the_requested_scope_once(env):
 async def test_app_registers_the_job(app):
     job = app.state.runner.jobs["suwayomi-scan"]
     assert job.interval == 60 and job.gate and app.state.suwa_scan.d.suwayomi is app.state.suwayomi
+    async with app.state.runner.lock_for("suwayomi-scan"):
+        assert app.state.suwa_scan.request(manga_id=1) is False
 
 
 # ------------------------------------------------------------------ client

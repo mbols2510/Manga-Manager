@@ -11,9 +11,6 @@ import logging
 import re
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
-
-from ..models import Run
 from ..runner import TRIGGER
 from ..tools.kv import KV
 from .aliases import load_alias_book
@@ -25,7 +22,9 @@ from .matching import KavitaIndex, KSeries
 log = logging.getLogger(__name__)
 JOB = "suwayomi-scan"
 MAX_STRIKES = 3      # failed scans in a row before a source is paused
-_EMPTY = {"disabled": {}, "strikes": {}, "errors": {}, "last": {}, "unqueued": {}}
+# unqueued: {chapter id: source id} still to queue. baseline: {manga id: chapter ids before a fetch that failed}, as
+# Suwayomi may have stored new chapters before the error. last_full: when the last scan of everything finished.
+_EMPTY = {"disabled": {}, "strikes": {}, "errors": {}, "last": {}, "last_full": None, "unqueued": {}, "baseline": {}}
 _UNSAFE = re.compile(r'["*/:<>?\\|\x00-\x1f\x7f]')
 
 
@@ -68,6 +67,8 @@ class ScanEngine:
         self.progress: dict | None = None      # {done, total, current} while a scan runs
         self._stop = False
         self._requested: dict = {}
+        self._enabling = asyncio.Lock()
+        self.busy = lambda: False              # set to the runner's "is the job running"
 
     # ------------------------------------------------------------------ state
     async def state(self) -> dict:
@@ -90,11 +91,21 @@ class ScanEngine:
         await self._change(fn)
         if not on:
             ids = {m["id"] for m in await self.d.suwayomi.library() if m["source_id"] == source_id}
-            items = (await self.d.suwayomi.queue())["items"]
-            await self.d.suwayomi.dequeue([i["chapter_id"] for i in items if i["manga_id"] in ids])
+            items = [i for i in (await self.d.suwayomi.queue())["items"]
+                     if i["manga_id"] in ids and i["state"] != "FINISHED"]
+            await self.d.suwayomi.dequeue([i["chapter_id"] for i in items])
+            await self._keep([i["chapter_id"] for i in items], source_id)
+
+    async def _keep(self, chapter_ids: list[int], source_id: str) -> None:
+        """Remember chapters for a later scan: it would not see them as new."""
+        await self._change(lambda state: state["unqueued"].update({str(i): source_id for i in chapter_ids}))
 
     async def enable(self, on: bool) -> None:
         """Take over Suwayomi's update timer and auto-download, or give them back."""
+        async with self._enabling:
+            await self._enable(on)
+
+    async def _enable(self, on: bool) -> None:
         suwa = self.d.suwayomi
         saved = await self.kv.get("saved")
         if on:
@@ -108,15 +119,16 @@ class ScanEngine:
         await self.d.settings.set_many({"suwayomi.scan_enabled": on})
 
     # ------------------------------------------------------------------ job
-    def request(self, source_id: str | None = None, manga_id: int | None = None) -> None:
-        """Narrow the next manual run of the job ("Scan now" for one source or one manga)."""
+    def request(self, source_id: str | None = None, manga_id: int | None = None) -> bool:
+        """Narrow the next manual run of the job ("Scan now" for one source or one manga). False while a scan runs."""
+        if self.progress is not None or self.busy():
+            return False
         self._requested = {"source_id": source_id, "manga_id": manga_id}
+        return True
 
     async def job(self) -> dict:
-        scope = self._requested if TRIGGER.get() == "manual" else {}
-        if scope:
-            self._requested = {}
-        return await self.run(**scope)
+        scope, self._requested = self._requested, {}
+        return await self.run(**(scope if TRIGGER.get() == "manual" else {}))
 
     async def gate(self) -> str | None:
         if not await self.d.settings.get("suwayomi.scan_enabled"):
@@ -124,10 +136,14 @@ class ScanEngine:
         if not self.d.suwayomi.configured:
             return "Suwayomi is not configured"
         hours = min(max(await self.d.settings.get("suwayomi.scan_interval_hours"), 1), 168)
-        async with self.d.sessionmaker() as s:
-            newest = (await s.execute(select(func.max(Run.started_at)).where(Run.job == JOB))).scalar_one()
-        if newest and datetime.now(timezone.utc) - newest < timedelta(hours=hours):
+        last = (await self.state())["last_full"]
+        if last and datetime.now(timezone.utc) - datetime.fromisoformat(last) < timedelta(hours=hours):
             return "not due yet"
+        try:    # a due scan is retried every tick: do not record a failed run each time
+            await self.d.suwayomi.ping()
+            await self.d.kavita.ping()
+        except Exception as exc:  # noqa: BLE001
+            return f"offline: {exc}"
         return None
 
     def stop(self) -> None:
@@ -156,11 +172,12 @@ class ScanEngine:
         cfg = await load_config(self.d.settings, self.d.sessionmaker, self.d.data_dir)
         book = await load_alias_book(self.d.sessionmaker, cfg)
         kavita = KavitaIndex([KSeries.from_dto(d) for d in await self.d.kavita.all_series()])
+        library = await suwa.scan_library()
         state = await self.state()
-        await self._retry_unqueued(state)
+        await self._retry_unqueued(state, library)
 
         groups: dict[str, list[dict]] = {}
-        for m in await suwa.scan_library():
+        for m in library:
             if m["source_id"] in state["disabled"]:
                 continue
             if manga_id is not None:
@@ -179,10 +196,12 @@ class ScanEngine:
         limit = asyncio.Semaphore(max(1, server.get("maxSourcesInParallel") or 1))
 
         async def one(sid: str, manga: dict) -> None:
-            self.progress["current"] = manga["title"]
+            key = str(manga["id"])
             try:
                 found = await suwa.fetch_chapters(manga["id"])
-            except Exception as exc:  # noqa: BLE001 - one manga must not end the scan
+            except Exception as exc:  # noqa: BLE001
+                before = sorted(manga["chapter_ids"])
+                await self._change(lambda state: state["baseline"].setdefault(key, before))
                 try:
                     await suwa.ping()
                 except Exception as gone:  # noqa: BLE001 - not the source's fault
@@ -194,18 +213,31 @@ class ScanEngine:
                 return
             count["scanned"] += 1
             ok[sid] = ok.get(sid, 0) + 1
-            new = sorted((c for c in found if c["id"] not in manga["chapter_ids"]), key=lambda c: c["number"])
+            baseline = (await self.state())["baseline"].get(key)
+            known = manga["chapter_ids"] if baseline is None else set(baseline)
+            new = sorted((c for c in found if c["id"] not in known), key=lambda c: c["number"])
             count["new"] += len(new)
             if new:
-                count["queued"] += await self._queue(sid, manga, new, flags, cfg, book, kavita)
+                try:
+                    count["queued"] += await self._queue(sid, manga, new, flags, cfg, book, kavita)
+                except Exception:
+                    await self._keep([c["id"] for c in new], sid)
+                    raise
+            if baseline is not None:
+                await self._change(lambda state: state["baseline"].pop(key, None))
 
         async def source(sid: str, mangas: list[dict]) -> None:
             async with limit:
                 for manga in mangas:
-                    if self._stop or down or sid in (await self.state())["disabled"]:
-                        return
-                    names[sid] = manga["source"] or sid
-                    await one(sid, manga)
+                    try:    # nothing may escape: the job's lock would be released while other sources still work
+                        if self._stop or down or sid in (await self.state())["disabled"]:
+                            return
+                        names[sid] = manga["source"] or sid
+                        self.progress["current"] = manga["title"]
+                        await one(sid, manga)
+                    except Exception:  # noqa: BLE001
+                        log.exception("Scan: %s (%s) failed", manga["title"], manga["source"])
+                        count["failed"] += 1
                     self.progress["done"] += 1
 
         await asyncio.gather(*(source(sid, mangas) for sid, mangas in groups.items()))
@@ -231,6 +263,8 @@ class ScanEngine:
                         paused.append(sid)
             state["last"] = {"at": datetime.now(timezone.utc).isoformat(), **count, "stopped": self._stop,
                              "source_id": source_id, "manga_id": manga_id}
+            if source_id is None and manga_id is None:
+                state["last_full"] = state["last"]["at"]
 
         await self._change(finish)
         for sid in paused:
@@ -258,25 +292,35 @@ class ScanEngine:
                 have = set()
             new = [c for c in new if c["number"] < 0 or _number_key(c["number"]) not in have]
         ids = [c["id"] for c in new]
-        if not ids or sid in (await self.state())["disabled"]:
+        if not ids:
+            return 0
+        if sid in (await self.state())["disabled"]:
+            await self._keep(ids, sid)
             return 0
         try:
             await self.d.suwayomi.enqueue_downloads(ids)
         except Exception as exc:  # noqa: BLE001 - kept: the next scan would not see them as new
             log.warning("Scan: %s: could not queue %d chapter(s), trying again next scan: %s", title, len(ids), exc)
-            await self._change(lambda state: state["unqueued"].update({str(i): sid for i in ids}))
+            await self._keep(ids, sid)
             return 0
         return len(ids)
 
-    async def _retry_unqueued(self, state: dict) -> None:
-        waiting = {i: sid for i, sid in state["unqueued"].items() if sid not in state["disabled"]}
-        if not waiting:
-            return
-        try:
-            await self.d.suwayomi.enqueue_downloads([int(i) for i in waiting])
-        except Exception as exc:  # noqa: BLE001 - e.g. a chapter that is gone: one try, or it would block for ever
-            log.warning("Scan: could not queue %d chapter(s) from an earlier scan: %s", len(waiting), exc)
-        await self._change(lambda s: s.update(unqueued={i: v for i, v in s["unqueued"].items() if i not in waiting}))
+    async def _retry_unqueued(self, state: dict, library: list[dict]) -> None:
+        """Queue what earlier scans kept. Chapters Suwayomi no longer has are forgotten, failures are kept."""
+        exists = {str(i) for m in library for i in m["chapter_ids"]}
+        done = {i for i in state["unqueued"] if i not in exists}
+        batches: dict[str, list[str]] = {}
+        for i, sid in state["unqueued"].items():
+            if i in exists and sid not in state["disabled"]:
+                batches.setdefault(sid, []).append(i)
+        for ids in batches.values():
+            try:
+                await self.d.suwayomi.enqueue_downloads([int(i) for i in ids])
+                done.update(ids)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Scan: could not queue %d chapter(s) from an earlier scan: %s", len(ids), exc)
+        if done:
+            await self._change(lambda s: s.update(unqueued={i: v for i, v in s["unqueued"].items() if i not in done}))
 
     async def _notify(self, source: str, error: str) -> None:
         message = {"title": "Source paused",
