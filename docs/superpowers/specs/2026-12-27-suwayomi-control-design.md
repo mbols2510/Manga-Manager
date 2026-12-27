@@ -9,7 +9,7 @@ Adding and migrating manga stay in Suwayomi (non-goal here).
   downloads; downloads keep running. Panel on Updates with cover and a count badge. "No" opens a dropdown of the
   Kavita series of that library (same as the alias form); saving makes an alias. No free text for a new name, no ignore.
   Manga only (not novels or fanfiction).
-- **Scans:** Manga Manager owns the schedule (every N hours) and turns Suwayomi's own timer and auto-download off.
+- **Scans:** Manga Manager owns the schedule (every N hours, on clock times counted from midnight) and turns Suwayomi's own timer and auto-download off.
   Suwayomi's skip rules (category include/exclude, not started, completed, unread) are read and obeyed.
   A source switched off is not scanned and nothing is queued from it. Scan now: whole library, one source, one manga.
   A source whose manga all fail in 3 scans in a row is paused and a notification is queued.

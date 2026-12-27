@@ -10,5 +10,6 @@
     <input id="sw-hours" name="hours" type="number" min="1" max="168" step="1" value="{{ hours }}" required>
     <button class="btn sm" type="submit">Save</button>
   </form>
+  <p class="hint">Scans start on clock times: every 6 hours is 00:00, 06:00, 12:00 and 18:00.</p>
   {% else %}<p>A scan every {{ hours }} hour{{ "" if hours == 1 else "s" }}.</p>{% endif %}
 </section>

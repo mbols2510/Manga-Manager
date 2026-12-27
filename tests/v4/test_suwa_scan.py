@@ -1,6 +1,7 @@
 """Manga Manager's own Suwayomi scan: the client calls and the engine (5.3.0)."""
 import asyncio
 import json
+import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -12,7 +13,7 @@ from manga_manager.app.database import make_engine, make_sessionmaker
 from manga_manager.app.models import Alias, Library
 from manga_manager.app.pipeline.engine import Deps
 from manga_manager.app.runner import TRIGGER
-from manga_manager.app.pipeline.suwa_scan import ScanEngine
+from manga_manager.app.pipeline.suwa_scan import ScanEngine, due
 from manga_manager.app.settings_store import SettingsStore
 
 
@@ -477,11 +478,34 @@ async def test_only_a_completed_full_scan_uses_up_the_interval(env):
     assert await env.gate() is None
     await env.run()
     assert "not due" in await env.gate()
-    two_hours_ago = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
-    await env.kv.update("state", lambda state: {**state, "last_full": two_hours_ago})
-    assert "not due" in await env.gate()
+    six_hours_ago = (datetime.now(timezone.utc) - timedelta(hours=6)).isoformat()      # always an earlier slot
+    await env.kv.update("state", lambda state: {**state, "last_full": six_hours_ago})
+    assert await env.gate() is None
+    one_hour_ago = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    await env.kv.update("state", lambda state: {**state, "last_full": one_hour_ago})
     await store.set_many({"suwayomi.scan_interval_hours": 0})          # clamped to 1
     assert await env.gate() is None
+
+
+@pytest.fixture
+def brussels(monkeypatch):
+    monkeypatch.setenv("TZ", "Europe/Brussels")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+@pytest.mark.parametrize("last, now, expected", [
+    ("2026-12-27T17:59:00+01:00", "2026-12-27T18:00:00+01:00", True),
+    ("2026-12-27T18:01:00+01:00", "2026-12-27T23:59:00+01:00", False),     # a late finish does not move the next one
+    ("2026-12-27T18:01:00+01:00", "2026-12-28T00:00:00+01:00", True),
+    ("2027-03-28T00:01:00+01:00", "2027-03-28T06:00:00+02:00", True),      # summer time: still 06:00 on the clock
+    ("2027-10-31T00:01:00+02:00", "2027-10-31T05:59:00+01:00", False),
+])
+def test_scans_are_due_on_clock_times(brussels, last, now, expected):
+    utc = lambda text: datetime.fromisoformat(text).astimezone(timezone.utc)
+    assert due(utc(last), utc(now), 6) is expected
 
 
 @pytest.mark.parametrize("suwayomi_gone", [False, True])
