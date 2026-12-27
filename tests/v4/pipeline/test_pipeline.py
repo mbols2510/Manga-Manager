@@ -190,6 +190,23 @@ async def test_alias_maps_completely_different_title(env):
     assert u.kavita_series_id == 9 and u.title == "Solo Leveling"
 
 
+async def test_alias_wins_over_a_series_named_like_the_suwayomi_title(env):
+    """A chapter imported before the alias was saved leaves a series under the Suwayomi title, which Kavita may list
+    before the alias target."""
+    async with env.sm() as s, s.begin():
+        s.add(Alias(suwayomi_title="A Title", kavita_name="Z Title"))
+    for name in ("A Title", "Z Title"):
+        (env.libs["Regular"] / name).mkdir()
+    make_cbz(env.downloads / "Src" / "A Title" / "1.cbz", "A Title", "1")
+    env.suwa.mangas = [sm_(1, "A Title", ["Regular"])]
+    env.kavita.series = [ks(8, "A Title", 1, True, "/m/A Title"), ks(9, "Z Title", 1, True, "/m/Z Title")]
+    await env.run()
+    assert (env.libs["Regular"] / "Z Title" / "1.cbz").exists()
+    assert not (env.libs["Regular"] / "A Title" / "1.cbz").exists()
+    (u,) = await env.updates()
+    assert u.kavita_series_id == 9 and u.title == "Z Title"
+
+
 # ---------------------------------------------------------------- spaced scans
 async def test_scans_are_spaced_and_redundant_series_scans_skipped(env):
     await env.settings.set_many({"kavita.scan_delay": 60})

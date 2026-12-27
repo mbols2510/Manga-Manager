@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.2.1 - 2026-12-27
+
+### Fixed
+- An alias now wins over a Kavita series that carries the Suwayomi title, such as one created by a chapter imported
+  before the alias was saved.
+
 ## 5.2.0 - 2026-12-27
 
 ### Added

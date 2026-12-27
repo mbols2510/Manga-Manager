@@ -331,8 +331,11 @@ class Pipeline:
             return d
 
         alias = book.kavita_name_for(suwa.title)
-        existing = rc.kavita.find(library.kavita_library_id, *filter(None, [alias, suwa.title, info.series]),
-                                  folder_name=folder.name)
+        # The alias goes first, on its own: a series left under the Suwayomi title (imported before the alias was
+        # saved) must not win over it.
+        existing = rc.kavita.find(library.kavita_library_id, alias) if alias else None
+        existing = existing or rc.kavita.find(library.kavita_library_id, *filter(None, [suwa.title, info.series]),
+                                              folder_name=folder.name)
         # Reuse the folder Kavita already knows, so a series never ends up split over two folders.
         dest_name = existing.folder_name if existing and existing.folder_name else folder.name
         d.existing, d.destination = existing, library.path / dest_name
