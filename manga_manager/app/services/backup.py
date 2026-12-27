@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from ... import __version__
 from ..models import LIBRARY_TYPES, Alias, AliasHidden, Library, Setting
-from ..settings_store import DEFAULTS, SECRET_KEYS, SettingsError, SettingsStore
+from ..settings_store import DEFAULTS, MANAGED_KEYS, SECRET_KEYS, SettingsError, SettingsStore
 from ..validation import check_library_path
 
 FORMAT = "manga-manager-backup"
@@ -32,7 +32,7 @@ async def export_data(sm) -> dict:
     return {
         "format": FORMAT, "version": VERSION, "app_version": __version__,
         "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "settings": {k: v for k, v in values.items() if k not in SECRET_KEYS},
+        "settings": {k: v for k, v in values.items() if k not in SECRET_KEYS | MANAGED_KEYS},
         "aliases": [{"suwayomi_title": a.suwayomi_title, "kavita_name": a.kavita_name, "rank": a.rank,
                      "watch": a.watch} for a in aliases],
         "alias_hidden": [h.title for h in hidden],
@@ -88,6 +88,9 @@ def validate(data) -> tuple[dict, ImportReport]:
     for key, value in raw_settings.items():
         if key in SECRET_KEYS:
             rep.warnings.append(f"{key} is a secret and is never imported")
+            continue
+        if key in MANAGED_KEYS:
+            rep.warnings.append(f"{key} is switched on the Suwayomi > Scans page and is not imported")
             continue
         if key not in DEFAULTS:
             rep.warnings.append(f"unknown setting {key} skipped")

@@ -94,9 +94,9 @@ class ScanEngine:
             items = [i for i in (await self.d.suwayomi.queue())["items"]
                      if i["manga_id"] in ids and i["state"] != "FINISHED"]
             await self.d.suwayomi.dequeue([i["chapter_id"] for i in items])
-            await self._keep([i["chapter_id"] for i in items], source_id)
+            await self.keep([i["chapter_id"] for i in items], source_id)
 
-    async def _keep(self, chapter_ids: list[int], source_id: str) -> None:
+    async def keep(self, chapter_ids: list[int], source_id: str) -> None:
         """Remember chapters for a later scan: it would not see them as new."""
         await self._change(lambda state: state["unqueued"].update({str(i): source_id for i in chapter_ids}))
 
@@ -221,7 +221,7 @@ class ScanEngine:
                 try:
                     count["queued"] += await self._queue(sid, manga, new, flags, cfg, book, kavita)
                 except Exception:
-                    await self._keep([c["id"] for c in new], sid)
+                    await self.keep([c["id"] for c in new], sid)
                     raise
             if baseline is not None:
                 await self._change(lambda state: state["baseline"].pop(key, None))
@@ -295,13 +295,13 @@ class ScanEngine:
         if not ids:
             return 0
         if sid in (await self.state())["disabled"]:
-            await self._keep(ids, sid)
+            await self.keep(ids, sid)
             return 0
         try:
             await self.d.suwayomi.enqueue_downloads(ids)
         except Exception as exc:  # noqa: BLE001 - kept: the next scan would not see them as new
             log.warning("Scan: %s: could not queue %d chapter(s), trying again next scan: %s", title, len(ids), exc)
-            await self._keep(ids, sid)
+            await self.keep(ids, sid)
             return 0
         return len(ids)
 

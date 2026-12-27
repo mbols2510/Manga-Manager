@@ -1,0 +1,36 @@
+<div id="sw-sources">
+  {% if error %}<p class="formerr" role="alert">Could not read your sources: {{ error }}</p>
+  {% else %}
+  <div class="tl-status">
+    <div class="status"><span class="dot"></span>{% if updates %}{{ updates }} extension update{{ "" if updates == 1 else "s" }} available{% else %}No extension updates{% endif %}</div>
+    {% if is_admin %}<span class="sw-acts">
+      <button class="btn sm ghost" type="button" id="sw-check" hx-post="/suwayomi/extensions/check" hx-target="#sw-sources" hx-swap="outerHTML" hx-disabled-elt="this">Check for updates</button>
+      {% if updates %}<button class="btn sm sig" type="button" id="sw-update-all" hx-post="/suwayomi/extensions/update" hx-target="#sw-sources" hx-swap="outerHTML" hx-disabled-elt="this">Update all</button>{% endif %}
+    </span>{% endif %}
+  </div>
+  <ul class="sw-rows">
+    {% for s in rows %}
+    <li class="tl-row sw-source">
+      <span class="sw-logo{% if s.off %} off{% endif %}">{% if not s.missing %}<img src="/suwayomi/icon/{{ s.id }}" alt="" width="40" height="40" loading="lazy">{% endif %}</span>
+      <div class="sw-main">
+        <h3>{{ s.name }}</h3>
+        <p class="sub"><span class="sw-num">{{ s.count }}</span> manga
+          {% if s.off == "auto" %}<span class="pill mid">Paused</span>{% elif s.off %}<span class="pill">Off</span>{% endif %}
+          {% if s.obsolete %}<span class="pill bad">Obsolete</span>{% endif %}
+          {% if s.missing %}<span class="pill bad">Missing</span>{% endif %}</p>
+        {% if s.off == "auto" %}<p class="sub">Paused after {{ strikes }} failed scans in a row.</p>{% endif %}
+        {% if s.problem %}<p class="sub sw-bad">{{ s.problem }}</p>{% endif %}
+      </div>
+      {% if is_admin %}
+      <div class="sw-acts">
+        <label class="check sw-tap"><input type="checkbox" role="switch" id="src-{{ s.id }}" name="on" value="1"{% if not s.off %} checked{% endif %} hx-post="/suwayomi/sources/{{ s.id }}" hx-target="#sw-sources" hx-swap="outerHTML"> Scan this source<span class="sr">: {{ s.name }}</span></label>
+        {% if s.has_update %}<button class="btn sm" type="button" id="up-{{ s.id }}" hx-post="/suwayomi/extensions/update" hx-vals='{{ {"pkg": s.pkg}|tojson }}' hx-target="#sw-sources" hx-swap="outerHTML" hx-disabled-elt="this">Update<span class="sr"> {{ s.name }}</span></button>{% endif %}
+        {% if not s.off and not s.missing %}<button class="btn sm ghost" type="button" hx-post="/suwayomi/scan" hx-vals='{{ {"source_id": s.id}|tojson }}' hx-swap="none">Scan now<span class="sr">: {{ s.name }}</span></button>{% endif %}
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if not rows %}<div class="empty"><p>No sources yet. Add manga to your library in Suwayomi.</p></div>{% endif %}
+  {% endif %}
+</div>

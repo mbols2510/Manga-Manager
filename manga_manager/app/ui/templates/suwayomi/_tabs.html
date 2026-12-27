@@ -1,0 +1,3 @@
+<link rel="stylesheet" href="/static/tools.css?v={{ asset_v }}">
+<link rel="stylesheet" href="/static/suwayomi.css?v={{ asset_v }}">
+<nav class="tl-tabs" aria-label="Suwayomi">{% for key, label, href in [("library", "Library", "/suwayomi"), ("scans", "Scans", "/suwayomi/scans"), ("sources", "Sources", "/suwayomi/sources"), ("downloads", "Downloads", "/suwayomi/downloads"), ("categories", "Categories", "/suwayomi/categories")] %}<a href="{{ href }}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>

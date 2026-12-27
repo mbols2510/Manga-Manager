@@ -97,6 +97,7 @@ UPDATE_EXTENSIONS_MUTATION = """
 mutation Update($ids: [String!]!) { updateExtensions(input: {ids: $ids, patch: {update: true}}) { clientMutationId } }
 """
 ICON_PATH = "/api/v1/extension/icon/"
+ICON_LIMIT = 512 * 1024
 SLOW_TIMEOUT = 120.0     # calls that make Suwayomi go out to a source or an extension store
 
 CATEGORY_FLAGS_QUERY = "query CategoryFlags { categories { nodes { id name includeInUpdate includeInDownload } } }"
@@ -146,7 +147,10 @@ class AsyncSuwayomiClient:
             raise SuwayomiError("Suwayomi rejected the credentials (HTTP 401).")
         if resp.status_code >= 400:
             raise SuwayomiError(f"Suwayomi GraphQL returned HTTP {resp.status_code}: {resp.text[:300]}")
-        payload = resp.json()
+        try:
+            payload = resp.json()
+        except ValueError as exc:      # a login page or proxy error instead of Suwayomi
+            raise SuwayomiError("Suwayomi did not answer with JSON. Check SUWAYOMI_URL.") from exc
         if payload.get("errors"):
             raise SuwayomiError(f"Suwayomi GraphQL error: {payload['errors']}")
         return payload.get("data") or {}
@@ -339,12 +343,19 @@ class AsyncSuwayomiClient:
         url = next((s["icon_url"] for s in await self.sources() if s["id"] == source_id), "")
         if not url.startswith(ICON_PATH) or ".." in url or "%" in url:
             return None
+        data = bytearray()
         try:
-            resp = await self._http.get(f"{self.base_url}{url}")
+            async with self._http.stream("GET", f"{self.base_url}{url}") as resp:
+                mime = resp.headers.get("content-type", "").split(";")[0].strip()
+                if resp.status_code != 200 or not mime.startswith("image/"):
+                    return None
+                async for chunk in resp.aiter_bytes():
+                    data += chunk
+                    if len(data) > ICON_LIMIT:
+                        return None
         except httpx.HTTPError:
             return None
-        mime = resp.headers.get("content-type", "").split(";")[0].strip()
-        return (resp.content, mime) if resp.status_code == 200 and mime.startswith("image/") else None
+        return bytes(data), mime
 
     async def extensions(self) -> list[dict]:
         """[{pkg, name, lang, version, has_update, obsolete, installed}]. Never cached."""

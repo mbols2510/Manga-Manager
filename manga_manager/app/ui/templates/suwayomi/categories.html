@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "suwayomi/_tabs.html" %}
+<p class="lead">Which categories scans check and download. Default follows the others: once one category is set to Include, only included categories count. Exclude always wins.</p>
+{% include "suwayomi/_categories.html" %}
+{% endblock %}

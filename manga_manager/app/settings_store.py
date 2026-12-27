@@ -114,6 +114,9 @@ def _env_value(key: str) -> Any:
 
 _ENV_KEYS = frozenset(ENV_FALLBACKS.values())
 
+# switched by ScanEngine.enable() only, which also stores and restores Suwayomi's own timer and auto-download
+MANAGED_KEYS = frozenset({"suwayomi.scan_enabled"})
+
 
 class SettingsError(ValueError):
     pass

@@ -1,0 +1,27 @@
+<div id="sw-scan-status"{% if running %} hx-get="/suwayomi/scans/status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {% if error %}<p class="formerr" role="alert">{{ error }}</p>{% endif %}
+  <div class="tl-status">
+    <div class="status{% if running %} running{% endif %}"><span class="dot"></span>{{ "Scanning" if running else "No scan running" }}</div>
+    {% if running and progress and progress.total %}<span class="meta sw-num">{{ progress.done }} of {{ progress.total }} manga</span>{% endif %}
+    {% if is_admin %}<span class="sw-acts">{% if running %}<button class="btn sm" type="button" id="sw-stop" hx-post="/suwayomi/scans/stop" hx-target="#sw-scan-status" hx-swap="outerHTML">Stop scan</button>{% else %}<button class="btn sm sig" type="button" id="sw-scan" hx-post="/suwayomi/scan" hx-target="#sw-scan-status" hx-swap="outerHTML" hx-disabled-elt="this">Scan now</button>{% endif %}</span>{% endif %}
+    {% if running %}
+      {% if progress and progress.total %}<progress max="{{ progress.total }}" value="{{ progress.done }}" aria-label="Scan progress"></progress>
+      <span class="run-line">{{ progress.current }}</span>
+      {% else %}<progress aria-label="Scan progress"></progress><span class="run-line">Reading the library…</span>{% endif %}
+    {% endif %}
+  </div>
+
+  <h2 class="sw-h">Last result</h2>
+  {% set last = state.last %}
+  {% if not last %}<p class="sw-last">No scan yet. Use Scan now to check the whole library.</p>
+  {% else %}
+  <p class="sw-last">{{ last.at[:16]|replace("T", " ") }} UTC ·
+    {% if last.error %}<span class="sw-bad">Failed: {{ last.error }}</span>
+    {% else %}<span class="sw-num">{{ last.scanned }} checked, {{ last.new }} new, {{ last.queued }} queued, {{ last.failed }} failed</span>{% if last.stopped %}, stopped early{% endif %}{% if last.manga_id %} (one manga){% elif last.source_id %} ({{ names.get(last.source_id, last.source_id) }} only){% endif %}{% endif %}</p>
+  {% endif %}
+
+  {% if state.errors %}
+  <h2 class="sw-h">Errors</h2>
+  <ul class="sw-errors">{% for sid, message in state.errors.items() %}<li><b>{{ names.get(sid, "Source " ~ sid) }}</b> <span>{{ message }}</span></li>{% endfor %}</ul>
+  {% endif %}
+</div>
