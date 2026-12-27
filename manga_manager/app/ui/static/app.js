@@ -97,12 +97,19 @@
   // the run bar polls; when its signature changes (a run started or finished, a new update) reload the list,
   // but only near the top so a scrolled list is not yanked away
   let sig = null;
-  const refresh = () => { const f = document.getElementById("uf"); if (f && window.scrollY < 400) htmx.trigger(f, "refresh"); };
+  const refresh = () => {
+    const f = document.getElementById("uf");
+    if (!f || window.scrollY >= 400) return false;
+    htmx.trigger(f, "refresh");
+    // the counters, summary and newest-series card are only drawn with the page: take them from a fresh copy
+    htmx.ajax("GET", "/updates", {target: "#ustats", select: "#ustats", swap: "outerHTML"});
+    return true;
+  };
   document.body.addEventListener("htmx:afterSwap", e => {
     if (!e.target || e.target.id !== "runbar") return;
     const now = e.target.dataset.sig;
-    if (sig !== null && now !== sig) refresh();
-    sig = now;
+    // a change seen while scrolled down stays pending: the next poll tries again
+    if (sig === null || now === sig || refresh()) sig = now;
   });
   document.addEventListener("DOMContentLoaded", () => { const r = document.getElementById("runbar"); if (r) sig = r.dataset.sig; });
   document.body.addEventListener("refresh-updates", refresh);
