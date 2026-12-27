@@ -40,15 +40,14 @@ async def _ctx(request: Request, q: str = "", show: str = "all", tries: int = 0)
 
 
 async def _list(request: Request, message: str | None = None, kind: str = "info", tries: int = 0,
-                close_picker: bool = False):
+                **events):
     params = dict(request.query_params)
     if request.method == "POST":
         form = await request.form()
         params = {**params, **{k: v for k, v in form.items() if k in ("q", "show")}}
-    resp = await render(request, "tools/_covers_list.html", close_picker=close_picker,
-                        **await _ctx(request, params.get("q", ""), params.get("show", "all"), tries))
+    resp = await render(request, "tools/_covers_list.html", **await _ctx(request, params.get("q", ""), params.get("show", "all"), tries))
     if message:
-        resp.headers.update(toast(message, kind))
+        resp.headers.update(toast(message, kind, **events))
     return resp
 
 
@@ -91,7 +90,7 @@ async def link(series_id: int, request: Request, manga: str = Form(""), _: Sessi
     if not found:
         return await _list(request, "Pick a manga from the list", "error")
     await service(request).save(series_id, manga_id=int(found[1]), unhooked=False)
-    return await _list(request, "Linked", close_picker=True)
+    return await _list(request, "Linked", **{"mm-saved": True})     # closes the picker dialog
 
 
 @router.post("/{series_id}/unhook")

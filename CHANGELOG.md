@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.3.1 - 2026-12-27
+
+### Fixed
+- Covers: **Choose manga** opened its search box at the top of the page, out of sight. It now opens in a dialog.
+- Suwayomi thumbnails saved as AVIF are shown and used again.
+- Updates: the counters and the newest-series card refresh by themselves too, and news that arrives while you are
+  scrolled down shows once you are back at the top.
+
 ## 5.3.0 - 2026-12-27
 
 ### Added

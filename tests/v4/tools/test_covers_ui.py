@@ -114,3 +114,13 @@ async def test_list_has_no_datalist_and_a_picker_button(tapp, admin):
     fake_mangas(tapp, SHELF)
     text = (await admin.get("/tools/covers")).text
     assert "<datalist" not in text and 'hx-get="/tools/covers/3/picker"' in text
+
+
+async def test_picker_opens_in_a_dialog_so_it_is_visible_from_any_row(tapp, admin):
+    fake_mangas(tapp, SHELF)
+    text = (await admin.get("/tools/covers")).text
+    assert '<dialog class="modal" id="cv-dialog"' in text and 'class="modal-body" id="cv-picker"' in text
+    picker = (await admin.get("/tools/covers/3/picker")).text
+    assert "autofocus" in picker and "data-close" in picker
+    linked = await admin.post("/tools/covers/3/link", data={"manga": "Berserk - Source #1"}, headers=H(admin))
+    assert "mm-saved" in linked.headers["HX-Trigger"]

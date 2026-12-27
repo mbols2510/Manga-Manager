@@ -3,6 +3,7 @@
 <a class="btn sm" href="/updates/simulate">Simulate next run</a>
 {% endblock %}
 {% block content %}
+<div id="ustats">
 <div class="update-stats" aria-label="Collection overview">
 {% for value,label,foot,icon in [(stats.chapters,'Chapters filed','In your collection','cbz'),(stats.titles,'Titles updated','Across your libraries','libraries'),(stats.new_series,'New series','New stories to discover','updates'),(stats.updates,'Total updates','Every chapter, accounted for','stale')] %}
 <article class="stat"><div class="stat-label"><span>{{ label }}</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{ ui_icons[icon]|safe }}</svg></div><div class="stat-value">{{ '{:,}'.format(value) }}</div><div class="stat-foot">{{ foot }}</div></article>
@@ -17,6 +18,7 @@
       {% if is_admin and spot.added_alias %}<a class="btn opt" href="/aliases?add={{ spot.title|urlencode }}">Add alias</a>{% endif %}</div></div>
 </section>
 {% endif %}
+</div>
 {% if is_admin %}{% include "_approvals.html" %}{% endif %}
 {% include "_runbar.html" %}
 <div class="activity-heading"><h2>Recent activity</h2><span>The latest from your shelves</span></div>
