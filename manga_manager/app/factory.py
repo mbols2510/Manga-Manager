@@ -23,6 +23,7 @@ from .config import BootstrapSettings
 from .database import make_engine, make_sessionmaker, run_migrations
 from .models import User
 from .pipeline.jobs import register_pipeline
+from .pipeline.suwa_scan import ScanEngine
 from . import home_ip, loop_watch
 from .login_limit import LoginLimiter
 from .runner import ALREADY_RUNNING, JobRunner
@@ -116,6 +117,9 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
     pipeline_service = register_pipeline(runner, sessionmaker=sessionmaker, kavita=kavita, suwayomi=suwayomi,
                                          settings=settings_store, data_dir=cfg.data_dir)
 
+    suwa_scan = ScanEngine(pipeline_service.pipeline.d)
+    runner.register("suwayomi-scan", suwa_scan.job, interval=60, gate=suwa_scan.gate)
+
     tools_service = register_tools(runner, sessionmaker=sessionmaker, kavita=kavita, settings=settings_store,
                                    pipeline_service=pipeline_service, data_dir=cfg.data_dir, suwayomi=suwayomi)
 
@@ -183,6 +187,7 @@ def create_app(settings: BootstrapSettings | None = None, *, kavita: AsyncKavita
     app.state.pipeline = pipeline_service
     app.state.kavita = kavita
     app.state.suwayomi = suwayomi
+    app.state.suwa_scan = suwa_scan
     app.state.runner = runner
     app.state.tools = tools_service
     for module in (health, libraries, discovery, settings_api, jobs, pipeline_api, aliases_api, backup_api):

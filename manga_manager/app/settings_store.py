@@ -50,6 +50,9 @@ DEFAULTS: dict[str, tuple[Any, type]] = {
     "kavita.public_url": ("", str),
     # the same for links to a manga in Suwayomi. Empty = SUWAYOMI_PUBLIC_URL, then the internal SUWAYOMI_URL.
     "suwayomi.public_url": ("", str),
+    # Manga Manager's own library scan; while on, Suwayomi's update timer and auto-download are off
+    "suwayomi.scan_enabled": (False, bool),
+    "suwayomi.scan_interval_hours": (6, int),     # used as 1..168
     "kavita.align_series_name": (True, bool),
     "kavita.new_series_timeout": (300, int),
     "kavita.scan_delay": (10, int),
