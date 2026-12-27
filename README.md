@@ -44,7 +44,9 @@ Suwayomi downloads (.cbz) --> Manga Manager --> Kavita libraries
 - **Keeps read progress** when a chapter file is replaced (persisted, survives a restart).
 - **Covers**: every unlocked Kavita series gets the cover Suwayomi has for it.
 - **Notifies** through a queue (outbox) with retry, an optional digest and quiet hours; covers in messages use signed links.
-- **Tabs**: Updates, Suwayomi Library, Libraries, Aliases, Settings, and under Tools: Doubles, Missing, Stale, Deprecated, MangaUpdates, Official, Thumbnails, Media issues, CBZ tools, Collections, Workflow.
+- **Approval**: a brand-new series waits on Updates until you approve it or point it at an existing Kavita series.
+- **Suwayomi control**: scheduled scans with per-source switches, the download queue, extension updates and category rules.
+- **Tabs**: Updates, Suwayomi, Libraries, Aliases, Settings, and under Tools: Doubles, Missing, Stale, Deprecated, MangaUpdates, Official, Thumbnails, Media issues, CBZ tools, Collections, Workflow.
 - **Novels and fanfiction**: an intake folder per library; AO3 HTML saved by the AO3-track-reader userscript becomes an EPUB.
 - **Roles** `admin` and `viewer`, backup/restore of aliases, libraries and settings, an audit log for workflow steps and trash actions.
 
@@ -243,7 +245,7 @@ enabled library is skipped and reported as such.
 
 ## The tabs
 
-The nav has **Updates**, **Suwayomi Library**, **Libraries**, **Aliases**, **Tools** and **Settings**; Tools holds the tabs Doubles, Missing,
+The nav has **Updates**, **Suwayomi**, **Libraries**, **Aliases**, **Tools** and **Settings**; Tools holds the tabs Doubles, Missing,
 Stale, Deprecated, MangaUpdates, Official, Thumbnails, Media issues, CBZ tools, Collections and Workflow.
 
 ### Updates
@@ -259,7 +261,13 @@ libraries are veiled until tapped. Each card has, for admins:
 
 Updates older than *Keep updates for (days)* (14) are removed, and with them the undo data.
 
-### Suwayomi Library
+### Suwayomi
+
+Tabs: **Library**, **Scans**, **Sources**, **Downloads** and **Categories**. Scans are off until an admin switches them
+on under Scans; that turns off Suwayomi's own update timer and auto-download, and switching them off again restores both.
+A source that is switched off is not scanned and nothing is queued from it.
+
+#### Library
 
 Every manga in your Suwayomi library with its cover, its Suwayomi categories and its source, as a cover grid or a compact
 list. Filter by library (category), source, or *deprecated sources only*, to see what to migrate first. A title opens the
@@ -336,7 +344,7 @@ oldest first, with a link to the manga in Suwayomi.
 ### Tools > Deprecated
 
 Sources to move away from: the ones whose extension Suwayomi marks obsolete, and sources that are no longer installed.
-Each lists its manga and links to the filtered Suwayomi Library. When there is something to report, an ntfy message is
+Each lists its manga and links to the filtered Suwayomi library. When there is something to report, an ntfy message is
 sent weekly (`depr.notify_weekday` 0 = Monday, `depr.notify_hour` 9, topic `depr.topic`, empty = the doubles topic).
 
 The same tab lists **failing sources**. After each library update in Suwayomi, a source with at least
