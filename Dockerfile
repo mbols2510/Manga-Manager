@@ -11,7 +11,7 @@
 # (fonts, dependencies), the application last.
 
 # ---------------------------------------------------------------- dependencies for the target platform
-FROM --platform=$BUILDPLATFORM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS deps
+FROM --platform=$BUILDPLATFORM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS deps
 ARG TARGETARCH
 WORKDIR /w
 # requirements.lock = requirements.txt + all transitive dependencies with hashes. Regenerate after editing requirements.txt:
@@ -31,12 +31,12 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 
 # ---------------------------------------------------------------- fonts + tzdata (architecture independent files)
 # fonts-noto-cjk / fonts-dejavu-core: generated EPUB covers with Japanese, Chinese, Korean, Cyrillic or Greek titles
-FROM --platform=$BUILDPLATFORM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS assets
+FROM --platform=$BUILDPLATFORM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS assets
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tzdata fonts-noto-cjk fonts-dejavu-core
 
 # ---------------------------------------------------------------- the image
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 LABEL org.opencontainers.image.title="manga-manager" \
       org.opencontainers.image.description="Suwayomi to Kavita mover, double-chapter finder, collection manager and CBZ editor in one dashboard" \
